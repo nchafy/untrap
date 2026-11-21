@@ -190,6 +190,35 @@
   check("no enabled map means nothing reads as on",
     runWith(pair, html, undefined).res.enabledCount === 0);
 
+  /* ---- a keyed cap that names nothing must not read as a working one ----
+     The cap on Instagram's feed is what bounds it; sealing the loader was
+     measured to bound nothing. A key that stops matching leaves every post
+     shown and nothing marked, which is what a short feed looks like too, so
+     the report has to carry the tally the cap acted on. */
+  {
+    const keyedPager = [{ id: "page_k", label: "Load more", op: "LIMIT",
+      pagination: { item: "#side .item", anchor: "#side", loader: ["#more"] } }];
+    const state = (st) => {
+      document.documentElement.setAttribute("data-uta-pager-state", JSON.stringify(st));
+    };
+    state({ page_k: { pages: 1, maxPages: 10, pageSize: 2, items: 1, visible: 1, limit: 2,
+                      ranked: 1, unkeyed: 0, exhausted: false } });
+    const holding = runWith(keyedPager, html, { page_k: true }, "/").byId.page_k;
+    check("the report says how many posts the cap ranked",
+      /ranked 1 post\(s\), 0 unnamed/.test(holding.note), holding.note);
+    check("a cap that is holding is not flagged",
+      !/KEY NAMES NOTHING/.test(holding.note), holding.note);
+
+    state({ page_k: { pages: 1, maxPages: 10, pageSize: 2, items: 1, visible: 1, limit: 2,
+                      ranked: 0, unkeyed: 1, exhausted: false } });
+    const dead = runWith(keyedPager, html, { page_k: true }, "/").byId.page_k;
+    check("a key that names nothing is reported, not passed over",
+      /KEY NAMES NOTHING/.test(dead.note), dead.note);
+    check("a dead key still reports as a matching selector",
+      dead.state === "works", JSON.stringify(dead));
+    document.documentElement.removeAttribute("data-uta-pager-state");
+  }
+
   /* ---- paths still gate before anything else ---- */
 
   check("an off-path control is off-screen, not failing",

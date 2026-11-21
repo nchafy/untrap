@@ -670,6 +670,38 @@ check("cumulative counting stays opt-in",
   packs.flatMap((p) => p.controls).filter((c) => c.pagination && c.pagination.cumulative)
     .map((c) => c.id).join() === "no_infinite_feed");
 
+/* The cap on that feed hides posts, and may only do so because it can name
+ * them: measured 2026-11-20, the index cap at the shipped page size of 10
+ * capped nothing at all across three reps, and the nodes it would have ranked
+ * are destroyed and recreated as the reader scrolls. */
+check("the Instagram feed caps its items", igFeedPag.capItems === true);
+check("the Instagram feed names its posts",
+  !!igFeedPag.key && [].concat(igFeedPag.key.from).length > 0, JSON.stringify(igFeedPag.key));
+/* `itemKey` looks the name up INSIDE one item, so an arm naming the feed or the
+ * item itself can never match: the cap would silently rank nothing and the feed
+ * would scroll for ever with every control reading as on. */
+check("every key arm is looked up inside a post",
+  !!igFeedPag.key &&
+    [].concat(igFeedPag.key.from).every((s) => !/^\s*(?:main|article|body|html)\b/.test(s)),
+  JSON.stringify(igFeedPag.key && igFeedPag.key.from));
+/* The key must come out of the markup that was measured, not out of the whole
+ * href: `/p/<code>/?img_index=2` and `/p/<code>/` are one post. */
+check("the key is the post's own id, not the href",
+  !!igFeedPag.key && E.itemKey({
+    matches: () => false,
+    querySelector: (sel) => (sel.includes("time[datetime]")
+      ? { getAttribute: () => "/p/Df-9q2xF9P-/?img_index=2" } : null),
+  }, igFeedPag.key) === "Df-9q2xF9P-");
+check("a keyed cap stays opt-in",
+  packs.flatMap((p) => p.controls).filter((c) => c.pagination && c.pagination.key)
+    .map((c) => c.id).join() === "no_infinite_feed");
+/* A page size no feed can reach is a control that does nothing. The mounted
+ * window measured 6 to 12 articles and the distinct posts seen passed 25 in
+ * eight scrolls, so the limit has to be reachable by scrolling rather than by
+ * the window being full. */
+check("the Instagram page size is reachable",
+  igFeedPag.pageSize > 0 && igFeedPag.pageSize <= 25, String(igFeedPag.pageSize));
+
 /* The post-divider run carries no per-post label, so it is cut at the divider.
  * The cap on the label's length is what stops a caption ending in the phrase
  * from moving the boundary down the feed. */
@@ -992,6 +1024,164 @@ check("a path redirect still fires when a query rides along",
   check("rubbish input counts nothing",
     E.countSeen(null, memory) === 3 && E.countSeen([null], memory) === 3);
   check("a second surface counts separately", E.countSeen([a, b2], {}) === 2);
+}
+
+/* ---------- naming a post the site will rebuild ----------
+ * Measured on the signed-in home feed 2026-11-20 by
+ * tools/uat/scratch_ig_key.py: of six articles tagged at the top, two were
+ * still the same nodes twelve articles later, while the same five permalinks
+ * came back when the reader scrolled up. The permalink names the post; the
+ * node names nothing that lasts. */
+{
+  /** The parts of an element itemKey touches, with no browser. */
+  const post = (links) => ({
+    links,
+    matches: () => false,
+    querySelector(sel) {
+      const want = (l) =>
+        (sel.includes("time[datetime]") && l.time) ||
+        (sel.includes("'/p/'") && l.href.includes("/p/")) ||
+        (sel.includes("'/reel/'") && l.href.includes("/reel/"));
+      const found = links.find(want);
+      return found ? { getAttribute: (a) => (a === "href" ? found.href : null) } : null;
+    },
+  });
+  const spec = {
+    from: ["a[href]:has(time[datetime])", "a[href*='/p/']", "a[href*='/reel/']"],
+    attr: "href",
+    match: "/(?:p|reel|tv)/([^/?#]+)",
+  };
+
+  check("a post is named by its permalink",
+    E.itemKey(post([{ href: "/p/Df-9q2xF9P-/", time: true }]), spec) === "Df-9q2xF9P-");
+  /* Two sightings of one post must agree, and Instagram hangs `?img_index=` off
+   * the carousel's own link — the whole href differs between them. */
+  check("a query string does not make a second post",
+    E.itemKey(post([{ href: "/p/Df-9q2xF9P-/?img_index=2", time: true }]), spec) ===
+      E.itemKey(post([{ href: "/p/Df-9q2xF9P-/", time: true }]), spec));
+  check("a reel in the feed is named too",
+    E.itemKey(post([{ href: "/reel/Df-abc123/", time: true }]), spec) === "Df-abc123");
+  /* The ad measured at every third or fourth article: no permalink and no
+   * timestamp. Naming it is not possible, so the cap must leave it alone. */
+  check("an ad carries no name",
+    E.itemKey(post([{ href: "/americanexpress/" }]), spec) === null);
+  check("a link that is not a post is not a name",
+    E.itemKey(post([{ href: "/explore/tags/x/", time: true }]), spec) === null);
+  /* The timestamp link is tried first, so a post linking to ANOTHER post in its
+   * caption is still named after itself — without the preference the key would
+   * be whichever link the markup happened to put first. */
+  check("the timestamp link wins over any other post link",
+    E.itemKey(post([{ href: "/p/OTHER/" }, { href: "/p/MINE/", time: true }]), spec) === "MINE");
+  check("a post with no timestamp yet falls back to its permalink",
+    E.itemKey(post([{ href: "/p/MINE/" }]), spec) === "MINE");
+  check("a selector that throws names nothing",
+    E.itemKey({ querySelector: () => { throw new Error("bad selector"); } }, spec) === null);
+  check("a malformed match names nothing",
+    E.itemKey(post([{ href: "/p/x/", time: true }]), { from: ["a"], match: "([" }) === null);
+  check("rubbish input names nothing",
+    E.itemKey(null, spec) === null && E.itemKey(post([]), null) === null);
+}
+
+/* ---------- a cap on posts, not on mounted nodes ----------
+ * At the shipped page size of 10 the index cap never fired: `main article` is a
+ * sliding window of about nine, so three reps measured 6, 9 and 9 visible with
+ * 0 capped while the feed grew past 38,000px. Ranking the POST and remembering
+ * the rank is what makes the limit reachable, and what keeps a post the reader
+ * scrolls back to from being hidden under a fresh rank. */
+{
+  const item = (key) => ({ key });
+  const byKey = (el) => el.key;
+  const window3 = (...keys) => keys.map(item); // new nodes, every time
+  const memory = {};
+
+  const first = E.capSeenTargets(window3("p1", "p2", "p3"), 2, memory, { keyOf: byKey });
+  check("a keyed cap shows the first page and hides the rest",
+    first.show.length === 2 && first.hide.length === 1 && first.hide[0].key === "p3",
+    JSON.stringify({ show: first.show.map((x) => x.key), hide: first.hide.map((x) => x.key) }));
+  check("the cap reports how many posts it has ranked", first.ranked === 3);
+
+  // The window slides down: the posts above have unmounted, and p4 arrives.
+  const slid = E.capSeenTargets(window3("p2", "p3", "p4"), 2, memory, { keyOf: byKey });
+  check("a post already past the limit stays past it",
+    slid.hide.map((x) => x.key).join() === "p3,p4", JSON.stringify(slid.hide.map((x) => x.key)));
+  check("a post under the limit is still shown mid-window",
+    slid.show.map((x) => x.key).join() === "p2");
+
+  /* THE SCROLL-UP CASE. The reader goes back to the top and Instagram rebuilds
+   * the posts they have already read as new elements. Those posts must come
+   * back, not be hidden under ranks earned by the feed below them. */
+  const backUp = E.capSeenTargets(window3("p1", "p2", "p3", "p4"), 2, memory, { keyOf: byKey });
+  check("the posts the reader already read come back",
+    backUp.show.map((x) => x.key).join() === "p1,p2",
+    JSON.stringify(backUp.show.map((x) => x.key)));
+  check("the feed below the cap is still capped after scrolling up",
+    backUp.hide.map((x) => x.key).join() === "p3,p4");
+  check("nothing new was ranked by scrolling back up", memory.rank.size === 4);
+
+  /* The negative control, and the trap this is built to avoid: the same
+   * function with NODE identity as the key. Measured on Instagram, the nodes do
+   * not survive a scroll, so every post the reader scrolls back to is a new
+   * element, earns a rank below the feed it has already read, and is hidden. */
+  const nodeMemory = {};
+  const ids = new Map();
+  const byNode = (el) => {
+    if (!ids.has(el)) ids.set(el, "n" + ids.size);
+    return ids.get(el);
+  };
+  const started = window3("p1", "p2", "p3");
+  E.capSeenTargets(started, 2, nodeMemory, { keyOf: byNode });
+  /* One node survived the scroll and two came back as new elements, which is
+   * what was measured: two tagged survivors among twelve articles. */
+  const remounted = [started[0], item("p2"), item("p3")];
+  const nodeBackUp = E.capSeenTargets(remounted, 2, nodeMemory, { keyOf: byNode });
+  check("node identity would hide the post the reader had read",
+    nodeBackUp.hide.length === 2 && nodeBackUp.hide[0] === remounted[1],
+    `a key per node ranks every remount afresh: hide=${nodeBackUp.hide.length}`);
+  check("the permalink keeps that same post", (() => {
+    const keyMemory = {};
+    E.capSeenTargets(started, 2, keyMemory, { keyOf: byKey });
+    const back = E.capSeenTargets(remounted, 2, keyMemory, { keyOf: byKey });
+    return back.show.length === 2 && back.hide.length === 1 && back.hide[0].key === "p3";
+  })());
+
+  /* THE NO-KEY CASE. An ad has no permalink, and a post that has not rendered
+   * its link yet has none either. Hiding what cannot be identified is a post
+   * vanishing as it arrives, so an unnamed item is shown and takes no rank. */
+  const mixed = {};
+  const withAd = [item("p1"), { key: null }, item("p2"), { key: null }, item("p3")];
+  const adRun = E.capSeenTargets(withAd, 2, mixed, { keyOf: byKey });
+  check("an item with no key is never hidden",
+    adRun.hide.map((x) => x.key).join() === "p3" && adRun.unkeyed === 2,
+    JSON.stringify({ hide: adRun.hide.map((x) => x.key), unkeyed: adRun.unkeyed }));
+  check("an unnamed item consumes no part of the page", mixed.rank.size === 3);
+  check("a key function that throws hides nothing",
+    E.capSeenTargets(window3("p1", "p2", "p3"), 1, {},
+      { keyOf: () => { throw new Error("detached"); } }).hide.length === 0);
+
+  /* Load more raises the limit, and what it reveals is the posts ranked next —
+   * the reader is never refused the feed below the cap. */
+  const revealed = E.capSeenTargets(window3("p1", "p2", "p3", "p4"), 4, memory, { keyOf: byKey });
+  check("raising the limit reveals the posts below it",
+    revealed.hide.length === 0 && revealed.show.length === 4);
+  check("a limit beyond the set hides nothing",
+    E.capSeenTargets(window3("p1", "p2"), 99, {}, { keyOf: byKey }).hide.length === 0);
+  check("an empty surface asks for nothing",
+    E.capSeenTargets([], 2, {}, { keyOf: byKey }).hide.length === 0);
+  check("an unusable limit caps nothing",
+    E.capSeenTargets(window3("p1", "p2", "p3"), 0, {}, { keyOf: byKey }).hide.length === 0);
+
+  /* Standing down rather than blanking the surface, the invariant capTargets
+   * holds for the same reason: a single-page navigation caps a set the site is
+   * still swapping. */
+  const hiddenPage = E.capSeenTargets(window3("p1", "p2", "p3"), 2, {},
+    { keyOf: byKey, laidOut: () => false });
+  check("a keyed cap stands down rather than blanking the feed",
+    hiddenPage.stoodDown && hiddenPage.hide.length === 0 && hiddenPage.show.length === 3);
+  const onePainted = window3("p1", "p2", "p3");
+  const partial = E.capSeenTargets(onePainted, 2, {},
+    { keyOf: byKey, laidOut: (el) => el.key === "p1" });
+  check("one painted post is enough to cap normally",
+    !partial.stoodDown && partial.hide.length === 1);
 }
 
 /* ---------- host matching ---------- */

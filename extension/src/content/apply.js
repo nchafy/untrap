@@ -118,6 +118,11 @@
   //: paginator for the reason `pagesByPath` is: a rebuild would otherwise reset
   //: the tally to the size of the current sliding window.
   const countsByPath = Object.create(null);
+  //: What rank each post holds in a keyed cap, per path and rule. Outside the
+  //: paginator because a rebuild re-ranks every post from the current sliding
+  //: window, so posts the reader had already been shown land above the limit
+  //: and are hidden — the top of their own feed going as they toggle anything.
+  const capMemoryByPath = Object.create(null);
   //: Where each labelCut rule's boundary is remembered, per path. Outside the
   //: behaviour because the label it was derived from has usually unmounted by
   //: the time a rebuild happens, so a lost boundary cannot be recovered.
@@ -618,6 +623,8 @@
     const pageStore = pagesByPath[pageKey];
     countsByPath[pageKey] = countsByPath[pageKey] || Object.create(null);
     const countStore = countsByPath[pageKey];
+    capMemoryByPath[pageKey] = capMemoryByPath[pageKey] || Object.create(null);
+    const capStore = capMemoryByPath[pageKey];
     const pages = {
       get: (id) => pageStore[id] || 1,
       set: (id, n) => {
@@ -1002,16 +1009,27 @@
         /* Some feeds rebuild their items as you scroll rather than keeping
          * them. Measured on Instagram: of three article nodes tagged and then
          * scrolled past, none survived — all nine articles afterwards were new
-         * elements. Hiding by index against a set that is destroyed and
+         * elements. Hiding by INDEX against a set that is destroyed and
          * recreated means the decision lands on different posts every pass, so
-         * posts appear to swap places and the layout jumps. A rule says so with
-         * `capItems: false`, and then the cap stops hiding: sealing the loader
-         * is what makes the feed finite, and that works without touching a
-         * single item. */
+         * posts appear to swap places and the layout jumps.
+         *
+         * A `key` is what makes such a feed cappable: rank is assigned to the
+         * post rather than to its node, so a post that unmounts and comes back
+         * keeps the rank it had. Without one the index cap is all there is, and
+         * a rule on a feed that recreates its nodes says `capItems: false`
+         * rather than hide by index. */
         const capsItems = rule.capItems !== false;
-        const { show, hide, stoodDown } = capsItems
-          ? E.capTargets(all, limit, slotVisible)
-          : { show: all, hide: [], stoodDown: false };
+        const keyed = capsItems && !!rule.key;
+        if (keyed) capStore[rule.id] = capStore[rule.id] || {};
+        const decision = !capsItems
+          ? { show: all, hide: [], stoodDown: false }
+          : keyed
+            ? E.capSeenTargets(all, limit, capStore[rule.id], {
+                keyOf: (el) => E.itemKey(el, rule.key),
+                laidOut: slotVisible,
+              })
+            : E.capTargets(all, limit, slotVisible);
+        const { show, hide, stoodDown } = decision;
 
         for (const el of show) {
           if (el.hasAttribute(CAPPED_MARK)) releaseHide(el, CAPPED_MARK);
@@ -1039,6 +1057,23 @@
         const given = counted(rule);
         const exhausted = atCeiling || (given <= limit && !canFetchMore);
 
+        /* A key that names nothing is a cap that cannot bind, and it looks
+         * exactly like a working one: every post shown, nothing marked, and the
+         * feed scrolling for ever. Only once the surface has handed over more
+         * than a page — before that a post whose link has not rendered yet is
+         * the ordinary state, and warning there would cry wolf on every load.
+         * Said with the selector, so the next report is an address rather than
+         * "it still scrolls". */
+        if (keyed && decision.ranked === 0 && given > limit &&
+            !warned.has(rule.id + ":nokey")) {
+          warned.add(rule.id + ":nokey");
+          console.warn(
+            `[UnTrap for All] "${rule.id}" could not name a single one of ` +
+              `${all.length} items, so the cap cannot hold. Key: ` +
+              `${[].concat(rule.key.from || []).join(", ")}`
+          );
+        }
+
         // Dedupe from the DOM: these feeds re-render by cloning subtrees, which
         // duplicates any button we inserted and leaves the clones untracked.
         const existing = [...document.querySelectorAll(`[${PAGER_MARK}="${rule.id}"]`)];
@@ -1063,6 +1098,12 @@
           exhausted,
           usesFeedSetting: !!rule.usesFeedSetting,
           capsItems,
+          //: Distinct POSTS the cap has ranked, and how many mounted items it
+          //: could not name. `given` counts nodes, so on a feed that recreates
+          //: them the two diverge, and the pair is what tells a cap that is
+          //: holding from one whose key has stopped matching.
+          ranked: keyed ? decision.ranked : undefined,
+          unkeyed: keyed ? decision.unkeyed : undefined,
         };
 
         if (exhausted) {

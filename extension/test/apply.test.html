@@ -30,6 +30,14 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
   { id: "pager_live", op: "LIMIT", label: "Cap a feed that keeps its items", sourced: false,
     tiers: [], pagination: { item: "#feed2 .post", loader: ["#feed2 .loader"], pageSize: 2,
                              maxPages: 3, container: "#feed2", capItems: false } },
+  /* A feed that destroys and recreates its posts, which is what Instagram was
+   * measured doing. The key is the shape the Instagram pack ships. */
+  { id: "pager_keyed", op: "LIMIT", label: "Cap a feed that recreates its posts",
+    sourced: false, tiers: [],
+    pagination: { item: "#feed3 article", loader: ["#feed3 .loader"], pageSize: 2,
+                  maxPages: 3, container: "#feed3", capItems: true, cumulative: true,
+                  key: { from: ["a[href]:has(time[datetime])", "a[href*='/p/']"],
+                         attr: "href", match: "/(?:p|reel)/([^/?#]+)" } } },
 ]);
 </script>
 <script src="../src/content/apply.js"></script>
@@ -572,6 +580,118 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
       JSON.stringify(state().pager_live));
 
     await enable([]);
+  }
+
+  /* ---------------- a cap on a feed that recreates its posts ----------------
+   * Instagram throws its article nodes away as the reader scrolls — measured
+   * 2026-11-20, six tagged nodes down to two survivors among twelve articles —
+   * so a cap ranked on the node re-ranks posts the reader has already read and
+   * hides them when they come back. Everything below is driven through the real
+   * paginator, because the memory living outside the behaviour is half the fix
+   * and nothing that calls the engine directly can see it. */
+  {
+    const post = (code) => `<article data-code="${code}">
+      <a href="/p/${code}/"><time datetime="2026-11-20T10:00:00.000Z">1h</time></a>
+      <div>caption ${code}</div></article>`;
+    const feedHtml = (codes, extra = "") =>
+      `<div id="feed3">${codes.map(post).join("")}${extra}<div class="loader">loading</div></div>`;
+    stage.innerHTML = feedHtml(["AAA", "BBB", "CCC"]);
+    const feed = () => document.getElementById("feed3");
+    const rebuild = (codes, extra = "") => {
+      stage.innerHTML = feedHtml(codes, extra);
+    };
+    const gone = (code) => {
+      const el = feed().querySelector(`[data-code="${code}"]`);
+      return !el || getComputedStyle(el).display === "none";
+    };
+    const shown = () =>
+      [...feed().querySelectorAll("article")]
+        .filter((el) => getComputedStyle(el).display !== "none")
+        .map((el) => el.dataset.code).join(",");
+    const pagerState = () => {
+      try {
+        return JSON.parse(document.documentElement.getAttribute("data-uta-pager-state") || "{}")
+          .pager_keyed || {};
+      } catch {
+        return {};
+      }
+    };
+
+    await enable(["pager_keyed"], 450);
+    check("keyed pager: the first page is shown", shown() === "AAA,BBB", shown());
+    check("keyed pager: the rest is capped, not removed",
+      gone("CCC") && !!feed().querySelector('[data-code="CCC"]'));
+    check("keyed pager: the cap counts posts, not nodes",
+      pagerState().ranked === 3 && pagerState().limit === 2, JSON.stringify(pagerState()));
+
+    // The window slides down: the top posts unmount, a new post arrives, and
+    // every node in the feed is a new element.
+    rebuild(["BBB", "CCC", "DDD"]);
+    await sleep(450);
+    check("keyed pager: a post under the cap survives the window sliding",
+      shown() === "BBB", shown());
+    check("keyed pager: posts past the cap stay past it", gone("CCC") && gone("DDD"));
+
+    /* THE SCROLL-UP CASE. The reader goes back to the top and the posts they
+     * have read are rebuilt as new elements. Ranked by node they would earn
+     * fresh ranks below a feed they have already seen and be hidden — the top
+     * of the reader's own feed disappearing. */
+    rebuild(["AAA", "BBB", "CCC", "DDD"]);
+    await sleep(450);
+    check("keyed pager: the posts already read come back when scrolled to",
+      shown() === "AAA,BBB", shown());
+    check("keyed pager: the feed below the cap is still capped",
+      gone("CCC") && gone("DDD"));
+
+    /* THE NO-KEY CASE. An ad carries no permalink and no timestamp — measured
+     * at 2 of 2 unnamed articles on the live feed, both labelled Ad. Hiding
+     * what cannot be named would also hide a post whose link has not rendered
+     * yet, so an unnamed item is shown. */
+    rebuild(["AAA", "BBB", "CCC"], `<article data-code="ADV"><div>Ad</div></article>`);
+    await sleep(450);
+    check("keyed pager: an item the key cannot name is not hidden", !gone("ADV"),
+      `shown: ${shown()}`);
+    check("keyed pager: an unnamed item takes no part of the page",
+      pagerState().ranked === 4 && pagerState().unkeyed === 1, JSON.stringify(pagerState()));
+
+    /* A window holding nothing but capped posts: the cap stands down rather
+     * than leaving the reader a blank feed. Measured live the window always
+     * kept some of the first page mounted — visible held at 5 with 15 capped —
+     * but a cap that can blank a surface is a refusal waiting for a scroll. */
+    rebuild(["CCC", "DDD"]);
+    await sleep(450);
+    check("keyed pager: a cap stands down rather than blanking the feed",
+      shown() === "CCC,DDD", `shown: ${shown()}`);
+
+    /* An unrelated control is toggled while the reader is down the feed, which
+     * rebuilds the behaviour layer. A rank store inside the paginator starts
+     * again from the window it finds — CCC and DDD, the posts in front of it —
+     * and hands those the first page, so BBB would be the one hidden when the
+     * reader scrolls back to it. This is why the ranks live outside. */
+    await enable(["pager_keyed", "swipe_elsewhere"], 450);
+    rebuild(["BBB", "CCC", "DDD"]);
+    await sleep(450);
+    check("keyed pager: the ranks survive a rebuild",
+      shown() === "BBB" && gone("CCC") && gone("DDD"), `shown: ${shown()}`);
+
+    /* Load more, which is what keeps this friction rather than denial: the
+     * posts below the cap are one press away. */
+    rebuild(["AAA", "BBB", "CCC", "DDD"]);
+    await sleep(450);
+    const button = document.querySelector('[data-uta-pager="pager_keyed"]');
+    check("keyed pager: there is a button to press", !!button);
+    button.click();
+    await sleep(900);
+    check("keyed pager: Load more reveals the feed below the cap",
+      shown() === "AAA,BBB,CCC,DDD", `${shown()} | ${JSON.stringify(pagerState())}`);
+    check("keyed pager: the press raised the page, not the cap's memory",
+      pagerState().pages === 2 && pagerState().limit === 4, JSON.stringify(pagerState()));
+
+    // Off again: nothing here is a refusal.
+    await enable([], 450);
+    check("keyed pager: turning the control off restores the whole feed",
+      shown() === "AAA,BBB,CCC,DDD" && !document.querySelector('[data-uta-pager]'),
+      shown());
   }
 
   const verdict = failures.length === 0 ? "PASS" : "FAIL";

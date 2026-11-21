@@ -677,6 +677,131 @@ function capTargets(all, limit, laidOut) {
 }
 
 /**
+ * A name for one post that survives the site throwing its markup away.
+ *
+ * Instagram destroys and recreates the article nodes of its feed as the reader
+ * scrolls: measured 2026-11-20 over six scroll steps, the three nodes tagged at
+ * the top fell to two tagged survivors among twelve articles, while the same
+ * five permalinks reappeared at the top when the reader scrolled back up. So a
+ * cap ranking posts by node identity re-ranks posts the reader has already
+ * read, and hides them the second time they mount — the top of the reader's own
+ * feed disappearing.
+ *
+ * The permalink is the stable name. `from` is tried in order, so the measured
+ * best anchor comes first: `a[href]:has(time[datetime])` is the timestamp link,
+ * measured at exactly 1 per keyed article and 0 on each of the three ads, by
+ * tools/uat/scratch_ig_key.py on the signed-in home feed.
+ *
+ * Returns null when nothing names this item, and null MUST mean "leave it
+ * alone": an ad carries no permalink, and a post whose link has not rendered
+ * yet carries none either.
+ */
+function itemKey(el, spec) {
+  if (!el || !spec) return null;
+  const froms = [].concat(spec.from || []);
+  const attr = spec.attr || "href";
+  let re = null;
+  if (spec.match) {
+    try {
+      re = new RegExp(spec.match);
+    } catch {
+      return null; // a malformed rule must never hide a post
+    }
+  }
+  for (const sel of froms) {
+    let node = null;
+    try {
+      node = typeof el.matches === "function" && el.matches(sel) ? el : el.querySelector(sel);
+    } catch {
+      continue;
+    }
+    if (!node) continue;
+    let raw = null;
+    try {
+      raw = node.getAttribute(attr);
+    } catch {}
+    if (!raw) continue;
+    if (!re) {
+      const plain = String(raw).trim();
+      if (plain) return plain;
+      continue;
+    }
+    // The capture where there is one: `/p/Df-9q2xF9P-/` names the post, while
+    // the whole href carries query strings that differ between two sightings of
+    // it.
+    const m = String(raw).match(re);
+    const value = m ? (m[1] !== undefined ? m[1] : m[0]) : null;
+    if (value) return value;
+  }
+  return null;
+}
+
+/**
+ * Which items a cap shows, when the question is how many distinct posts the
+ * reader has been SHOWN rather than how many are mounted.
+ *
+ * `capTargets` ranks by position in the mounted list, which is right wherever
+ * the site keeps what it rendered. On a virtualised feed it is not: Instagram's
+ * `main article` is a sliding window of about nine posts, so a limit of ten was
+ * never reached — three reps at the shipped default measured 6, 9 and 9 visible
+ * with 0 capped while the feed grew past 38,000px — and the same window ranks a
+ * post 1st on one pass and 9th on the next.
+ *
+ * So rank is assigned once per key, in the order the reader first met it, and
+ * remembered. A post that unmounts and comes back gets the rank it had, which
+ * is what keeps a post the reader scrolled back up to from being hidden under a
+ * fresh rank above the limit.
+ *
+ * An item with no key is shown and consumes no rank. The reader may therefore
+ * see a handful of ads past the limit, which is the fail-open direction: the
+ * alternative is hiding something this function cannot identify, and on a
+ * post whose permalink has not rendered yet that is a post vanishing as it
+ * arrives.
+ *
+ * `memory` is `{ rank }` and is written as well as read — the remembering is
+ * the operator, and holding it here is what stops two callers disagreeing about
+ * which posts the reader has had.
+ */
+function capSeenTargets(items, limit, memory = {}, opts = {}) {
+  const list = [...(items || [])];
+  if (!(memory.rank instanceof Map)) memory.rank = new Map();
+  const keyOf = typeof opts.keyOf === "function" ? opts.keyOf : () => null;
+  const visible = (el) => (typeof opts.laidOut === "function" ? !!opts.laidOut(el) : true);
+  const max = Number.isFinite(limit) && limit > 0 ? limit : Infinity;
+
+  const show = [];
+  const hide = [];
+  let unkeyed = 0;
+  for (const el of list) {
+    let key = null;
+    try {
+      key = keyOf(el);
+    } catch {
+      key = null; // a key function that throws must not blank the feed
+    }
+    if (!key) {
+      unkeyed++;
+      show.push(el);
+      continue;
+    }
+    let rank = memory.rank.get(key);
+    if (rank === undefined) {
+      rank = memory.rank.size;
+      memory.rank.set(key, rank);
+    }
+    (rank < max ? show : hide).push(el);
+  }
+
+  const ranked = memory.rank.size;
+  if (!list.length) return { show: [], hide: [], stoodDown: false, unkeyed: 0, ranked };
+  // Would the reader see anything? If not, hide nothing this pass — the same
+  // invariant capTargets holds, and for the same reason: a single-page
+  // navigation caps a set the site is still swapping and leaves a blank feed.
+  if (!show.some(visible)) return { show: list, hide: [], stoodDown: true, unkeyed, ranked };
+  return { show, hide, stoodDown: false, unkeyed, ranked };
+}
+
+/**
  * Which items a divider cut hides, and which it must leave alone.
  *
  * The boundary has to be remembered rather than re-derived. Instagram's
@@ -964,6 +1089,8 @@ const UTAEngine = {
   PLAY_REPAIR_MS,
   isReservedSpace,
   capTargets,
+  itemKey,
+  capSeenTargets,
   cutTargets,
   countSeen,
   behavioursFor,

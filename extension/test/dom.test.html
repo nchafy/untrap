@@ -986,6 +986,81 @@
       E.capTargets(items, 99, laidOut).hide.length === 0);
   }
 
+  /* The keyed cap, against the markup the rule pack actually ships a key for.
+   *
+   * Instagram destroys and recreates its article nodes as the reader scrolls —
+   * measured 2026-11-20, six tagged nodes down to two survivors among twelve
+   * articles while the same permalinks came back — so the cap is ranked on the
+   * post's permalink. Built from the shapes measured on the signed-in feed: a
+   * header timestamp link, a carousel with several links to the same post, and
+   * an ad with no permalink and no timestamp at all. */
+  {
+    const keySpec = byApp.instagram.controls.find((c) => c.id === "no_infinite_feed")
+      .pagination.key;
+    const post = (code, extra = "") => `
+      <article data-code="${code}">
+        ${extra}
+        <a href="/p/${code}/"><time datetime="2026-11-20T10:00:00.000Z">1h</time></a>
+        <div>caption</div>
+      </article>`;
+    stage.innerHTML = `
+      <main id="kfeed">
+        ${post("AAA")}
+        ${post("BBB", `<a href="/p/BBB/?img_index=1">slide 1</a><a href="/p/BBB/?img_index=2">slide 2</a>`)}
+        <article id="kad"><div>brandVerified</div><div>Ad</div><img src="data:," alt=""></article>
+        ${post("CCC", `<a href="/p/OTHER/">a post this one links to</a>`)}
+        <article id="kreel"><a href="/reel/RRR/"><time datetime="2026-11-20T09:00:00.000Z">2h</time></a></article>
+      </main>`;
+    const feed = document.getElementById("kfeed");
+    const arts = () => [...feed.querySelectorAll("main article")];
+    const keyOf = (el) => E.itemKey(el, keySpec);
+
+    check("key: a post is named by its permalink", keyOf(arts()[0]) === "AAA");
+    check("key: a carousel is one post", keyOf(arts()[1]) === "BBB");
+    check("key: an ad carries no name", keyOf(document.getElementById("kad")) === null,
+      String(keyOf(document.getElementById("kad"))));
+    /* The timestamp arm is tried first, so a post that links to another post
+     * is named after itself. Without the preference the key would be whichever
+     * link the markup put first, and two posts would share one rank. */
+    check("key: a link to another post does not rename this one", keyOf(arts()[3]) === "CCC",
+      String(keyOf(arts()[3])));
+    check("key: a reel in the feed is named", keyOf(document.getElementById("kreel")) === "RRR");
+
+    const laid = (el) => el.getClientRects().length > 0;
+    const memory = {};
+    const codes = (list) => list.map((el) => el.dataset.code || el.id).join(",");
+    const first = E.capSeenTargets(arts(), 2, memory, { keyOf, laidOut: laid });
+    check("keyed cap: the first page is shown and the rest capped",
+      codes(first.show) === "AAA,BBB,kad" && codes(first.hide) === "CCC,kreel",
+      JSON.stringify({ show: codes(first.show), hide: codes(first.hide) }));
+    check("keyed cap: the ad is shown without taking a slot",
+      first.unkeyed === 1 && first.ranked === 4);
+
+    /* THE SCROLL-UP CASE, in a real DOM: every node is thrown away and the
+     * feed is rebuilt from the same posts. Node identity is gone; the posts
+     * the reader has read must come back anyway. */
+    const before = arts()[0];
+    feed.innerHTML = `${post("AAA")}${post("BBB")}${post("CCC")}${post("DDD")}`;
+    check("keyed cap: the nodes really were destroyed",
+      before.isConnected === false && arts()[0] !== before);
+    const backUp = E.capSeenTargets(arts(), 2, memory, { keyOf, laidOut: laid });
+    check("keyed cap: the posts already read come back after a rebuild",
+      codes(backUp.show) === "AAA,BBB" && codes(backUp.hide) === "CCC,DDD",
+      JSON.stringify({ show: codes(backUp.show), hide: codes(backUp.hide) }));
+    check("keyed cap: a rebuild ranks only the post it had not seen",
+      memory.rank.size === 5, String(memory.rank.size));
+
+    /* Load more: the feed below the cap is reachable, which is the whole
+     * difference between friction and refusal. A page's worth is counted in
+     * posts the reader was given, so the reel they were shown and that has
+     * since unmounted keeps its place — the fourth slot is already spent, and
+     * DDD waits for the next press. */
+    const raised = E.capSeenTargets(arts(), 4, memory, { keyOf, laidOut: laid });
+    check("keyed cap: raising the limit reveals what was capped",
+      codes(raised.show) === "AAA,BBB,CCC" && codes(raised.hide) === "DDD",
+      JSON.stringify({ show: codes(raised.show), hide: codes(raised.hide) }));
+  }
+
   /* scrollerFor: not every site scrolls the document. LinkedIn scrolls
    * main#workspace — measured at scrollHeight 24110 against a document height
    * of 1200 — so anything that reads or writes a scroll position has to find

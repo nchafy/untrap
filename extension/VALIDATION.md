@@ -211,11 +211,22 @@ Two measurements ruled out the suspects first: the per-frame text scan costs
 **0.24ms** over 127 containers, so the animation-frame change was not the cause;
 and the stories-tray climb found 0 anchors, so it was not hiding the column.
 
-A pagination rule can now say `capItems: false`, and Instagram's feed does.
-Sealing the loader is what makes a feed finite, and it needs no item hidden at
-all. Measured after the change: **+5 posts unsealed, 0 sealed**, and nothing
-carries a cap mark. The space relaxer now only runs when something actually
-hides items, so it no longer touches a feed it has nothing to clean up after.
+A pagination rule can say `capItems: false`, which is what Instagram's feed did
+until the cap learned to name a post. Sealing the loader does **not** make this
+feed finite, and the claim that it does was wrong: measured 2026-11-20, all
+three loader selectors matched 1 element each and read `display:none` from
+scroll step 2 onward while `scrollHeight` climbed 2,691 -> 38,676 px over eight
+scrolls. The seal removes a spinner. Only the cap bounds the feed.
+
+What makes the cap safe on a list that is destroyed and recreated is a key that
+names the POST: `pagination.key` takes the permalink shortcode out of the
+timestamp link, `E.capSeenTargets` assigns a rank to that name the first time
+the reader is given it, and the rank is remembered outside the behaviour. A
+post that unmounts and comes back keeps its rank, so the posts already read come
+back with it — measured at 0 of the posts read on arrival hidden after eight
+scrolls and a return to the top. An item the key cannot name is shown: 2 of 2
+unnamed articles were ads, both 0px tall. The space relaxer runs only when
+something actually hides items.
 
 ### Explore cannot be gated, so its control was removed
 

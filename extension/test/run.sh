@@ -16,13 +16,13 @@ CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 #: smaller green. An early `return` midway through a suite was measured to drop
 #: the engine checks from 739 to 551 and the DOM checks from 103 to 14, with the
 #: run still exiting 0. Raise these when the suites grow.
-MIN_WIRING=167
-MIN_ENGINE=891
+MIN_WIRING=179
+MIN_ENGINE=937
 MIN_SW=10
-MIN_DOM=162
-MIN_APPLY=45
+MIN_DOM=173
+MIN_APPLY=60
 MIN_REDIRECT=4
-MIN_PROBE=24
+MIN_PROBE=28
 MIN_PREDICATE=17
 
 floor() {

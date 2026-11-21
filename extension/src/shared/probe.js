@@ -282,6 +282,17 @@ function probe(pack, pathname, enabled) {
             (st.exhausted ? " — EXHAUSTED, no more pages" : "") +
             (st.usesFeedSetting ? " [feed setting]" : "")
         );
+        /* A keyed cap whose key has stopped matching reads exactly like a cap
+         * on a feed too short to reach it: every post shown, nothing marked,
+         * `visible` equal to `items`. The ranked tally is the only thing that
+         * tells them apart, and the cap on Instagram's feed is the one that
+         * bounds it — the loader seal was measured to bound nothing. */
+        if (st.ranked !== undefined) {
+          pg.push(`ranked ${st.ranked} post(s), ${st.unkeyed} unnamed`);
+          if (st.items > 0 && st.ranked === 0) {
+            pg.push("KEY NAMES NOTHING — the cap cannot hold");
+          }
+        }
       } else {
         pg.push("paginator ran but did not reach this rule");
       }
