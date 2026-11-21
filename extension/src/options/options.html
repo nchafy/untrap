@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UnTrap for All</title>
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>UnTrap for All</h1>
+    <p class="lede">Everything is off until you turn it on. <span id="buildVersion"></span></p>
+  </header>
+
+  <div class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-app="youtube" aria-selected="true">YouTube</button>
+    <button role="tab" data-app="reddit" aria-selected="false">Reddit</button>
+    <button role="tab" data-app="linkedin" aria-selected="false">LinkedIn</button>
+    <button role="tab" data-app="instagram" aria-selected="false">Instagram</button>
+    <button role="tab" data-app="opening" aria-selected="false">Opening an app</button>
+    <button role="tab" data-app="time" aria-selected="false">Time</button>
+    <button role="tab" data-app="validate" aria-selected="false">Validate</button>
+  </div>
+
+  <section id="appPane">
+    <h2>Presets</h2>
+    <div class="presets" id="presets"></div>
+    <p class="hint" id="presetHint"></p>
+    <h2>Controls</h2>
+    <ul class="controls" id="controls"></ul>
+  </section>
+
+  <section id="openingPane" hidden>
+    <h2>Opening an app</h2>
+    <p class="hint">Applies to all four sites. Always lets you through.</p>
+    <div class="grid2">
+      <div class="panel">
+        <h3>Opening delay</h3>
+        <div class="row"><input type="checkbox" id="gateDelay"><label for="gateDelay">Wait before the app opens</label></div>
+        <label class="field"><span>Seconds to wait</span><input type="number" id="gateDelaySeconds" min="1" max="120" step="1"></label>
+        
+      </div>
+      <div class="panel">
+        <h3>Entry confirmation</h3>
+        <div class="row"><input type="checkbox" id="gateConfirm"><label for="gateConfirm">Ask me to type something first</label></div>
+        <label class="field"><span>Your sentence, or blank to type “continue”</span><input type="text" id="gatePhrase" placeholder="I said I would read in the evenings. Is this that?"></label>
+        <div class="row"><input type="checkbox" id="gateAskEvery"><label for="gateAskEvery">Ask on every visit</label></div>
+        <label class="field"><span>Otherwise, do not ask again for (minutes)</span><input type="number" id="gateGrace" min="1" max="1440" step="1"></label>
+      </div>
+      <div class="panel">
+        <h3>Blur strength</h3>
+        <label class="field"><span>Blur radius</span><input type="range" id="blurPx" min="0" max="20" step="1"></label>
+        <label class="field"><span>Opacity</span><input type="range" id="degradeOpacity" min="10" max="100" step="5"></label>
+      </div>
+      <div class="panel">
+        <h3>Feed length</h3>
+        <label class="field"><span>YouTube: items per Load more</span><input type="number" id="feedPosts-youtube" min="1" max="50" step="1"></label>
+        <label class="field"><span>Reddit: posts per Load more</span><input type="number" id="feedPosts-reddit" min="1" max="50" step="1"></label>
+        <label class="field"><span>LinkedIn: posts per Load more</span><input type="number" id="feedPosts-linkedin" min="1" max="50" step="1"></label>
+        <label class="field"><span>Instagram: posts per Load more</span><input type="number" id="feedPosts-instagram" min="1" max="50" step="1"></label>
+        <label class="field"><span>Maximum Load more presses per visit</span><input type="number" id="feedPages" min="1" max="50" step="1"></label>
+      </div>
+    </div>
+  </section>
+
+  <section id="validatePane" hidden>
+    <h2>Validate on the open tab</h2>
+    <p class="hint"><b>Sweep every page</b> opens each page in a background tab, measures it, closes it, and copies the report to the clipboard. It runs in your signed-in session and changes nothing.</p>
+    <div class="presets"><button id="runValidate" type="button">Check the open tab</button><button id="copyValidate" type="button">Copy this one</button><button id="copyAll" type="button">Copy open tabs</button><button id="runSweep" type="button">Sweep every page</button></div>
+    <div class="presets" id="validateTabs"></div>
+    <p class="hint" id="validateWhere"></p>
+    <ul class="controls" id="validateOut"></ul>
+  </section>
+
+  <section id="timePane" hidden>
+    <h2>Time today</h2>
+    <p class="hint">Counted locally. Never sent anywhere.</p>
+    <ul class="bars" id="bars"></ul>
+    <p class="total" id="total"></p>
+    <button class="danger" id="clearTime">Clear the time log</button>
+  </section>
+
+</div>
+<div class="saved" id="saved">Saved</div>
+
+<script src="/rules/bundle.js"></script>
+<script src="/src/shared/engine.js"></script>
+<script src="/src/shared/store.js"></script>
+<script src="/src/shared/probe.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

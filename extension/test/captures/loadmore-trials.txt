@@ -1,0 +1,97 @@
+UnTrap for All — Load more trials
+2026-11-11T14:14:10
+3 press(es) per surface, 8000ms window, 400ms nudge
+
+NOT MEASURED — no conclusion either way:
+  no_infinite_feed  no loader on this page  Reddit https://old.reddit.com/r/programming/
+
+=== Instagram no_infinite_feed
+    https://www.instagram.com/
+    OK    fetched 3/3
+      attempt 1: before=8 gained=0 appended in 401ms after 1 nudge(s)
+      attempt 2: before=8 gained=0 appended in 403ms after 1 nudge(s)
+      attempt 3: before=8 gained=0 appended in 402ms after 1 nudge(s)
+
+=== Instagram no_infinite_explore
+    https://www.instagram.com/explore/
+    OK    fetched 3/3
+      attempt 1: before=38 gained=14 appended in 2415ms after 6 nudge(s)
+      attempt 2: before=38 gained=14 appended in 2414ms after 6 nudge(s)
+      attempt 3: before=52 gained=2 appended in 2407ms after 6 nudge(s)
+
+=== Reddit no_infinite_feed
+    https://www.reddit.com/
+    OK    fetched 3/3
+      attempt 1: before=19 gained=2 in 404ms after 1 nudge(s)
+      attempt 2: before=15 gained=3 in 403ms after 1 nudge(s)
+      attempt 3: before=16 gained=4 in 402ms after 1 nudge(s)
+
+=== Reddit no_infinite_feed
+    https://www.reddit.com/r/programming/
+    OK    fetched 3/3
+      attempt 1: before=24 gained=3 in 402ms after 1 nudge(s)
+      attempt 2: before=24 gained=3 in 403ms after 1 nudge(s)
+      attempt 3: before=24 gained=3 in 403ms after 1 nudge(s)
+
+=== Reddit no_infinite_feed
+    https://old.reddit.com/r/programming/
+    NOT MEASURED — no loader on this page
+      attempt 1: no loader on this page
+      attempt 2: no loader on this page
+      attempt 3: no loader on this page
+
+=== Reddit no_infinite_feed
+    https://www.reddit.com/new/
+    OK    fetched 3/3
+      attempt 1: before=19 gained=2 in 402ms after 1 nudge(s)
+      attempt 2: before=19 gained=2 in 402ms after 1 nudge(s)
+      attempt 3: before=19 gained=3 in 402ms after 1 nudge(s)
+
+=== Reddit no_infinite_feed
+    https://www.reddit.com/r/programming/new/
+    OK    fetched 3/3
+      attempt 1: before=24 gained=3 in 402ms after 1 nudge(s)
+      attempt 2: before=24 gained=3 in 402ms after 1 nudge(s)
+      attempt 3: before=24 gained=3 in 403ms after 1 nudge(s)
+
+=== YouTube no_infinite_home
+    https://www.youtube.com/
+    OK    fetched 3/3
+      attempt 1: before=61 gained=27 appended in 814ms after 2 nudge(s)
+      attempt 2: before=61 gained=24 appended in 806ms after 2 nudge(s)
+      attempt 3: before=61 gained=24 appended in 806ms after 2 nudge(s)
+
+=== YouTube no_infinite_home
+    https://www.youtube.com/results?search_query=lecture
+    OK    fetched 3/3
+      attempt 1: before=19 gained=2 appended in 1655ms after 4 nudge(s)
+      attempt 2: before=19 gained=19 appended in 1246ms after 3 nudge(s)
+      attempt 3: before=19 gained=8 appended in 1405ms after 3 nudge(s)
+
+=== YouTube no_infinite_related
+    https://www.youtube.com/watch?v=jNQXAC9IVRw
+    OK    fetched 3/3
+      attempt 1: before=41 gained=20 appended in 1223ms after 3 nudge(s)
+      attempt 2: before=41 gained=20 appended in 990ms after 2 nudge(s)
+      attempt 3: before=41 gained=20 appended in 833ms after 2 nudge(s)
+
+=== YouTube no_infinite_comments
+    https://www.youtube.com/watch?v=jNQXAC9IVRw
+    OK    fetched 3/3
+      attempt 1: before=80 gained=40 appended in 742ms after 1 nudge(s)
+      attempt 2: before=80 gained=40 appended in 815ms after 2 nudge(s)
+      attempt 3: before=80 gained=40 appended in 824ms after 2 nudge(s)
+
+=== YouTube no_infinite_home
+    https://www.youtube.com/feed/subscriptions
+    OK    fetched 3/3
+      attempt 1: before=107 gained=99 appended in 850ms after 2 nudge(s)
+      attempt 2: before=107 gained=99 appended in 1063ms after 2 nudge(s)
+      attempt 3: before=107 gained=99 appended in 831ms after 2 nudge(s)
+
+=== YouTube no_infinite_home
+    https://www.youtube.com/feed/explore
+    OK    fetched 3/3
+      attempt 1: before=61 gained=27 appended in 809ms after 2 nudge(s)
+      attempt 2: before=61 gained=24 appended in 824ms after 2 nudge(s)
+      attempt 3: before=58 gained=24 appended in 1216ms after 3 nudge(s)

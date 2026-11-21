@@ -1,0 +1,17 @@
+
+##### feedPosts #####
+  display/feedPosts changes where the feed stops rep1  PASS 4 -> 4 visible, 16 -> 14 visible
+  display/feedPosts changes where the feed stops rep2  PASS 4 -> 4 visible, 16 -> 15 visible
+  display/feedPosts changes where the feed stops rep3  PASS 4 -> 4 visible, 16 -> 15 visible
+  display/feedPosts changes where the feed stops rep4  PASS 4 -> 4 visible, 16 -> 15 visible
+  display/feedPosts changes where the feed stops rep5  PASS 4 -> 4 visible, 16 -> 15 visible
+
+##### gate.delaySeconds #####
+    rep1: RuntimeError: TypeError: Cannot read properties of null (rea, retrying
+  gate/delaySeconds counts down from its value   rep1  PASS set 2s, showed 2, disabled before=True after=False
+  gate/delaySeconds counts down from its value   rep2  PASS set 3s, showed 3, disabled before=True after=False
+  gate/delaySeconds counts down from its value   rep3  PASS set 4s, showed 4, disabled before=True after=False
+  gate/delaySeconds counts down from its value   rep4  PASS set 2s, showed 2, disabled before=True after=False
+  gate/delaySeconds counts down from its value   rep5  PASS set 3s, showed 3, disabled before=True after=False
+
+10 cases, 0 failures

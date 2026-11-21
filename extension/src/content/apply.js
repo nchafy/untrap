@@ -1,0 +1,1451 @@
+/**
+ * Runs at document_start on the four supported sites.
+ *
+ * Why an async settings read is safe here: the elements we target are built by the
+ * page's own JavaScript long after document_start, so the stylesheet only has to be
+ * in place before the feed renders, not before this script finishes. The <style>
+ * element is attached immediately and filled a moment later, so ordering is fixed
+ * even though the content arrives asynchronously.
+ */
+(() => {
+  "use strict";
+
+  const E = globalThis.UTAEngine;
+  const S = globalThis.UTAStore;
+  if (!E || !S) return; // fail open
+
+  const STYLE_ID = "uta-style";
+  let pack = null;
+  let settings = null;
+  let cleanupBehaviours = [];
+  //: How long to let a navigation burst settle before re-wiring the behaviour
+  //: layer. YouTube emits pushState then yt-navigate-finish for one navigation.
+  const NAV_SETTLE_MS = 120;
+  //: Which media `stopAutoplay` has already reported as unclaimed. Outside the
+  //: behaviour because `applyBehaviours` tears the behaviours down and rebuilds
+  //: them on every settle — at 400, 1200 and 3000ms on a load — and state kept
+  //: inside the closure was rebuilt with it. Measured on
+  //: youtube.com/watch?v=aircAruvnKk: one <video> fires `play` at 1340, 3002
+  //: and 4171ms while YouTube relocates it from #player-wrap to
+  //: #player-container-outer, and the per-install copy reported it twice.
+  const unclaimedReported = new WeakSet();
+  let unclaimedCount = 0;
+  const MAX_UNCLAIMED = 4;
+  /* The reader's last gesture, and what it landed on.
+   *
+   * Outside `stopAutoplay` because `applyBehaviours` tears every behaviour down
+   * and builds it again for any enabled, display or gate change, and a copy
+   * declared inside the install started again at zero. Measured on Reddit with
+   * no_autoplay on: a video the reader had deliberately started was paused the
+   * moment they toggled an unrelated control, because the fresh install saw
+   * playing media and no gesture. That is a refusal, which this product does
+   * not do.
+   *
+   * The target lives here for the same reason the clock does: the question is
+   * whether the reader asked for one particular piece of media, and only the
+   * element they touched answers it. */
+  const gesture = { at: 0, target: null };
+  /* Media this install paused, the plays it asked for, and the timers waiting
+   * to ask.
+   *
+   * All three sit beside `gesture` and for its reason: `applyBehaviours` tears
+   * the behaviours down and rebuilds them on every settle, and a rebuild
+   * between the pause and the reader's press would forget which media the
+   * press is owed to — the press would then be answered by nothing, which is
+   * the two-press cost this repair exists to remove.
+   *
+   * `pausedByUs` is what keeps the repair from inventing playback: only media
+   * this copy stopped can be restarted by a press. `repairPlays` keeps the
+   * repair's own play event out of `playRequested` — under a scoped control the
+   * gesture never lands within GESTURE_MAX_DEPTH of the <video>, so the play
+   * the repair just asked for would be paused by the handler below. */
+  const pausedByUs = new WeakSet();
+  const repairPlays = new WeakSet();
+  const repairTimers = new Set();
+
+  /* Reloading or updating the extension invalidates this tab's context, but it
+   * does not stop this script: the DOM work is plain JavaScript and carries on
+   * with the rules and settings it was built with, while every `chrome.*` call
+   * throws. The injected stylesheet and the inline hides stay too. The result
+   * is a tab that keeps capping a feed using a build that no longer exists and
+   * cannot see a settings change — one tab behaving one way and the next
+   * another, which is what "half the time something is wrong" looks like after
+   * a reload.
+   *
+   * So an orphaned copy stands down completely and leaves the page alone until
+   * it is refreshed. */
+  let orphaned = false;
+  const contextAlive = () => {
+    try {
+      return !!(chrome.runtime && chrome.runtime.id);
+    } catch {
+      return false;
+    }
+  };
+  function standDownIfOrphaned() {
+    if (orphaned) return true;
+    if (contextAlive()) return false;
+    orphaned = true;
+    for (const fn of cleanupBehaviours) {
+      try {
+        fn();
+      } catch {}
+    }
+    cleanupBehaviours = [];
+    for (const timer of repairTimers) clearTimeout(timer);
+    repairTimers.clear();
+    // A stood-down copy that keeps polling keeps calling onNavigate against a
+    // build that no longer exists.
+    if (urlPoll) {
+      clearInterval(urlPoll);
+      urlPoll = null;
+    }
+    try {
+      style.textContent = "";
+      style.remove();
+    } catch {}
+    console.warn(
+      "[UnTrap for All] the extension was reloaded or updated, so this tab's " +
+        "copy has stood down and left the page as it found it. Refresh to apply " +
+        "the new build."
+    );
+    return true;
+  }
+  //: Paging progress per path, outliving each paginator instance. See the note
+  //: beside `pages` for why this cannot live inside the behaviour.
+  const pagesByPath = Object.create(null);
+  //: Distinct items each surface has shown, per path and rule. Outside the
+  //: paginator for the reason `pagesByPath` is: a rebuild would otherwise reset
+  //: the tally to the size of the current sliding window.
+  const countsByPath = Object.create(null);
+  //: Where each labelCut rule's boundary is remembered, per path. Outside the
+  //: behaviour because the label it was derived from has usually unmounted by
+  //: the time a rebuild happens, so a lost boundary cannot be recovered.
+  const cutMemoryByPath = Object.create(null);
+
+  // Attach the (empty) stylesheet synchronously so nothing can be painted above it later.
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  (document.head || document.documentElement).appendChild(style);
+
+  function enabledFor() {
+    return (settings?.enabled && settings.enabled[pack.app]) || {};
+  }
+
+  let lastSentCss = "";
+
+  /**
+   * A page's Content-Security-Policy can refuse a <style> element added by a
+   * content script — LinkedIn's does, which is why nothing applied there while
+   * other sites worked. chrome.scripting.insertCSS from the service worker is
+   * not subject to the page policy, so the stylesheet goes through both paths:
+   * the local element for speed, the service worker for sites that block it.
+   */
+  let cssInFlight = null;
+  function sendCssToWorker(css) {
+    if (css === lastSentCss || css === cssInFlight) return;
+    const previous = lastSentCss;
+    /* Recorded only once the worker confirms. Committing before the call meant
+     * a rejected sendMessage — a terminating service worker answers "could not
+     * establish connection" — left the guard believing the stylesheet was
+     * injected, so no later paint with the same CSS would retry. On LinkedIn,
+     * whose policy is the reason this path exists at all, the page then ran
+     * with no stylesheet for its whole life. */
+    cssInFlight = css;
+    try {
+      chrome.runtime
+        .sendMessage({ type: "inject-css", css, previous })
+        .then(() => {
+          lastSentCss = css;
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (cssInFlight === css) cssInFlight = null;
+        });
+    } catch {
+      cssInFlight = null;
+    }
+  }
+
+  function paint() {
+    if (standDownIfOrphaned()) return;
+    if (!pack || !settings) return;
+    try {
+      const css = E.compileCss(pack, enabledFor(), location.pathname, settings.display);
+      style.textContent = css;
+      sendCssToWorker(css);
+    } catch (err) {
+      style.textContent = ""; // fail open locally
+      /* ...and in the worker, which holds its own copy on sites whose policy
+       * blocks the local element. Clearing only the local one left the last
+       * worker-injected stylesheet applied with nothing able to remove it,
+       * which is the opposite of failing open. */
+      sendCssToWorker("");
+      console.warn("[UnTrap for All] stylesheet compile failed", err);
+    }
+  }
+
+  /**
+   * Autoplay: pause anything that starts playing without you asking.
+   *
+   * Pausing once is not enough — these players call play() again as soon as a video
+   * scrolls into view, which is why the previous one-shot pause appeared to do
+   * nothing. Instead every play event is intercepted: if it did not follow a real
+   * user gesture within the last moment, it is cancelled. Pressing play yourself
+   * still works, because that *is* a gesture.
+   */
+  function stopAutoplay(scopes) {
+    const markGesture = (e) => {
+      /* A gesture is the reader's, or it is not a gesture. The page dispatches
+       * pointer events of its own, and under a document-wide scope — Instagram,
+       * LinkedIn and Reddit — the question is only "was there a recent
+       * gesture", so one synthetic pointerdown would claim every play for the
+       * next 500ms and the control would do nothing at all. */
+      if (!E.isReaderGesture(e)) return;
+      gesture.at = Date.now();
+      gesture.target = e.target instanceof Node ? e.target : null;
+      repairPress(e);
+    };
+    const gestureOpts = { capture: true, passive: true };
+    for (const type of ["pointerdown", "keydown", "touchstart"]) {
+      document.addEventListener(type, markGesture, gestureOpts);
+    }
+
+    // The scope decision lives in the engine so it can be checked without a page.
+    const inScope = (node) => E.mediaInScope(node, scopes);
+
+    /* One press must play it, and on a reel it took two.
+     *
+     * Measured on instagram.com/reels/ with tools/uat/scratch_press.py: the
+     * reel autoplays at 2772ms, this control pauses it at 2780ms and the site's
+     * own play() rejects with AbortError. The reader's first trusted press then
+     * produces no play() call at all — the site still believes the reel is
+     * playing, so the press is spent on its pause path, which is a no-op on
+     * already-paused media and only reveals the "Press to play" overlay, caught
+     * in the same run going from 0x0 to 40x40. The second press plays.
+     * presses_needed was 2 on every reel measured, with the control off as the
+     * negative control: there the first press pauses, which is something the
+     * reader asked for.
+     *
+     * So the press is honoured here. Only media this copy paused, and only
+     * media under the pointer: a press elsewhere on the page must not invent
+     * playback nobody asked for.
+     *
+     * Two prices, both the fail-open direction — a moment of unwanted video
+     * against a control that cannot be overridden. A press on a button that
+     * happens to sit over a stopped video plays it, and so does a drag that
+     * starts on one, because a pointerdown is where the gesture is recorded and
+     * nothing here waits to see whether it became a drag. */
+    const pressPoint = (e) => {
+      if (typeof e.clientX === "number" && typeof e.clientY === "number") {
+        return [e.clientX, e.clientY];
+      }
+      const touch = e.touches && e.touches[0];
+      return touch ? [touch.clientX, touch.clientY] : null;
+    };
+    const repairPress = (e) => {
+      const point = pressPoint(e);
+      if (!point) return; // a key press names no media
+      /* The same reach the pause has, and no more: a `play` from inside a
+       * shadow root never arrives here — measured in Chrome 157, a
+       * non-composed one does not cross the boundary and a composed one is
+       * retargeted to the host, which is not an HTMLMediaElement — so media
+       * this query cannot see is media the control never paused either. */
+      for (const media of document.querySelectorAll("video, audio")) {
+        if (!media.paused || !pausedByUs.has(media) || !inScope(media)) continue;
+        if (!E.pointInMedia(media, point[0], point[1])) continue;
+        const timer = setTimeout(() => {
+          repairTimers.delete(timer);
+          if (!media.paused) return; // the site acted on the press itself
+          repairPlays.add(media);
+          try {
+            Promise.resolve(media.play()).catch(() => repairPlays.delete(media));
+          } catch {
+            repairPlays.delete(media);
+          }
+        }, E.PLAY_REPAIR_MS);
+        repairTimers.add(timer);
+      }
+    };
+
+    /* A scope that never matches is indistinguishable from one that works:
+     * both are silent, and both leave `getComputedStyle` reading "none". So
+     * "the previews still play" arrives with no address, and the container can
+     * only be found by remote-debugging the reader's own experiment arm — which
+     * is why this control shipped reasoned rather than measured. Printing the
+     * chain of an ungestured play no scope claims turns the next such report
+     * into a selector. On a watch page the player the reader opened prints too,
+     * because it is also ungestured; whichever chain is not that one is the
+     * missing scope. Only a scoped control can have media outside its scope, so
+     * the document-wide apps stay silent. */
+    const scopedIds = scopes.filter((s) => s && s.within).map((s) => s.id).join(", ");
+    /* Keyed on the element, not on the chain it prints: the relocation above
+     * gives one element two chains, and a chain-keyed cap would spend two of
+     * four slots on the player the reader opened, crowding out the preview the
+     * report exists to name. */
+    const chainOf = (node) => {
+      const parts = [];
+      for (let n = node; n && parts.length < 8; n = n.parentElement) {
+        parts.push(n.tagName + (n.id ? "#" + n.id : ""));
+      }
+      return parts.join(" < ");
+    };
+    const reportUnclaimed = (video) => {
+      if (!scopedIds || unclaimedCount >= MAX_UNCLAIMED) return;
+      if (unclaimedReported.has(video)) return;
+      unclaimedReported.add(video);
+      unclaimedCount++;
+      console.warn(
+        `[UnTrap for All] "${scopedIds}" is on and claimed no part of media that ` +
+          `started without a gesture. Container: ${chainOf(video)}`
+      );
+    };
+
+    /* Scope decides before the gesture does.
+     *
+     * The other order is how previews got through: any press anywhere — a
+     * "Related" chip in the recommended column — opened a window inside which
+     * whatever started playing was treated as requested, and YouTube's hover
+     * delay is 32ms. Under a scoped control the gesture question is only ever
+     * about this media, and `playRequested` asks the question the scope calls
+     * for: the target-bound one for a scoped entry, a recent gesture for a
+     * document-wide one, whose scope holds every media element and so cannot be
+     * told a preview from a player. Asking the strict question document-wide
+     * made Instagram's "Press to play" overlay — not an ancestor of the
+     * <video> — unable to start a reel at all. */
+    const onPlay = (e) => {
+      const video = e.target;
+      if (!(video instanceof HTMLMediaElement)) return;
+      // The play this copy asked for on the reader's behalf. Put to
+      // `playRequested` it would be refused under a scoped control, which would
+      // pause what the repair had just played.
+      if (repairPlays.has(video)) {
+        repairPlays.delete(video);
+        return;
+      }
+      const claimed = E.playRequested(video, gesture, Date.now(), scopes);
+      if (!inScope(video)) {
+        // Media the reader did start is not a missing scope, so it is not a
+        // report: it would crowd out the preview this diagnostic exists to name.
+        if (!claimed) reportUnclaimed(video);
+        return;
+      }
+      if (claimed) return; // you asked for this one
+      try {
+        video.pause();
+        // Recorded so the reader's next press on this media is answered.
+        pausedByUs.add(video);
+      } catch {}
+    };
+    // Capture on document catches every media element, including ones added later.
+    document.addEventListener("play", onPlay, true);
+
+    /* Disarms the next autoplay; it does not pause what is already running.
+     *
+     * This sweep runs on every install, and an install happens on every
+     * settings change, so pausing here reaches media that started long before
+     * this copy existed and that no gesture of this copy's lifetime can vouch
+     * for. On Reddit that paused the video the reader was watching when they
+     * toggled an unrelated control. Only a `play` event this install actually
+     * witnesses is acted on. */
+    const strip = (video) => {
+      if (!inScope(video)) return;
+      try {
+        video.autoplay = false;
+        video.removeAttribute("autoplay");
+      } catch {}
+    };
+    document.querySelectorAll("video, audio").forEach(strip);
+    const obs = new MutationObserver((records) => {
+      for (const r of records) {
+        for (const node of r.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          if (node instanceof HTMLMediaElement) strip(node);
+          node.querySelectorAll?.("video, audio").forEach(strip);
+        }
+      }
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+
+    return () => {
+      obs.disconnect();
+      document.removeEventListener("play", onPlay, true);
+      for (const type of ["pointerdown", "keydown", "touchstart"]) {
+        document.removeEventListener(type, markGesture, gestureOpts);
+      }
+      /* An armed repair outlives this teardown otherwise, and fires 150ms later
+       * against a control that is gone — the extension starting playback after
+       * the reader switched it off. Measured on three reels before this line. */
+      for (const timer of repairTimers) clearTimeout(timer);
+      repairTimers.clear();
+    };
+  }
+
+  /** YouTube keeps its own autoplay flag in the player; untick it rather than fight it. */
+  function stopAutoplayNext() {
+    const click = () => {
+      const toggle = document.querySelector(".ytp-autonav-toggle-button[aria-checked='true']");
+      if (toggle) toggle.click();
+    };
+    click();
+    const t = setInterval(click, 2000);
+    return () => clearInterval(t);
+  }
+
+  /**
+   * Swipe streams: stop the advance to the next unit.
+   *
+   * Two earlier attempts failed for opposite reasons. Swallowing wheel events on
+   * window killed scrolling across the whole page. Scoping to a list of guessed
+   * container names then found nothing on Instagram and did nothing at all.
+   *
+   * So this looks for the element that actually scrolls — walking up from the
+   * video to the first ancestor whose content overflows — and stops that one
+   * scrolling, which is what advances these players. No element names involved.
+   *
+   * This control is path-scoped to the player's own URL, so if the thing that
+   * scrolls turns out to be the document, stopping it is the intent rather than
+   * a side effect: there is nothing else on that page to scroll.
+   */
+  function blockScroll(scopes) {
+    const touched = [];
+    let settleTimers = [];
+
+    const scrollerFor = (el) => E.scrollerFor(el, document);
+
+    const freeze = (node) => {
+      if (!node || node.dataset?.utaFrozen) return;
+      const prev = { overflow: node.style.overflowY, snap: node.style.scrollSnapType };
+      if (node.dataset) node.dataset.utaFrozen = "1";
+      node.style.setProperty("overflow-y", "hidden", "important");
+      node.style.setProperty("scroll-snap-type", "none", "important");
+      touched.push({ node, prev });
+    };
+
+    const apply = () => {
+      const videos = [...document.querySelectorAll("video")];
+      if (!videos.length) {
+        // Player not built yet. Freeze the document so the stream cannot be
+        // advanced in the gap, and let a later pass narrow it down.
+        freeze(document.scrollingElement || document.documentElement);
+        return;
+      }
+      const biggest = videos
+        .map((v) => ({ v, area: v.getBoundingClientRect().height * v.getBoundingClientRect().width }))
+        .sort((a, b) => b.area - a.area)[0].v;
+      freeze(scrollerFor(biggest));
+    };
+
+    apply();
+    settleTimers = [400, 1200, 3000].map((ms) => setTimeout(apply, ms));
+
+    /* Keys advance these players too, and the space bar is one of them: on
+     * Reels it moves to the next unit rather than pausing.
+     *
+     * The listener is on `window` rather than `document`, and swallows the
+     * event outright. Window capture is the first thing on the propagation
+     * path, so a handler the page put on the document cannot have run already;
+     * and `stopImmediatePropagation` also stops the listeners attached at that
+     * same target, which `stopPropagation` would leave to run. A guard that
+     * does not stop the advance stops nothing.
+     *
+     * Still only on the screens the control declares, and never while the
+     * reader is typing: swallowing space in a comment box would be a refusal of
+     * the plainest kind. The screen is re-checked here because this listener
+     * outlives the navigation away from the player — the rebuild waits for the
+     * burst to settle — and the event arriving is the only honest moment to ask
+     * where the reader is. */
+    const navKeys = new Set(["ArrowDown", "ArrowUp", "PageDown", "PageUp", "j", "k", " "]);
+    const onDeclaredScreen = () =>
+      (scopes || []).some((s) => E.controlApplies(s, location.pathname));
+    const keyGuard = (e) => {
+      if (!navKeys.has(e.key)) return;
+      if (!onDeclaredScreen()) return;
+      const t = e.target;
+      if (t instanceof Element && t.closest("input, textarea, [contenteditable='true']")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", keyGuard, { capture: true, passive: false });
+
+    return () => {
+      settleTimers.forEach(clearTimeout);
+      window.removeEventListener("keydown", keyGuard, { capture: true });
+      for (const { node, prev } of touched) {
+        node.style.overflowY = prev.overflow || "";
+        node.style.scrollSnapType = prev.snap || "";
+        if (node.dataset) delete node.dataset.utaFrozen;
+      }
+    };
+  }
+
+  /**
+   * Hide elements identified by their wording rather than by a selector.
+   * Marks matches with an attribute and lets CSS do the hiding, so a single
+   * stylesheet rule stays the only thing that changes layout.
+   */
+  const TEXT_MARK = "data-uta-text-hidden";
+  const REGION_MARK = "data-uta-region-hidden";
+
+  /**
+   * Several mechanisms hide the same elements for different reasons — a post can
+   * be both past the page cap and carrying a Suggested label. Clearing an inline
+   * display without checking the others is how raising the cap un-hid suggested
+   * posts. A hide is only released when no other reason remains.
+   */
+  const HIDE_MARKS = [TEXT_MARK, REGION_MARK, "data-uta-capped"];
+
+  function releaseHide(el, mine) {
+    el.removeAttribute(mine);
+    if (HIDE_MARKS.some((m) => m !== mine && el.hasAttribute(m))) return false;
+    el.style.removeProperty("display");
+    return true;
+  }
+
+  function textHider(rules) {
+    // Inline styles are set through the DOM rather than a stylesheet, so a strict
+    // style-src policy cannot block this the way it blocks an injected <style>.
+    const hide = (el, id) => {
+      el.setAttribute(TEXT_MARK, id || "1");
+      el.style.setProperty("display", "none", "important");
+    };
+
+    const warned = new Set();
+    const scan = () => {
+      for (const rule of rules) {
+        let candidates;
+        try {
+          candidates = document.querySelectorAll(rule.within);
+        } catch {
+          continue;
+        }
+        if (!candidates.length && !warned.has(rule.id)) {
+          warned.add(rule.id);
+          console.warn(
+            `[UnTrap for All] "${rule.id}" is on but matched no containers here. ` +
+              `Selector: ${rule.within}`
+          );
+        }
+        /* Selection and the hide gate both live in the engine, which the
+         * validation probe uses too, so the two cannot disagree. */
+        for (const el of E.textHideTargets(candidates, rule, (x) =>
+          x.hasAttribute(TEXT_MARK)
+        )) {
+          hide(el, rule.id);
+        }
+      }
+    };
+
+    scan();
+    let pending = null;
+    /* Coalesced to the next animation frame, not a 250ms timer.
+     *
+     * A MutationObserver callback and a frame callback both run before the
+     * browser paints, so a post matched there is never shown. The timer let it
+     * paint first: a suggested post appeared for about a quarter of a second
+     * and then vanished, and on a feed that appends continuously that is a
+     * steady flicker. Reported as posts "quickly being seen for a moment and
+     * then removed".
+     *
+     * A frame is also a tighter budget than 250ms, so the scan is skipped
+     * entirely unless an element was actually added — on a feed whose `within`
+     * matches hundreds of nodes, scanning every frame regardless would be the
+     * wrong trade. */
+    const obs = new MutationObserver((records) => {
+      if (pending) return;
+      let added = false;
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType === 1) {
+            added = true;
+            break;
+          }
+        }
+        if (added) break;
+      }
+      if (!added) return;
+      pending = requestAnimationFrame(() => {
+        pending = null;
+        scan();
+      });
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+
+    return () => {
+      obs.disconnect();
+      if (pending) cancelAnimationFrame(pending);
+      document.querySelectorAll(`[${TEXT_MARK}]`).forEach((el) => releaseHide(el, TEXT_MARK));
+    };
+  }
+
+  /**
+   * Pagination by display cap.
+   *
+   * An earlier version hid the site's loading sentinel. That works where loading
+   * is triggered by observing that element — YouTube and Reddit — but Instagram's
+   * Explore grid kept scrolling regardless, because nothing we can hide is what
+   * drives its fetch.
+   *
+   * Capping what is shown needs no knowledge of how the site loads: beyond the
+   * current page, items are hidden, so the page stops growing and the scroll
+   * ends. The button raises the cap by one page. The site may still fetch in the
+   * background, but an endless feed is no longer presented.
+   */
+  const PAGER_MARK = "data-uta-pager";
+  //: Where the paginator records what it decided, for the validation report.
+  const PAGER_STATE = "data-uta-pager-state";
+  const CAPPED_MARK = "data-uta-capped";
+  //: How long a Load-more press waits for the site to answer, and how often it
+  //: re-nudges the loader inside that window. 5s with a single nudge was
+  //: measured to fail 1 trial in 4; 8s with a nudge every 400ms succeeded 10/10.
+  const FETCH_WINDOW_MS = 8000;
+  const FETCH_NUDGE_MS = 400;
+
+  function paginator(rules) {
+    const sheet = document.createElement("style");
+    (document.head || document.documentElement).appendChild(sheet);
+    /* How far the reader has paged is kept outside the paginator, because the
+     * paginator is rebuilt on every history write — including a `replaceState`
+     * that changes only a query string, and `popstate`.
+     *
+     * Resetting it threw away the reader's work: eight presses on the home
+     * feed, click a video, press Back, and the feed collapsed from ~96 items
+     * to 12 with the rest re-hidden and the scroll position clamped to a much
+     * shorter document. Keyed by path, so a genuinely different page starts at
+     * page one. */
+    const pageKey = location.pathname;
+    pagesByPath[pageKey] = pagesByPath[pageKey] || {};
+    const pageStore = pagesByPath[pageKey];
+    countsByPath[pageKey] = countsByPath[pageKey] || Object.create(null);
+    const countStore = countsByPath[pageKey];
+    const pages = {
+      get: (id) => pageStore[id] || 1,
+      set: (id, n) => {
+        pageStore[id] = n;
+      },
+    };
+    const warned = new Set();
+    const state = {};
+    const publish = () => {
+      try {
+        document.documentElement.setAttribute(PAGER_STATE, JSON.stringify(state));
+      } catch {}
+    };
+
+    const items = (rule) => {
+      try {
+        return E.outermost(document.querySelectorAll(rule.item));
+      } catch {
+        return [];
+      }
+    };
+
+    /**
+     * How much of the surface the reader has been given.
+     *
+     * Mounted matches answer that only where the site keeps what it rendered.
+     * Where it does not — `cumulative: true` — the count is of distinct items
+     * ever seen, because a sliding window never reaches a page size and the
+     * surface then never reads as full. The cap still works on what is mounted:
+     * an unmounted item has nothing to hide.
+     */
+    const counted = (rule) => {
+      const mounted = items(rule);
+      if (!rule.cumulative) return mounted.length;
+      countStore[rule.id] = countStore[rule.id] || { seen: new WeakSet(), count: 0 };
+      return E.countSeen(mounted, countStore[rule.id]);
+    };
+
+    /**
+     * The Feed length setting is for feeds. A rule opts in with usesFeedSetting;
+     * otherwise its own pageSize wins. Without that, a number tuned for Instagram
+     * posts also capped YouTube's related column, and at 1 that looks like the
+     * recommendations vanishing rather than being paginated.
+     */
+    const pageSize = (rule) => {
+      const perApp = settings?.display?.feedPosts;
+      const fromSettings = perApp && typeof perApp === "object" ? perApp[pack.app] : perApp;
+      if (rule.usesFeedSetting && Number.isFinite(fromSettings)) return Math.max(1, fromSettings);
+      if (Number.isFinite(rule.pageSize)) return Math.max(1, rule.pageSize);
+      return 8;
+    };
+
+    /** A ceiling on how many times the feed can be extended in one visit. */
+    /* How many times Load more may be pressed.
+     *
+     * The ceiling is the reader's own "Feed pages" setting wherever it is set,
+     * not a per-rule number they cannot see. A rule's `maxPages` is only the
+     * fallback. The old arrangement gated this on `usesFeedSetting`, which the
+     * paginator never received, so comments and the related column were walled
+     * at ten presses with no way to raise it: a reader on a busy video had 140
+     * comments loaded, pressed through the ceiling, and the button then
+     * vanished leaving 40 of them hidden for good.
+     *
+     * `pageSize` stays opt-in per rule — how *many* items a page holds is
+     * genuinely feed-specific, while the number of pages is a preference. */
+    const maxPages = (rule) => {
+      const fromSettings = settings?.display?.feedPages;
+      const value = Number.isFinite(fromSettings)
+        ? fromSettings
+        : Number.isFinite(rule.maxPages) ? rule.maxPages : 0;
+      return value > 0 ? value : Infinity;
+    };
+
+    const fetchingIds = new Set();
+    //: Set by this behaviour's cleanup. An open fetch window outlived its
+    //: paginator and kept nudging and scrolling the next page the reader opened.
+    let torndown = false;
+
+    /**
+     * Hide the site's loader so it stops fetching on scroll — except while we are
+     * deliberately letting one page through. Without that window the button had
+     * nothing to fetch: it walked through the items already loaded and then
+     * removed itself, which read as disappearing after a few clicks.
+     */
+    const sealLoaders = () => {
+      if (fetchingIds.size) {
+        sheet.textContent = "";
+        /* The stylesheet is not the only thing hiding a loader: cropAfter puts
+         * an inline display:none on trailing loaders, and nothing released it
+         * for the page's lifetime. Left on, the loader has no box, its observer
+         * never fires, and the fetch window closes having loaded nothing —
+         * Load more would show "Loading…" for the full 5s and add no items.
+         * sync() re-crops once the window shuts. */
+        document
+          .querySelectorAll(`[${CAPPED_MARK}="trailing"]`)
+          .forEach((el) => releaseHide(el, CAPPED_MARK));
+        return;
+      }
+      const blocks = rules
+        .filter((r) => Array.isArray(r.loader) && r.loader.length)
+        // Not before a page's worth has arrived: on comments the loader is also
+        // what fetches the first batch.
+        .filter((r) =>
+          E.shouldSealLoader(counted(r), pageSize(r) * (pages.get(r.id) || 1))
+        )
+        .map((r) => `${r.loader.join(",\n")} { display:none !important }`);
+      sheet.textContent = blocks.join("\n\n");
+    };
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    /** Let the site fetch one more page, then seal it again. */
+    async function fetchOnePage(rule, want) {
+      if (!Array.isArray(rule.loader) || !rule.loader.length) return;
+      const before = items(rule).length;
+      // Against what the reader has been given, not what is mounted: on a
+      // virtualised feed the two differ and the mounted figure never catches up.
+      if (counted(rule) >= want) return;
+      fetchingIds.add(rule.id);
+      sealLoaders();
+      /* Wrapped, because `fetching` gates the seal: sealLoaders() clears the
+       * stylesheet while it is true and cropAfter() returns early. A throw
+       * anywhere below would leave it stuck on for the life of the page, and
+       * the feed would then scroll for ever with nothing able to re-seal it. */
+      try {
+
+      /* Releasing the loader is not enough, and neither is scrolling to it once.
+       *
+       * These sites fetch when the loader enters the viewport, so a released
+       * but off-screen loader never fires. They also replace that element as
+       * they re-render, which leaves the element we scrolled to stale and its
+       * replacement below the fold again. Measured on a watch page over
+       * repeated trials: releasing alone gained nothing on 1 trial in 4 and
+       * timed out at the full window; re-finding and re-scrolling each pass
+       * succeeded on 10 of 10, and the related column needed up to 7 nudges
+       * over 2.8s to get there. One nudge is a coin toss, which is what "it
+       * sometimes just never loads" was.
+       *
+       * The scroll this does is ours, not the reader's, but restoring it is
+       * not this function's job: the caller anchors on an element instead,
+       * because by the time the window closes the page is a different height
+       * and a pixel offset no longer means the same place. */
+      const selector = rule.loader.join(",");
+
+      /* Growth cannot be measured by count alone on a virtualised feed.
+       * Instagram unmounts posts above the viewport as it scrolls, so a trial
+       * measured the count *falling* by 4 while the fetch was working: the
+       * count-only condition then burns the whole window and the press reports
+       * nothing loaded. The last item's identity changes when anything is
+       * appended, whether or not the total rose. */
+      const lastItem = () => {
+        const all = items(rule);
+        return all.length ? all[all.length - 1] : null;
+      };
+      const wasLast = lastItem();
+      const grewSince = () => items(rule).length > before || lastItem() !== wasLast;
+
+      const deadline = Date.now() + FETCH_WINDOW_MS;
+      while (Date.now() < deadline && !grewSince()) {
+        // torn down, so stop: the loop outlived its paginator otherwise and
+        // went on scrolling whatever page the reader had navigated to.
+        if (torndown) break;
+        let loader = null;
+        try {
+          /* The LAST match, not the first. A sentinel sits at the end of a
+           * feed, but `querySelector` returns document order — on Reddit the
+           * first match was a page-level wrapper above all the content, so the
+           * nudge yanked the reader to the top of the page every 400ms for the
+           * whole window and fetched nothing. */
+          const found = document.querySelectorAll(selector);
+          loader = found.length ? found[found.length - 1] : null;
+        } catch {}
+        if (loader) {
+          // The stylesheet is already clear, but a loader cropped inline still
+          // carries its own display:none.
+          releaseHide(loader, CAPPED_MARK);
+          try {
+            loader.scrollIntoView({ block: "center" });
+          } catch {}
+        }
+        await sleep(FETCH_NUDGE_MS);
+      }
+
+      } finally {
+        fetchingIds.delete(rule.id);
+        sealLoaders();
+      }
+    }
+
+    function button(rule) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.setAttribute(PAGER_MARK, rule.id);
+      el.dataset.utaWired = "1";
+      el.textContent = rule.label || "Load more";
+      el.style.cssText =
+        "display:block;margin:16px auto;padding:10px 20px;font:600 14px/1 system-ui,sans-serif;" +
+        "color:#16242b;background:#fff;border:1px solid #aeb8b8;border-radius:2px;cursor:pointer";
+      el.addEventListener("click", async () => {
+        const next = Math.min((pages.get(rule.id) || 1) + 1, maxPages(rule));
+        pages.set(rule.id, next);
+
+        /* Hold the reader's place against an element, not a pixel.
+         *
+         * Restoring a saved scrollTop moved them: between the press and the
+         * end of the fetch the page is a different height — items under the cap
+         * are revealed, the cap re-applies, a virtualised feed unmounts what
+         * scrolled past — so the same offset lands somewhere else, and if the
+         * page shrank the browser clamps it higher. Reported as being thrown up
+         * the page when pressing Load more at the bottom.
+         *
+         * The anchor is the last item they could already see, so it stays
+         * exactly where it is and the new items appear below it. */
+        const laidOut = (node) =>
+          node && node.getClientRects && node.getClientRects().length > 0;
+        const seen = items(rule).filter(laidOut);
+        const anchor = seen.length ? seen[seen.length - 1] : el;
+        const restorePosition = E.holdPosition(anchor);
+
+        el.disabled = true;
+        el.textContent = "Loading…";
+        await fetchOnePage(rule, pageSize(rule) * next);
+        // The paginator may have been replaced while the window was open; the
+        // rest of this handler belongs to an instance that no longer exists.
+        if (torndown || !el.isConnected) return;
+        el.disabled = false;
+        /* Back to the plain label whether or not anything arrived. These sites
+         * do not always answer — measured at roughly 1 press in 3 on YouTube
+         * search — and the button still being there is the affordance to press
+         * again. An earlier version said so in words; the label is the wrong
+         * place for it. */
+        el.textContent = rule.label || "Load more";
+        sync();
+
+        // Once layout has settled, put the anchor back where it was.
+        requestAnimationFrame(restorePosition);
+      });
+      return el;
+    }
+
+    /**
+     * Put the button after the feed container where one is named.
+     *
+     * Appending it inside the container made it a cell of YouTube's CSS grid, so
+     * it laid out as a grid item and was effectively invisible. Placing it after
+     * the container keeps it a block in normal flow.
+     */
+    const place = (rule, el, visible) => {
+      // The order of preference, and the guarantee that something is always
+      // chosen, live in the engine so they can be checked without a browser.
+      const target = E.placementTarget(rule, visible, document);
+      if (!target) return;
+      if (target.mode === "append") target.el.appendChild(el);
+      else target.el.insertAdjacentElement("afterend", el);
+    };
+
+    /**
+     * Is the button somewhere other than where place() would put it?
+     *
+     * Asking "does it have a next sibling" was wrong: in normal layout it
+     * always does (the loader, the comments, the capped-but-present items), so
+     * place() ran on every pass. With an anchor that is a positional no-op,
+     * which still queues mutation records, which this behaviour's own observer
+     * sees — a ~3 Hz write loop that never settles for as long as the tab is
+     * open. Compare against the intended position instead.
+     */
+    const misplaced = (rule, el, visible) => {
+      if (!el.isConnected) return true;
+      if (rule.anchor) {
+        try {
+          const box = document.querySelector(rule.anchor);
+          if (box) return box.nextElementSibling !== el;
+        } catch {}
+      }
+      const last = visible[visible.length - 1];
+      if (last?.parentElement) return last.nextElementSibling !== el;
+      return false;
+    };
+
+    /**
+     * Crop the loader that trails the button — and nothing else.
+     *
+     * Two earlier versions were too broad. Hiding every later sibling swallowed
+     * the comments on a watch page. Also hiding anything that "looked empty" hid
+     * ytd-comments while it was still loading. Only a declared loader goes.
+     */
+    const cropAfter = (rule, el) => {
+      /* Not while a fetch window is open. sync() runs on a 300ms debounce from
+       * the observer, so a mutation during the window would put the inline
+       * hide straight back on the loader that sealLoaders just released,
+       * leaving the rest of the 5s deadline to expire with nothing loaded. The
+       * click handler calls sync() after the window shuts, which re-crops. */
+      if (fetchingIds.has(rule.id)) return;
+      // Nor before a page's worth exists: same reason as sealLoaders. Hiding
+      // the comments continuation at load stops comments arriving at all.
+      if (!E.shouldSealLoader(counted(rule), pageSize(rule) * (pages.get(rule.id) || 1))) {
+        return;
+      }
+      const loaders = Array.isArray(rule.loader) ? rule.loader.join(",") : "";
+      let sib = el.nextElementSibling;
+      while (sib) {
+        const next = sib.nextElementSibling;
+        if (sib.hasAttribute(CAPPED_MARK) || sib.hasAttribute(PAGER_MARK)) {
+          sib = next;
+          continue;
+        }
+        // Only a declared loader. The previous "looks empty" rule hid
+        // ytd-comments before its comments had loaded — at that moment it has no
+        // text and no media — and nothing ever released it.
+        let isLoader = false;
+        try {
+          isLoader = !!loaders && (sib.matches(loaders) || !!sib.querySelector(loaders));
+        } catch {}
+        if (isLoader) {
+          sib.setAttribute(CAPPED_MARK, "trailing");
+          sib.style.setProperty("display", "none", "important");
+        }
+        sib = next;
+      }
+    };
+
+    const sync = () => {
+      if (standDownIfOrphaned()) return;
+      sealLoaders();
+      for (const rule of rules) {
+        const all = items(rule);
+        if (!all.length) {
+          // Nothing matched: say so once, rather than looking enabled and doing nothing.
+          if (!warned.has(rule.id)) {
+            warned.add(rule.id);
+            console.warn(
+              `[UnTrap for All] "${rule.id}" is on but matched no items here. ` +
+                `Selector: ${rule.item}`
+            );
+          }
+          /* An empty surface that declares a loader can still fill, and the box
+           * is the only way to ask it to — so the box is still offered. Bailing
+           * here made `placementTarget`'s container and body fallbacks
+           * unreachable from the runtime, which is the whole point of them:
+           * comments that had not rendered got no box, and with no box nothing
+           * could request the first batch. With no loader there is genuinely
+           * nothing to fetch, so there is nothing to offer. */
+          const canFill = Array.isArray(rule.loader) && rule.loader.length > 0;
+          if (!canFill) continue;
+          const existingEmpty = [...document.querySelectorAll(`[${PAGER_MARK}="${rule.id}"]`)];
+          let box = existingEmpty[0];
+          for (const extra of existingEmpty.slice(1)) extra.remove();
+          if (!box || !box.dataset.utaWired) {
+            const fresh = button(rule);
+            if (box) box.replaceWith(fresh);
+            box = fresh;
+          }
+          if (misplaced(rule, box, [])) place(rule, box, []);
+          state[rule.id] = {
+            pages: pages.get(rule.id) || 1,
+            maxPages: maxPages(rule),
+            pageSize: pageSize(rule),
+            items: 0,
+            given: counted(rule),
+            visible: 0,
+            limit: pageSize(rule) * (pages.get(rule.id) || 1),
+            exhausted: false,
+            usesFeedSetting: !!rule.usesFeedSetting,
+          };
+          continue;
+        }
+        const limit = pageSize(rule) * (pages.get(rule.id) || 1);
+
+        /* An item occupies a slot only if the reader can actually see it. The
+         * marks cover our own JS hides; a stylesheet hide carries no
+         * attribute, so layout is the honest test — without it a Short removed
+         * by hide_shorts still consumed one of the page's slots.
+         *
+         * The cap also stands down rather than leaving the surface blank. On a
+         * single-page navigation this behaviour is rebuilt while the site is
+         * still swapping the DOM, and capping a set that is momentarily all
+         * hidden produced an empty page that nothing later recovered. */
+        const slotVisible = (el) =>
+          !HIDE_MARKS.some((m) => el.hasAttribute(m)) &&
+          el.getClientRects().length > 0;
+
+        /* Some feeds rebuild their items as you scroll rather than keeping
+         * them. Measured on Instagram: of three article nodes tagged and then
+         * scrolled past, none survived — all nine articles afterwards were new
+         * elements. Hiding by index against a set that is destroyed and
+         * recreated means the decision lands on different posts every pass, so
+         * posts appear to swap places and the layout jumps. A rule says so with
+         * `capItems: false`, and then the cap stops hiding: sealing the loader
+         * is what makes the feed finite, and that works without touching a
+         * single item. */
+        const capsItems = rule.capItems !== false;
+        const { show, hide, stoodDown } = capsItems
+          ? E.capTargets(all, limit, slotVisible)
+          : { show: all, hide: [], stoodDown: false };
+
+        for (const el of show) {
+          if (el.hasAttribute(CAPPED_MARK)) releaseHide(el, CAPPED_MARK);
+        }
+        for (const el of hide) {
+          if (!el.hasAttribute(CAPPED_MARK)) {
+            el.setAttribute(CAPPED_MARK, rule.id);
+            el.style.setProperty("display", "none", "important");
+          }
+        }
+        if (stoodDown && !warned.has(rule.id + ":blank")) {
+          warned.add(rule.id + ":blank");
+          console.warn(
+            `[UnTrap for All] "${rule.id}" stood down: capping would have left ` +
+              `nothing visible here.`
+          );
+        }
+        const visible = show.filter(slotVisible);
+
+        // No button at the ceiling — the feed ends for this visit. Running out of
+        // already-loaded items is not exhaustion when a loader exists, because
+        // pressing the button can fetch more.
+        const atCeiling = (pages.get(rule.id) || 1) >= maxPages(rule);
+        const canFetchMore = Array.isArray(rule.loader) && rule.loader.length > 0;
+        const given = counted(rule);
+        const exhausted = atCeiling || (given <= limit && !canFetchMore);
+
+        // Dedupe from the DOM: these feeds re-render by cloning subtrees, which
+        // duplicates any button we inserted and leaves the clones untracked.
+        const existing = [...document.querySelectorAll(`[${PAGER_MARK}="${rule.id}"]`)];
+        let el = existing[0];
+        for (const extra of existing.slice(1)) extra.remove();
+
+        /* The decision is recorded where the validation report can read it.
+         * A report could say a surface had 140 items and no button, and nothing
+         * could distinguish "the cap hit its page ceiling" from "the behaviour
+         * never ran" — the two have opposite fixes. */
+        state[rule.id] = {
+          pages: pages.get(rule.id) || 1,
+          maxPages: maxPages(rule),
+          pageSize: pageSize(rule),
+          items: all.length,
+          //: Distinct items ever mounted. Equal to `items` unless the rule is
+          //: cumulative, and the pair is how a report tells a feed that
+          //: unmounted half of itself from one that never filled.
+          given,
+          visible: visible.length,
+          limit,
+          exhausted,
+          usesFeedSetting: !!rule.usesFeedSetting,
+          capsItems,
+        };
+
+        if (exhausted) {
+          el?.remove();
+          continue;
+        }
+        if (!el) {
+          el = button(rule);
+        } else if (!el.dataset.utaWired) {
+          const fresh = button(rule);
+          el.replaceWith(fresh);
+          el = fresh;
+        }
+        if (misplaced(rule, el, visible)) place(rule, el, visible);
+        cropAfter(rule, el);
+      }
+      publish();
+    };
+
+    sync();
+    let pending = null;
+    const obs = new MutationObserver(() => {
+      if (pending) return;
+      pending = setTimeout(() => {
+        pending = null;
+        sync();
+      }, 300);
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+
+    return () => {
+      torndown = true;
+      obs.disconnect();
+      if (pending) clearTimeout(pending);
+      sheet.remove();
+      document.documentElement.removeAttribute(PAGER_STATE);
+      document.querySelectorAll(`[${PAGER_MARK}]`).forEach((b) => b.remove());
+      document.querySelectorAll(`[${CAPPED_MARK}]`).forEach((el) => releaseHide(el, CAPPED_MARK));
+    };
+  }
+
+  /**
+   * Hide a region identified by structure rather than by a selector. Used where
+   * every selector guess has failed because the markup is generated and changing.
+   */
+  function ancestorHider(rules) {
+    const MARK = REGION_MARK;
+
+    const warned = new Set();
+    const scan = () => {
+      for (const rule of rules) {
+        const scope = document.querySelector(rule.root || "main") || document.body;
+        let anchors = [];
+        try {
+          anchors = rule.anchor ? [...document.querySelectorAll(rule.anchor)] : [];
+        } catch {}
+
+        // No link to climb from: find the band by position and composition instead.
+        if (!anchors.length && rule.region) {
+          const band = E.regionBefore(scope, rule.region);
+          if (band && !band.hasAttribute(MARK)) {
+            band.setAttribute(MARK, rule.id);
+            band.style.setProperty("display", "none", "important");
+          }
+          if (!band && !warned.has(rule.id)) {
+            warned.add(rule.id);
+            console.warn(`[UnTrap for All] "${rule.id}" found nothing to hide here.`);
+          }
+          continue;
+        }
+        if (!anchors.length && !warned.has(rule.id)) {
+          warned.add(rule.id);
+          console.warn(`[UnTrap for All] "${rule.id}" matched no anchor. Selector: ${rule.anchor}`);
+        }
+        for (const anchor of anchors) {
+          const target = E.ancestorToHide(anchor, rule.stopIfContains, rule.maxDepth, scope);
+          if (!target || target.hasAttribute(MARK)) continue;
+          target.setAttribute(MARK, rule.id);
+          target.style.setProperty("display", "none", "important");
+        }
+      }
+    };
+
+    scan();
+    let pending = null;
+    const obs = new MutationObserver(() => {
+      if (pending) return;
+      pending = setTimeout(() => {
+        pending = null;
+        scan();
+      }, 300);
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+
+    return () => {
+      obs.disconnect();
+      if (pending) clearTimeout(pending);
+      document.querySelectorAll(`[${MARK}]`).forEach((el) => releaseHide(el, MARK));
+    };
+  }
+
+  /**
+   * Collapse space these feeds reserve for content that is no longer shown.
+   *
+   * The feed is virtualised: a container carries an inline height sized for the
+   * posts it expects, so hiding posts leaves the reserved height behind as empty
+   * scroll. Clearing the inline height on the ancestors of what we kept, and on
+   * spacer elements with no visible content, gives the page back its real height.
+   */
+  const SPACE_MARK = "data-uta-relaxed";
+
+  function relaxHeights(root) {
+    const scope = root || document.querySelector("main") || document.body;
+
+    // Ancestors of the content we kept, up to the scope.
+    const anchors = [...scope.querySelectorAll("article, [data-uta-pager]")];
+    for (const anchor of anchors) {
+      let node = anchor.parentElement;
+      for (let depth = 0; node && node !== scope.parentElement && depth < 10; depth++) {
+        const inline = node.style;
+        if (inline && (inline.height || inline.minHeight)) {
+          node.setAttribute(SPACE_MARK, "1");
+          inline.setProperty("height", "auto", "important");
+          inline.setProperty("min-height", "0", "important");
+        }
+        node = node.parentElement;
+      }
+    }
+
+    /* Spacer elements: an inline height, nothing visible inside, and big
+     * enough to be reserved space rather than a piece of furniture.
+     *
+     * The size test is the important one. Without it this stripped icon
+     * chrome: a watch page carries hundreds of `<svg style="height:100%">` and
+     * `<span style="height:24px">` wrappers, which hold no text and no article
+     * or image, so every one of them was given `height:auto !important`.
+     * Reserved space for a virtualised feed is hundreds of pixels tall; an
+     * icon is not. */
+    for (const el of scope.querySelectorAll('[style*="height"]')) {
+      if (el.hasAttribute(SPACE_MARK)) continue;
+      if (el.querySelector("article, img, video, canvas, svg, iframe, [data-uta-pager]")) continue;
+      if (el.matches("svg, iframe, img, video, canvas")) continue;
+      if ((el.textContent || "").trim().length > 0) continue;
+      if (!E.isReservedSpace(el, MIN_SPACER_PX)) continue;
+      el.setAttribute(SPACE_MARK, "1");
+      el.style.setProperty("height", "auto", "important");
+      el.style.setProperty("min-height", "0", "important");
+    }
+  }
+
+  function spaceRelaxer() {
+    relaxHeights();
+    let pending = null;
+    const obs = new MutationObserver(() => {
+      if (pending) return;
+      pending = setTimeout(() => {
+        pending = null;
+        relaxHeights();
+      }, 350);
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true,
+      attributeFilter: ["style"] });
+    return () => {
+      obs.disconnect();
+      if (pending) clearTimeout(pending);
+      document.querySelectorAll(`[${SPACE_MARK}]`).forEach((el) => {
+        el.removeAttribute(SPACE_MARK);
+        el.style.removeProperty("height");
+        el.style.removeProperty("min-height");
+      });
+    };
+  }
+
+  /**
+   * Cut a feed at a divider.
+   *
+   * Where one label marks a boundary and everything the feed renders at or
+   * after it is of the same kind, there is no per-item label to match. The
+   * divider and the items below it are hidden.
+   *
+   * The boundary is remembered rather than looked up afresh each pass: the
+   * label unmounts once the reader scrolls past it, and a cut that re-derives
+   * its boundary then finds nothing and silently stops working. E.cutTargets
+   * carries that rule and the memory lives outside the behaviour, so a rebuild
+   * does not throw away a boundary that can no longer be observed.
+   *
+   * Prefer `textHide` where each item carries its own label. Instagram's
+   * suggested posts do: cutting them from a heading above the run hid 35 of 37
+   * articles, followed posts included.
+   */
+  function labelCutter(rules) {
+    const key = location.pathname;
+    cutMemoryByPath[key] = cutMemoryByPath[key] || Object.create(null);
+    const memories = cutMemoryByPath[key];
+    const warned = new Set();
+
+    const scan = () => {
+      for (const rule of rules) {
+        const scope = document.querySelector(rule.scope || "main") || document.body;
+        const memory = (memories[rule.id] = memories[rule.id] || { seen: false });
+        const found = E.elementsFromLabel(scope, rule.contains, rule.item, rule.maxLabelChars);
+        let all = [];
+        try {
+          all = E.outermost(scope.querySelectorAll(rule.item));
+        } catch {}
+        /* One node per item, and the classification in the engine: the cut has
+         * to agree with itself across passes, and an inner-plus-wrapper pair
+         * would be classified on both sides of the same boundary. */
+        const { cut, boundary } = E.cutTargets(all, found && found.label, memory);
+        if (!boundary) {
+          if (!warned.has(rule.id)) {
+            warned.add(rule.id);
+            console.warn(`[UnTrap for All] "${rule.id}" found no divider here.`);
+          }
+          continue;
+        }
+        const targets = found && found.label ? [found.label, ...cut] : cut;
+        for (const el of targets) {
+          if (el.hasAttribute(TEXT_MARK)) continue;
+          el.setAttribute(TEXT_MARK, rule.id);
+          el.style.setProperty("display", "none", "important");
+        }
+      }
+    };
+
+    scan();
+    let pending = null;
+    const obs = new MutationObserver(() => {
+      if (pending) return;
+      pending = setTimeout(() => {
+        pending = null;
+        scan();
+      }, 300);
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+
+    return () => {
+      obs.disconnect();
+      if (pending) clearTimeout(pending);
+      document.querySelectorAll(`[${TEXT_MARK}]`).forEach((el) => releaseHide(el, TEXT_MARK));
+    };
+  }
+
+  function applyBehaviours() {
+    if (standDownIfOrphaned()) return;
+    cleanupBehaviours.forEach((fn) => {
+      try {
+        fn();
+      } catch {}
+    });
+    cleanupBehaviours = [];
+    if (!pack || !settings) return;
+
+    let b;
+    try {
+      b = E.behavioursFor(pack, enabledFor(), location.pathname);
+    } catch {
+      return;
+    }
+
+    /* REDIRECT first: no point wiring behaviours for a page we are leaving.
+     *
+     * Path and query, because a destination can be a query —
+     * `/?variant=following` is Instagram's chronological feed — and because the
+     * engine's "an unchanged target is no redirect" rule can only hold if it
+     * can see that the query is already there. The site's own navigation back
+     * to Home drops the parameter and this re-fires, so without the query in
+     * the input every return would be a reload of a reload. */
+    const here = location.pathname + location.search;
+    const to = E.resolveRedirect(b.redirects, here);
+    if (to) {
+      location.replace(to + location.hash);
+      return;
+    }
+
+    if (b.stopAutoplay?.length) cleanupBehaviours.push(stopAutoplay(b.stopAutoplay));
+    if (b.stopAutoplayNext) cleanupBehaviours.push(stopAutoplayNext());
+    if (b.blockScroll?.length) cleanupBehaviours.push(blockScroll(b.blockScroll));
+    if (b.textHides?.length) cleanupBehaviours.push(textHider(b.textHides));
+    if (b.paginations?.length) cleanupBehaviours.push(paginator(b.paginations));
+    if (b.ancestorHides?.length) cleanupBehaviours.push(ancestorHider(b.ancestorHides));
+    if (b.labelCuts?.length) cleanupBehaviours.push(labelCutter(b.labelCuts));
+    /* Reserved height is left behind by *our* hiding, so this only runs when
+     * something actually hides. A pagination that does not cap items leaves no
+     * gap, and relaxing heights on a virtualised feed strips the very values
+     * its layout depends on. */
+    const capsAnything = (b.paginations || []).some((r) => r.capItems !== false);
+    if (b.textHides?.length || b.ancestorHides?.length || b.labelCuts?.length || capsAnything) {
+      cleanupBehaviours.push(spaceRelaxer());
+    }
+  }
+
+  /* ---------------- SPA navigation ---------------- */
+
+  /* One rewire per navigation, after the site has started rendering it.
+   *
+   * YouTube fires `pushState` and then `yt-navigate-finish` for a single
+   * navigation, and `replaceState` for things as small as a timestamp in the
+   * query. Each one tore the behaviours down and rebuilt them, so the first
+   * rewire ran against the *previous* page's DOM under the new URL and the
+   * outcome depended on which landed first — a feed that was sometimes capped,
+   * sometimes not, and sometimes blank.
+   *
+   * The stylesheet is repainted immediately, because it is path-scoped and
+   * cheap and getting it wrong shows. The behaviour layer, which observes and
+   * mutates, is coalesced and runs once the burst has settled. */
+  let navPending = null;
+  function onNavigate() {
+    paint(); // path-scoped controls differ per screen, and this is idempotent
+    if (navPending) clearTimeout(navPending);
+    navPending = setTimeout(() => {
+      navPending = null;
+      applyBehaviours();
+    }, NAV_SETTLE_MS);
+  }
+
+  /* Patching history is not enough, and on three of the four sites it does
+   * nothing at all.
+   *
+   * A content script runs in an isolated world with its own JS globals, so the
+   * `history.pushState` replaced below is the isolated world's, not the page's.
+   * When the site navigates from the main world the patch never runs. Measured:
+   * with land_on_following on, Instagram was redirected to ?variant=following on
+   * load, and an in-app pushState back to "/" left the reader on the default
+   * feed with the recommender running and no re-fire. YouTube only ever worked
+   * because `yt-navigate-finish` is a DOM event, and events cross worlds.
+   *
+   * `popstate` covers back and forward. Nothing covers a pushState from the
+   * page, so the url itself is watched. One string compare on a timer is the
+   * cost of noticing a navigation the page took without telling anyone. */
+  const URL_POLL_MS = 400;
+  let seenUrl = location.href;
+  let urlPoll = null;
+
+  function onUrlMaybeChanged() {
+    if (location.href === seenUrl) return;
+    seenUrl = location.href;
+    onNavigate();
+  }
+
+  function patchHistory() {
+    for (const method of ["pushState", "replaceState"]) {
+      const original = history[method];
+      history[method] = function (...args) {
+        const result = original.apply(this, args);
+        queueMicrotask(onNavigate);
+        return result;
+      };
+    }
+    window.addEventListener("popstate", onNavigate);
+    // YouTube fires this on every SPA navigation; harmless elsewhere.
+    window.addEventListener("yt-navigate-finish", onNavigate);
+    urlPoll = setInterval(onUrlMaybeChanged, URL_POLL_MS);
+  }
+
+  /* ---------------- boot ---------------- */
+
+  (async () => {
+    try {
+      const [packs, loaded] = await Promise.all([S.loadPacks(), S.loadSettings()]);
+      pack = E.appForHost(packs, location.hostname);
+      settings = loaded;
+      if (!pack) return;
+      onNavigate();
+      patchHistory();
+
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local" || !changes.settings) return;
+        const next = S.deepDefaults(changes.settings.newValue);
+        /* Rebuilding is not free: it tears down every behaviour, which resets
+         * the paginator to page one and re-creates every observer. The time
+         * heartbeat writes the whole settings object every 15 seconds while a
+         * supported app is focused, so reacting to any write would throw away
+         * Load-more progress twice a minute. Only what changes the page counts;
+         * `time` does not. */
+        const pageState = (s) =>
+          JSON.stringify({ enabled: s.enabled, display: s.display, gate: s.gate });
+        const affectsPage = pageState(settings) !== pageState(next);
+        settings = next;
+        if (affectsPage) onNavigate(); // live update, no reload
+      });
+    } catch (err) {
+      console.warn("[UnTrap for All] boot failed, page left untouched", err);
+    }
+  })();
+})();

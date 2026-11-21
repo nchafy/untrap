@@ -1,0 +1,66 @@
+
+##### blurPx and degradeOpacity #####
+  display/blurPx=2 reaches the page              rep1  PASS filter=blur(2px) via yt-image img
+  display/degradeOpacity=0.9 reaches the page    rep1  PASS opacity=0.9
+  display/blurPx=20 reaches the page             rep1  PASS filter=blur(20px) via yt-image img
+  display/degradeOpacity=0.2 reaches the page    rep1  PASS opacity=0.2
+  display/blurPx=2 reaches the page              rep2  PASS filter=blur(2px) via yt-image img
+  display/degradeOpacity=0.9 reaches the page    rep2  PASS opacity=0.9
+  display/blurPx=20 reaches the page             rep2  PASS filter=blur(20px) via yt-image img
+  display/degradeOpacity=0.2 reaches the page    rep2  PASS opacity=0.2
+  display/blurPx=2 reaches the page              rep3  PASS filter=blur(2px) via yt-image img
+  display/degradeOpacity=0.9 reaches the page    rep3  PASS opacity=0.9
+  display/blurPx=20 reaches the page             rep3  PASS filter=blur(20px) via yt-image img
+  display/degradeOpacity=0.2 reaches the page    rep3  PASS opacity=0.2
+  display/blurPx=2 reaches the page              rep4  PASS filter=blur(2px) via yt-image img
+  display/degradeOpacity=0.9 reaches the page    rep4  PASS opacity=0.9
+  display/blurPx=20 reaches the page             rep4  PASS filter=blur(20px) via yt-image img
+  display/degradeOpacity=0.2 reaches the page    rep4  PASS opacity=0.2
+  display/blurPx=2 reaches the page              rep5  PASS filter=blur(2px) via yt-image img
+  display/degradeOpacity=0.9 reaches the page    rep5  PASS opacity=0.9
+  display/blurPx=20 reaches the page             rep5  PASS filter=blur(20px) via yt-image img
+  display/degradeOpacity=0.2 reaches the page    rep5  PASS opacity=0.2
+
+##### feedPosts #####
+  display/feedPosts changes where the feed stops rep1  PASS 4 -> 4 visible, 16 -> 15 visible
+  display/feedPosts changes where the feed stops rep2  PASS 4 -> 4 visible, 16 -> 15 visible
+  display/feedPosts changes where the feed stops rep3  PASS 4 -> 4 visible, 16 -> 14 visible
+  display/feedPosts changes where the feed stops rep4  PASS 4 -> 4 visible, 16 -> 15 visible
+  display/feedPosts changes where the feed stops rep5  FAIL ConnectionResetError: [Errno 54] Connection reset by peer
+
+##### gate.delaySeconds #####
+  gate/delaySeconds counts down from its value   rep1  FAIL set 2s, showed 5, disabled before=True after=False
+  gate/delaySeconds counts down from its value   rep2  FAIL set 3s, showed 5, disabled before=True after=False
+  gate/delaySeconds counts down from its value   rep3  FAIL set 4s, showed 5, disabled before=True after=False
+  gate/delaySeconds counts down from its value   rep4  FAIL set 2s, showed 5, disabled before=True after=False
+  gate/delaySeconds counts down from its value   rep5  FAIL set 3s, showed 5, disabled before=True after=False
+
+##### the Time pane #####
+  time/the pane totals all four apps             rep1  FAIL total='14 min across all four today.'
+  time/the pane names every app                  rep1  PASS bars='YouTube\n        \n        10 minReddit\n        \n        2 minLinkedIn\n '
+  time/clearing empties the log                  rep1  PASS time={}
+  time/the pane totals all four apps             rep2  FAIL total='14 min across all four today.'
+  time/the pane names every app                  rep2  PASS bars='YouTube\n        \n        10 minReddit\n        \n        2 minLinkedIn\n '
+  time/clearing empties the log                  rep2  PASS time={}
+  time/the pane totals all four apps             rep3  FAIL total='14 min across all four today.'
+  time/the pane names every app                  rep3  PASS bars='YouTube\n        \n        10 minReddit\n        \n        2 minLinkedIn\n '
+  time/clearing empties the log                  rep3  PASS time={}
+  time/the pane totals all four apps             rep4  FAIL total='14 min across all four today.'
+  time/the pane names every app                  rep4  PASS bars='YouTube\n        \n        10 minReddit\n        \n        2 minLinkedIn\n '
+  time/clearing empties the log                  rep4  PASS time={}
+  time/the pane totals all four apps             rep5  FAIL total='14 min across all four today.'
+  time/the pane names every app                  rep5  PASS bars='YouTube\n        \n        10 minReddit\n        \n        2 minLinkedIn\n '
+  time/clearing empties the log                  rep5  PASS time={}
+
+45 cases, 11 failures
+  FAIL display/feedPosts changes where the feed stops rep5 ConnectionResetError: [Errno 54] Connection reset by peer
+  FAIL gate/delaySeconds counts down from its value rep1 set 2s, showed 5, disabled before=True after=False
+  FAIL gate/delaySeconds counts down from its value rep2 set 3s, showed 5, disabled before=True after=False
+  FAIL gate/delaySeconds counts down from its value rep3 set 4s, showed 5, disabled before=True after=False
+  FAIL gate/delaySeconds counts down from its value rep4 set 2s, showed 5, disabled before=True after=False
+  FAIL gate/delaySeconds counts down from its value rep5 set 3s, showed 5, disabled before=True after=False
+  FAIL time/the pane totals all four apps rep1 total='14 min across all four today.'
+  FAIL time/the pane totals all four apps rep2 total='14 min across all four today.'
+  FAIL time/the pane totals all four apps rep3 total='14 min across all four today.'
+  FAIL time/the pane totals all four apps rep4 total='14 min across all four today.'
+  FAIL time/the pane totals all four apps rep5 total='14 min across all four today.'

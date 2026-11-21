@@ -1,0 +1,85 @@
+# Browser UAT
+
+Measures what the **installed extension** does to the live sites, which is the
+gap `tools/cdp.py sweep` cannot reach: a sweep answers "does this selector
+match the markup", and these answer "did the control change the page".
+
+## Running
+
+```
+python3 -I tools/launch-with-extension.py     # leave this running
+python3 -I tools/uat/runner.py --app youtube --reps 5 --out results.jsonl
+python3 -I tools/uat/aggregate.py results.jsonl
+```
+
+`tools/launch-profile.sh` will not do: Google Chrome refuses
+`--load-extension`, so a run against that browser measures a browser with no
+extension in it and every control reads as broken.
+
+## What counts as a pass
+
+A control is validated only when **all five reps passed and all five ran on
+different pages**. `aggregate.py` enforces the second half — five reps against
+one url is one measurement repeated, and a cached response makes it worse — so
+"5/5 on fewer than 5 pages" is reported as inconsistent rather than as a pass.
+Each tab also has its HTTP cache disabled.
+
+Reverting is part of it: every rep turns the control on, measures, turns it off,
+and measures again. That is how the `removeCSS` origin mismatch was found.
+
+## The suites
+
+| script | what it covers |
+|---|---|
+| `runner.py` | every control that has selectors or a behaviour rule, per screen |
+| `statetests.py` | surfaces that only exist in a state: a typed search box, a video near its end, a subreddit with galleries, old Reddit |
+| `behaviours.py` | defaults, presets, the four redirects, the gate |
+| `gatephrase.py` | the gate's own-sentence mode |
+| `autoplay3.py` | the media DISABLE controls, on media the test injects |
+| `alarmrate.py` | the heartbeat period the time log depends on |
+| `followup.py`, `final2.py` | controls that passed on some pages and not others |
+| `jump.py` | unexplained navigation and scroll movement, with the extension off as the control |
+| `diag.py` | why a control had nothing to act on |
+
+## Things that produced false results here
+
+Each of these made a working control look broken, or a broken one look fine.
+They are worth knowing before adding a case.
+
+- **A fixed sleep after a toggle.** The stylesheet lands at once; the behaviour
+  layer waits for a navigation settle and a MutationObserver debounce. Poll for
+  the artifact the control produces (`[data-uta-pager]`, `[data-uta-text-hidden]`,
+  `[data-uta-region-hidden]`), do not guess a duration.
+- **A relative page-blank guard.** `collapse_comments` removes 94% of a comments
+  page's text on purpose. Use an absolute floor.
+- **`Runtime.evaluate`'s `userGesture`.** It grants activation but dispatches no
+  DOM event, and `stopAutoplay` marks a gesture from `pointerdown`/`keydown`/
+  `touchstart`. Use `Input.dispatchMouseEvent`, as `uta.Tab.click_at` does.
+- **Chrome's own autoplay policy.** A play that no gesture ever preceded is
+  blocked by the browser, so both arms read "paused" and the test proves
+  nothing. Click once to earn media engagement, let the 500 ms gesture window
+  lapse, then play.
+- **Reading an extension page before its async boot.** The gate shows its markup
+  default until storage is read.
+- **Counting containers instead of targets.** YouTube's guide renders a varying
+  number of sections and only one is headed "Explore"; a load with no Explore
+  section is an absent surface, not a failed control.
+- **One url per screen.** It hid `hide_playables` entirely, and a url that
+  looked like a Short (`shorts/tPEE9ZwTmy0`) is one YouTube itself redirects to
+  `/watch`, which broke two unrelated cases.
+- **A dropped service-worker session.** An MV3 worker is torn down and
+  restarted; `uta.SW` reconnects once rather than failing the suite.
+- **An unfocused page renders short.** A page the renderer thinks is hidden
+  builds far less of itself — YouTube home settles around 5,500 nodes focused
+  against 2,700 unfocused — and the short render reports working controls as
+  broken. Tabs are created in the background now and focus is *emulated*
+  (`cdp.emulate_focus`, applied by `Tab.activate()`), so no window is raised.
+  Never send a bare `t.t.call("Page.navigate", ...)`: use `t.goto` / `t.navigate`,
+  which re-assert the emulation and read it back off the page. If a watch page
+  measures under ~3,000 nodes, suspect the harness before the extension.
+- **OS focus cannot be taken from automation.** `activate(os_focus=True)` makes
+  a tab active within its window; it does not give the window OS focus.
+  `chrome.windows.getLastFocused().focused` stays false, so anything gated on it
+  — the time log, `sw.js` — reads zero no matter how long you wait. Measure the
+  heartbeat's cadence instead (`alarmrate.py`) and say plainly that the
+  end-to-end accrual needs a human at the keyboard.

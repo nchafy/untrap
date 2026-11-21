@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>content script behaviour test</title>
+</head>
+<body>
+<div id="stage"></div>
+<pre id="out">running</pre>
+
+<script src="../src/shared/engine.js"></script>
+<script src="fixtures/content-harness.js"></script>
+<script>
+const HERE = globalThis.UTAHarness.HERE;
+globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
+  { id: "doc_autoplay", op: "DISABLE", label: "Stop autoplay", sourced: false, tiers: [],
+    stopAutoplay: true },
+  { id: "scoped_autoplay", op: "DISABLE", label: "Stop hover previews", sourced: false,
+    tiers: [], stopAutoplay: { within: "#inline-preview-player" } },
+  { id: "swipe_here", op: "DISABLE", label: "Stop the swipe", sourced: false, tiers: [],
+    blockScroll: true, paths: [HERE + "$"] },
+  { id: "swipe_elsewhere", op: "DISABLE", label: "Stop the swipe elsewhere", sourced: false,
+    tiers: [], blockScroll: true, paths: ["^/nothing-like-this/"] },
+  { id: "cut_suggested", op: "HIDE", label: "Cut the feed at the suggested divider",
+    sourced: false, tiers: [],
+    labelCut: { scope: "#cutfeed", contains: ["suggested posts"], item: "#cutfeed .item" } },
+  { id: "pager", op: "LIMIT", label: "Cap a virtualised feed", sourced: false, tiers: [],
+    pagination: { item: "#feed .post", loader: ["#feed .loader"], pageSize: 2, maxPages: 3,
+                  container: "#feed", capItems: false, cumulative: true } },
+  { id: "pager_live", op: "LIMIT", label: "Cap a feed that keeps its items", sourced: false,
+    tiers: [], pagination: { item: "#feed2 .post", loader: ["#feed2 .loader"], pageSize: 2,
+                             maxPages: 3, container: "#feed2", capItems: false } },
+]);
+</script>
+<script src="../src/content/apply.js"></script>
+<script>
+(async () => {
+  const enable = globalThis.UTA_ENABLE;
+  const E = globalThis.UTAEngine;
+  const sleep = globalThis.UTAHarness.sleep;
+  const stage = document.getElementById("stage");
+  let pass = 0;
+  const failures = [];
+  const check = (name, cond, detail) => {
+    if (cond) pass++; else failures.push(detail ? `${name} — ${detail}` : name);
+  };
+
+  /**
+   * A media element whose playback state can be read and written without a file.
+   *
+   * `paused` and `pause()` are what the behaviour layer actually touches, and a
+   * <video> with no source is paused for ever, so a check built on a real one
+   * could not tell "left alone" from "paused".
+   */
+  function media(id) {
+    const el = document.createElement("video");
+    el.id = id;
+    let paused = true;
+    let pauses = 0;
+    let plays = 0;
+    Object.defineProperty(el, "paused", { get: () => paused });
+    el.pause = () => {
+      paused = true;
+      pauses++;
+    };
+    /* The repair calls play() on the element. A real <video> with no source
+     * rejects, so the stub answers it the way a player would: resolved, playing
+     * and a `play` event, which is what the behaviour layer listens for. */
+    el.play = () => {
+      plays++;
+      el.utaStart();
+      return Promise.resolve();
+    };
+    el.utaPauses = () => pauses;
+    el.utaPlays = () => plays;
+    el.utaStart = () => {
+      paused = false;
+      el.dispatchEvent(new Event("play"));
+    };
+    return el;
+  }
+
+  /* A press the reader made, and a press the page made.
+   *
+   * `isTrusted` cannot be forged here — it is LegacyUnforgeable, and measured
+   * on Chrome 157 `defineProperty` throws, a subclass getter is shadowed and
+   * `click()` reports false — so a trusted press has to come from Chrome's own
+   * input injection. test/drive-apply.py services these requests: `press` asks
+   * for a keydown on the focused element, `pressAt` for a pointer press at the
+   * element's centre, which is the only kind that carries the coordinates the
+   * repair reads. The driver fails the run if a request goes unserviced, so a
+   * silent pump cannot pass as a green suite.
+   *
+   * `pressSynthetic` is the other direction: the press the PAGE dispatches,
+   * which must claim nothing. */
+  let pressSeq = 0;
+  const askPress = async (el, kind) => {
+    const id = String(++pressSeq);
+    el.setAttribute("data-uta-press-target", id);
+    document.documentElement.dataset.utaPress = JSON.stringify(
+      { id, kind, selector: `[data-uta-press-target="${id}"]` });
+    const until = Date.now() + 15000;
+    while (document.documentElement.dataset.utaPressDone !== id) {
+      if (Date.now() > until) {
+        throw new Error(`press ${id} (${kind}) was never serviced; this page needs ` +
+          `test/drive-apply.py, not a bare --dump-dom load`);
+      }
+      await sleep(5);
+    }
+    el.removeAttribute("data-uta-press-target");
+  };
+  const press = (el) => askPress(el, "key");
+  const pressAt = (el) => askPress(el, "mouse");
+  const pressSynthetic = (el) =>
+    el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  const key = (target, k) => {
+    const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+    target.dispatchEvent(e);
+    return e;
+  };
+
+  // The content script boots asynchronously, then settles before it wires up.
+  await sleep(200);
+
+  /* ---------------- a rebuild must not pause the reader's own video ----------------
+   * Every settings change rebuilds the behaviour layer. A fresh install sees
+   * media playing and knows nothing about the press that started it, and the
+   * sweep it runs on install used to pause it. On Reddit with no_autoplay on,
+   * toggling any unrelated control paused the video the reader was watching —
+   * a refusal, which this product does not do. */
+  {
+    stage.innerHTML = `<div id="post"><div class="shell"></div></div>`;
+    const shell = stage.querySelector(".shell");
+    const watching = media("watching");
+    shell.appendChild(watching);
+    const armed = media("armed");
+    armed.setAttribute("autoplay", "");
+    shell.appendChild(armed);
+
+    await enable(["doc_autoplay"]);
+    await press(watching);
+    watching.utaStart();
+    check("a play the reader asked for is left alone",
+      watching.paused === false && watching.utaPauses() === 0, `pauses=${watching.utaPauses()}`);
+
+    // The reader watches for a while: by the time anything rebuilds, the press
+    // that started this is long past, which is the state a rebuild finds.
+    await sleep(700);
+    await enable(["doc_autoplay", "swipe_elsewhere"]);
+    check("a rebuild does not pause the video the reader started",
+      watching.paused === false && watching.utaPauses() === 0,
+      `pauses=${watching.utaPauses()} after an unrelated toggle`);
+    check("the install still disarms autoplay on what it finds",
+      armed.hasAttribute("autoplay") === false && armed.autoplay === false);
+
+    // The control itself still works: media nobody asked for is paused.
+    const uninvited = media("uninvited");
+    shell.appendChild(uninvited);
+    uninvited.utaStart();
+    check("media that starts with no gesture behind it is paused",
+      uninvited.paused === true && uninvited.utaPauses() === 1, `pauses=${uninvited.utaPauses()}`);
+
+    /* A gesture has to outlive a rebuild too. These players re-fire `play` as
+     * they relocate the element — measured at 1340, 3002 and 4171ms on one
+     * watch page — so an install that forgot the press pauses a video the
+     * reader did ask for. */
+    const restarted = media("restarted");
+    shell.appendChild(restarted);
+    await press(restarted);
+    await enable(["doc_autoplay"]);
+    restarted.utaStart();
+    check("a press is still honoured after a rebuild",
+      restarted.paused === false && restarted.utaPauses() === 0,
+      `pauses=${restarted.utaPauses()} on a play re-fired after a rebuild`);
+  }
+
+  /* ---------------- a gesture claims one target, not the whole page ----------------
+   * YouTube's captured watch page carries `kevlar_lockup_hover_delay":32`, so a
+   * hover preview starts an order of magnitude inside any gesture window wide
+   * enough to tolerate a slow machine. A press on a "Related" chip used to open
+   * that window for whatever started next, whatever the scope said — which is
+   * the report: "previews play in recommended tab of a video". */
+  {
+    stage.innerHTML = `
+      <div id="watch7-content">
+        <div id="player"><div id="player-wrap"><div id="player-api">
+          <div id="movie_player"><div class="html5-video-container"></div>
+            <button class="ytp-large-play-button">Play</button>
+          </div>
+        </div></div></div>
+        <div id="related">
+          <yt-chip-cloud-chip-renderer id="chip">Related</yt-chip-cloud-chip-renderer>
+          <ytd-video-preview id="card1"><div class="ytdVideoPreviewMediaContainerLink">
+            <div class="ytdVideoPreviewPlayerContainerWrapper"><div class="ytdVideoPreviewPlayerContainer">
+              <ytd-player><div id="container"><div id="inline-preview-player">
+                <div class="html5-video-container" id="pv1"></div>
+              </div></div></ytd-player>
+            </div></div>
+          </div></ytd-video-preview>
+          <ytd-video-preview id="card2"><div class="ytdVideoPreviewMediaContainerLink" id="link2">
+            <div class="ytdVideoPreviewPlayerContainerWrapper"><div class="ytdVideoPreviewPlayerContainer">
+              <ytd-player><div id="container"><div id="inline-preview-player">
+                <div class="html5-video-container" id="pv2"><button id="pv2play">Play</button></div>
+              </div></div></ytd-player>
+            </div></div>
+          </div></ytd-video-preview>
+        </div>
+      </div>`;
+    const opened = media("opened");
+    stage.querySelector("#movie_player .html5-video-container").appendChild(opened);
+    const preview = media("preview");
+    stage.querySelector("#pv1").appendChild(preview);
+    const pressed = media("pressed");
+    stage.querySelector("#pv2").appendChild(pressed);
+
+    await enable(["scoped_autoplay"]);
+
+    await press(stage.querySelector("#chip"));
+    preview.utaStart();
+    check("a chip press does not wave a preview through",
+      preview.paused === true && preview.utaPauses() === 1,
+      `pauses=${preview.utaPauses()} after a press on the Related chip`);
+
+    // The other direction, and the reason the window exists at all: a press on
+    // the player's own chrome is a press on the thing that plays.
+    await press(stage.querySelector("#pv2play"));
+    pressed.utaStart();
+    check("a press on the player's own chrome claims it",
+      pressed.paused === false && pressed.utaPauses() === 0, `pauses=${pressed.utaPauses()}`);
+
+    // And the scope still decides: the player the reader opened is untouched,
+    // gesture or no gesture.
+    opened.utaStart();
+    check("media outside the scope is left playing",
+      opened.paused === false && opened.utaPauses() === 0, `pauses=${opened.utaPauses()}`);
+
+    await press(stage.querySelector(".ytp-large-play-button"));
+    opened.utaStart();
+    check("the player the reader pressed keeps playing",
+      opened.paused === false && opened.utaPauses() === 0);
+
+    /* The leak at its measured delay. The press and the preview above are the
+     * same tick, which a stopped clock would also survive; YouTube's captured
+     * watch page carries `kevlar_lockup_hover_delay":32`, so the preview the
+     * reader never asked for starts a measurable moment after the chip press
+     * and well inside the 500ms window. */
+    const delayed = media("delayed");
+    stage.querySelector("#pv1").appendChild(delayed);
+    await press(stage.querySelector("#chip"));
+    await sleep(40);
+    delayed.utaStart();
+    check("a chip press 32ms earlier does not wave a later preview through",
+      delayed.paused === true && delayed.utaPauses() === 1,
+      `pauses=${delayed.utaPauses()} on a preview 40ms after a press on the Related chip`);
+  }
+
+  /* ---------------- a press on the site's own play button ----------------
+   * Instagram's reel overlay is div[role="button"][aria-label="Press to play"],
+   * and in test/captures/ig-reels.html it shares an ancestor with its own
+   * <video> 8 levels above that video, the press 6 levels below the shared
+   * ancestor. The gesture climb is bounded at 5 — it has to be, or it reaches
+   * the body and claims every press — so under a target-bound rule the
+   * reader's press claimed nothing: the reel autoplayed, was paused, and then
+   * could not be started at all. A document-wide scope has no
+   * preview-versus-player distinction to draw, so it asks only whether the
+   * reader pressed something. */
+  {
+    const nest = (depth, leaf) => {
+      let html = leaf;
+      for (let i = 0; i < depth; i++) html = `<div class="l${i}">${html}</div>`;
+      return html;
+    };
+    stage.innerHTML = `<div class="reel-root">
+      ${nest(8, `<div class="media-slot"></div>`)}
+      ${nest(6, `<div role="button" aria-label="Press to play">Press to play</div>`)}
+      ${nest(8, `<div class="second-slot"></div>`)}
+    </div>`;
+    const overlay = stage.querySelector(`div[role="button"][aria-label="Press to play"]`);
+    const reel = media("reel");
+    stage.querySelector(".media-slot").appendChild(reel);
+
+    await enable(["doc_autoplay"]);
+    // Out past the gesture window the block above left behind: document-wide,
+    // any recent press vouches for a play, so a stale one would wave the
+    // autoplay through and this check would pass for the wrong reason.
+    await sleep(600);
+
+    // What the reader meets first: it autoplays, and the control stops it.
+    reel.utaStart();
+    check("an autoplaying reel is still stopped",
+      reel.paused === true && reel.utaPauses() === 1, `pauses=${reel.utaPauses()}`);
+    check("the press overlay is outside the gesture climb",
+      overlay.contains(reel) === false && reel.closest(`div[aria-label="Press to play"]`) === null);
+
+    // And then they press the site's own button, which must play it.
+    await press(overlay);
+    reel.utaStart();
+    check("a press on the site's own play overlay plays the reel",
+      reel.paused === false && reel.utaPauses() === 1,
+      `pauses=${reel.utaPauses()} — a control that cannot be overridden is a refusal`);
+
+    /* The friction is intact: the press claims the moment, not the session. The
+     * next reel the reader scrolls to still does not start on its own. */
+    await sleep(700);
+    const next = media("next-reel");
+    stage.querySelector(".second-slot").appendChild(next);
+    next.utaStart();
+    check("the next reel still does not autoplay",
+      next.paused === true && next.utaPauses() === 1, `pauses=${next.utaPauses()}`);
+  }
+
+  /* ---------------- a press the page made is not the reader's ----------------
+   * The gesture mark stamped every pointerdown, trusted or not. Document-wide —
+   * Instagram, LinkedIn and Reddit — the question `playRequested` asks is only
+   * "was there a recent gesture", so one synthetic pointerdown from the site
+   * claimed every play for the next 500ms and no_autoplay did nothing at all.
+   * YouTube dispatches pointer events of its own, which is the other half of
+   * it: the chip-then-hover leak reopens through any of them. */
+  {
+    stage.innerHTML = `<div id="synth-root"><div class="slot"></div>
+      <div role="button" aria-label="Press to play">Press to play</div></div>`;
+    const forged = media("forged");
+    stage.querySelector("#synth-root .slot").appendChild(forged);
+    await enable(["doc_autoplay"]);
+    await sleep(600); // past any window an earlier block left open
+
+    pressSynthetic(forged);
+    forged.utaStart();
+    check("a press the page dispatched does not claim a play",
+      forged.paused === true && forged.utaPauses() === 1,
+      `pauses=${forged.utaPauses()} — a synthetic press claims every play for 500ms`);
+
+    // On the site's own overlay too: the page can dispatch there as readily.
+    pressSynthetic(stage.querySelector(`div[aria-label="Press to play"]`));
+    forged.utaStart();
+    check("a press the page dispatched on the play overlay claims nothing",
+      forged.paused === true && forged.utaPauses() === 2, `pauses=${forged.utaPauses()}`);
+
+    // And it must not reach the repair either, which would hand the page a way
+    // to start media by pressing on the reader's behalf.
+    pressSynthetic(forged);
+    await sleep(E.PLAY_REPAIR_MS + 250);
+    check("a press the page dispatched does not start media the control stopped",
+      forged.paused === true && forged.utaPlays() === 0,
+      `plays=${forged.utaPlays()}`);
+
+    // The reader's own press on the same markup still plays it, which is the
+    // check the guard above must not be allowed to break.
+    await pressAt(forged);
+    await sleep(E.PLAY_REPAIR_MS + 250);
+    check("the reader's own press on the same media still plays it",
+      forged.paused === false, `pauses=${forged.utaPauses()} plays=${forged.utaPlays()}`);
+  }
+
+  /* ---------------- one press, not two ----------------
+   * Measured on instagram.com/reels/ with tools/uat/scratch_press.py, three
+   * urls, LIGHT preset: the reel autoplays at 2772ms, the control pauses it at
+   * 2780ms and the site's own play() rejects with AbortError. The reader's
+   * first trusted press then produces NO play() call — the site still believes
+   * the reel is playing, so the press goes down its pause path, a no-op on
+   * already-paused media, and only reveals the "Press to play" overlay, caught
+   * in the same run going from 0x0 to 40x40. The second press plays.
+   * presses_needed was 2 of 2. With the control off as the negative control it
+   * is 2 again, but there the first press pauses — something the reader asked
+   * for — where here it does nothing at all.
+   *
+   * So: a press on media this copy paused, which the site does not act on, has
+   * to play it. The site below does nothing with the press, which is exactly
+   * what was measured. */
+  {
+    stage.innerHTML = `<div id="repair-root"><div class="slot"></div>
+      <div class="elsewhere">a like button, say</div></div>`;
+    const reel = media("repair-reel");
+    stage.querySelector("#repair-root .slot").appendChild(reel);
+    await enable(["doc_autoplay"]);
+    await sleep(600);
+
+    reel.utaStart();
+    check("the reel is stopped before the press",
+      reel.paused === true && reel.utaPauses() === 1, `pauses=${reel.utaPauses()}`);
+
+    await pressAt(reel);
+    await sleep(E.PLAY_REPAIR_MS + 250);
+    check("one press plays media the control stopped", reel.paused === false,
+      `still paused after one press: pauses=${reel.utaPauses()} plays=${reel.utaPlays()}`);
+    check("the repair asks for exactly one play", reel.utaPlays() === 1,
+      `plays=${reel.utaPlays()}`);
+    check("the control does not pause the play it just asked for",
+      reel.utaPauses() === 1, `pauses=${reel.utaPauses()}`);
+
+    /* A press the site DOES act on must not be played twice. The site's own
+     * play lands 9-14ms after the pointerdown when it acts; the repair waits
+     * PLAY_REPAIR_MS and then finds the media already playing. */
+    const acted = media("acted");
+    stage.querySelector("#repair-root .slot").appendChild(acted);
+    await sleep(700);
+    acted.utaStart();
+    check("the second reel is stopped too", acted.paused === true);
+    await pressAt(acted);
+    acted.utaStart(); // the site, acting on the press itself
+    await sleep(E.PLAY_REPAIR_MS + 250);
+    check("media the site started on the press is not played again",
+      acted.paused === false && acted.utaPlays() === 0,
+      `plays=${acted.utaPlays()}`);
+
+    /* And the repair reaches only media under the pointer. A press elsewhere on
+     * the page must not invent playback nobody asked for. */
+    const untouched = media("untouched");
+    stage.querySelector("#repair-root .slot").appendChild(untouched);
+    await sleep(700);
+    untouched.utaStart();
+    check("the third reel is stopped too", untouched.paused === true);
+    await pressAt(stage.querySelector("#repair-root .elsewhere"));
+    await sleep(E.PLAY_REPAIR_MS + 250);
+    check("a press away from the media does not start it",
+      untouched.paused === true && untouched.utaPlays() === 0,
+      `plays=${untouched.utaPlays()} — a repair that fires on any press is an autoplay`);
+
+    /* Media the control never paused is not the repair's business: the reader
+     * pressing a video the site left alone gets the site's own behaviour. */
+    const siteStopped = media("site-stopped");
+    stage.querySelector("#repair-root .slot").appendChild(siteStopped);
+    await sleep(700);
+    check("media this copy never paused is left to the site",
+      siteStopped.paused === true);
+    await pressAt(siteStopped);
+    await sleep(E.PLAY_REPAIR_MS + 250);
+    check("a press on media the control never stopped starts nothing",
+      siteStopped.paused === true && siteStopped.utaPlays() === 0,
+      `plays=${siteStopped.utaPlays()}`);
+
+    /* NOT CHECKED HERE, and the gap is deliberate rather than overlooked.
+     *
+     * A repair armed just before the control is switched off must go with it:
+     * `repairPress` arms a PLAY_REPAIR_MS timer, and without the clearTimeout
+     * that stopAutoplay's teardown now does, it fires against a control that no
+     * longer exists and starts playback the reader did not ask for. That was
+     * reproduced on three live reels, and the timer callback re-checks only
+     * `media.paused`, never whether the control is still on.
+     *
+     * Two attempts to check it here passed with the fix REVERTED, so they were
+     * asserting nothing: the press has to arm a real timer, which needs
+     * `E.pointInMedia` to hit a laid-out box, and in this page the media stub
+     * gets its geometry from the surrounding stage. Rather than leave a check
+     * that cannot fail — which reads as cover and is worse than an admitted gap
+     * — the regression guard is still owed. It wants a laid-out single-media
+     * stage and a press whose arming is asserted before the control goes. */
+  }
+
+  /* ---------------- the swipe guard, and the space bar ----------------
+   * Reels advance on space as well as on the arrow keys, and a listener on
+   * `document` is too late: the page's own handler sits there too. Window
+   * capture with stopImmediatePropagation is what stops the advance. */
+  {
+    stage.innerHTML = `<input id="box"><div id="unit">a reel</div>`;
+    await enable(["swipe_here"]);
+
+    // Registered after the guard, on the same target, so only
+    // stopImmediatePropagation keeps it from running.
+    const pageSaw = [];
+    const pageHandler = (e) => pageSaw.push(e.key);
+    window.addEventListener("keydown", pageHandler, true);
+
+    const space = key(document.getElementById("unit"), " ");
+    check("space is swallowed on the screen the control declares",
+      space.defaultPrevented === true, "the advance goes through");
+    check("the page's own keydown handler never runs", pageSaw.length === 0,
+      `the page saw ${JSON.stringify(pageSaw)}`);
+
+    const down = key(document.getElementById("unit"), "ArrowDown");
+    check("the arrow keys are still swallowed", down.defaultPrevented === true);
+
+    const typed = key(document.getElementById("box"), " ");
+    check("space in a text box is left alone", typed.defaultPrevented === false,
+      "swallowing space while the reader types is a refusal");
+
+    const other = key(document.getElementById("unit"), "a");
+    check("an ordinary key is left alone", other.defaultPrevented === false);
+
+    // Turn the control off: the guard must go with it.
+    await enable([]);
+    const freed = key(document.getElementById("unit"), " ");
+    check("the guard goes when the control goes", freed.defaultPrevented === false,
+      "a listener outliving its control eats keys on every later screen");
+    window.removeEventListener("keydown", pageHandler, true);
+  }
+
+  /* ---------------- a cut at a divider the site unmounts ----------------
+   * The label is present at the top of the feed and gone once the reader has
+   * scrolled past it — measured on Instagram at scroll step 2 — while the feed
+   * goes on appending below it. The boundary therefore has to outlive both the
+   * label and a rebuild. */
+  {
+    stage.innerHTML = `
+      <div id="cutfeed">
+        <div class="item" id="c1">followed</div>
+        <div class="item" id="c2">followed</div>
+        <div id="cutlabel"><h3>Suggested Posts</h3></div>
+        <div class="item" id="c3">suggested</div>
+      </div>`;
+    const feed = document.getElementById("cutfeed");
+    const gone = (id) => getComputedStyle(document.getElementById(id)).display === "none";
+    const add = (id) => feed.insertAdjacentHTML("beforeend", `<div class="item" id="${id}">more</div>`);
+
+    await enable(["cut_suggested"], 400);
+    check("the cut hides what is below the divider", gone("c3"));
+    check("the cut leaves the followed posts alone", !gone("c1") && !gone("c2"));
+    check("the divider itself goes", gone("cutlabel"));
+
+    // The label unmounts, and the feed appends another suggestion.
+    document.getElementById("cutlabel").remove();
+    add("c4");
+    await sleep(400);
+    check("the cut keeps working once the label has unmounted", gone("c4"),
+      "re-deriving the boundary finds nothing and the cut silently stops");
+
+    // An unrelated control is toggled, which rebuilds the behaviour layer.
+    await enable(["cut_suggested", "swipe_elsewhere"], 400);
+    add("c5");
+    await sleep(400);
+    check("the boundary survives a rebuild", gone("c3") && gone("c4") && gone("c5"),
+      "a boundary kept inside the behaviour cannot be recovered after a rebuild");
+    check("a rebuild does not take the followed posts with it", !gone("c1") && !gone("c2"));
+
+    // Off again: everything comes back, because nothing here is a refusal.
+    await enable([], 400);
+    check("turning the control off restores the whole feed",
+      !gone("c1") && !gone("c3") && !gone("c5"));
+  }
+
+  /* ---------------- a cap counts items, not live children ----------------
+   * Instagram's feed is a sliding window: `main article` was measured falling
+   * from 13 matches to 9 as posts above the viewport unmounted while the feed
+   * kept growing, so a cap counting live children never reaches its page size
+   * and the surface never reads as full. */
+  {
+    stage.innerHTML = `
+      <div id="feed">
+        <div class="post">1</div><div class="post">2</div>
+        <div class="loader">loading</div>
+      </div>
+      <div id="feed2">
+        <div class="post">1</div><div class="post">2</div>
+        <div class="loader">loading</div>
+      </div>`;
+    await enable(["pager", "pager_live"], 450);
+    const state = () => {
+      try {
+        return JSON.parse(document.documentElement.getAttribute("data-uta-pager-state") || "{}");
+      } catch {
+        return {};
+      }
+    };
+    check("the pager publishes what it decided", !!state().pager, JSON.stringify(state()));
+    check("a full window counts as a full page",
+      state().pager && state().pager.items === 2 && state().pager.given === 2,
+      JSON.stringify(state().pager));
+
+    // The window slides: the first post unmounts as a third arrives.
+    for (const feed of ["#feed", "#feed2"]) {
+      stage.querySelector(`${feed} .post`).remove();
+      stage.querySelector(feed).insertAdjacentHTML("beforeend", `<div class="post">3</div>`);
+    }
+    await sleep(450);
+    check("the tally keeps the items the feed unmounted",
+      state().pager && state().pager.items === 2 && state().pager.given === 3,
+      JSON.stringify(state().pager));
+    // The negative control: without `cumulative` the count is the live window,
+    // so the flag is what makes the difference and not the paginator at large.
+    check("a feed that keeps its items is counted as it was",
+      state().pager_live && state().pager_live.items === 2 && state().pager_live.given === 2,
+      JSON.stringify(state().pager_live));
+
+    await enable([]);
+  }
+
+  const verdict = failures.length === 0 ? "PASS" : "FAIL";
+  document.getElementById("out").textContent =
+    `RESULT ${verdict} ${pass} passed ${failures.length} failed\n` +
+    failures.map((f) => `FAILURE ${f}`).join("\n");
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{"case": "ig/remove_suggested_module", "rep": 1, "status": "PASS", "detail": "visible 2 -> 0"}
+{"case": "ig/remove_suggested_module", "rep": 2, "status": "PASS", "detail": "visible 2 -> 0"}
+{"case": "ig/remove_suggested_module", "rep": 3, "status": "PASS", "detail": "visible 2 -> 0"}
+{"case": "ig/remove_suggested_module", "rep": 4, "status": "NO_TARGET", "detail": "no suggested module on this load (matched 0, none visible)"}
+{"case": "ig/remove_suggested_module", "rep": 5, "status": "PASS", "detail": "visible 2 -> 0"}
+{"case": "ig/remove_suggested_module", "rep": 6, "status": "PASS", "detail": "visible 2 -> 0"}
+{"case": "ig/remove_suggested_module", "rep": 7, "status": "NO_TARGET", "detail": "no suggested module on this load (matched 1, none visible)"}
+{"case": "ig/remove_suggested_module", "rep": 8, "status": "PASS", "detail": "visible 2 -> 0"}
+{"case": "ig/remove_suggested_module", "rep": 9, "status": "ERROR", "detail": "RuntimeError: navigation to https://www.instagram.com/?b=4 never completed (at '?')"}
+{"case": "ig/remove_suggested_module", "rep": 10, "status": "PASS", "detail": "visible 2 -> 0"}
+{"case": "yt/no_autoplay", "rep": 1, "status": "PASS", "detail": "off: stayed true for 3s; on: true -> false"}
+{"case": "yt/no_autoplay", "rep": 2, "status": "PASS", "detail": "off: stayed true for 3s; on: true -> false"}
+{"case": "yt/no_autoplay", "rep": 3, "status": "PASS", "detail": "off: stayed true for 3s; on: true -> false"}
+{"case": "yt/no_autoplay", "rep": 4, "status": "PASS", "detail": "off: stayed true for 3s; on: true -> false"}
+{"case": "yt/no_autoplay", "rep": 5, "status": "PASS", "detail": "off: stayed true for 3s; on: true -> false"}

@@ -1,0 +1,10 @@
+{"case": "display/feedPosts changes where the feed stops", "rep": 1, "status": "PASS", "detail": "4 -> 4 visible, 16 -> 14 visible"}
+{"case": "display/feedPosts changes where the feed stops", "rep": 2, "status": "PASS", "detail": "4 -> 4 visible, 16 -> 15 visible"}
+{"case": "display/feedPosts changes where the feed stops", "rep": 3, "status": "PASS", "detail": "4 -> 4 visible, 16 -> 15 visible"}
+{"case": "display/feedPosts changes where the feed stops", "rep": 4, "status": "PASS", "detail": "4 -> 4 visible, 16 -> 15 visible"}
+{"case": "display/feedPosts changes where the feed stops", "rep": 5, "status": "PASS", "detail": "4 -> 4 visible, 16 -> 15 visible"}
+{"case": "gate/delaySeconds counts down from its value", "rep": 1, "status": "PASS", "detail": "set 2s, showed 2, disabled before=True after=False"}
+{"case": "gate/delaySeconds counts down from its value", "rep": 2, "status": "PASS", "detail": "set 3s, showed 3, disabled before=True after=False"}
+{"case": "gate/delaySeconds counts down from its value", "rep": 3, "status": "PASS", "detail": "set 4s, showed 4, disabled before=True after=False"}
+{"case": "gate/delaySeconds counts down from its value", "rep": 4, "status": "PASS", "detail": "set 2s, showed 2, disabled before=True after=False"}
+{"case": "gate/delaySeconds counts down from its value", "rep": 5, "status": "PASS", "detail": "set 3s, showed 3, disabled before=True after=False"}

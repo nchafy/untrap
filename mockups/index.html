@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Friction plates — four interfaces, screen by screen</title>
+<style>
+:root{
+  --paper:#eff1f0; --plate:#ffffff; --ink:#16242b; --ink-soft:#5a6a70;
+  --rule:#aeb8b8; --rule-fine:#d5dcda; --void:#d8dedc; --void-ink:#6e7d7d;
+  --signal:#1c6e8c; --live:#8a3a62;
+  --sans:"Avenir Next","Segoe UI",system-ui,sans-serif;
+  --cond:"Avenir Next Condensed","Arial Narrow",var(--sans);
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 15px/1.5 var(--sans)}
+.wrap{max-width:1240px;margin:0 auto;padding:40px 28px 80px}
+
+.masthead{border-bottom:2px solid var(--ink);padding-bottom:18px}
+h1{font:600 clamp(30px,5.2vw,58px)/0.98 var(--cond);margin:0 0 10px;max-width:24ch}
+.standfirst{margin:0;max-width:64ch;color:var(--ink-soft);font-size:16px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 22px;margin:16px 0 0;padding:0;list-style:none;font-size:13px;color:var(--ink-soft)}
+.legend b{color:var(--ink);font-weight:600}
+.op{font:600 11px/1 var(--sans);letter-spacing:.09em;padding:3px 5px;border:1px solid currentColor;color:var(--signal)}
+.op[data-op="LIMIT"]{color:#2f6b3a}
+.op[data-op="REDIRECT"]{color:#7a4b12}
+.op[data-op="DEGRADE"]{color:var(--void-ink)}
+.op[data-op="UNCOUNT"]{color:#5a3f86}
+.op[data-op="DISABLE"]{color:var(--live)}
+
+.apps{display:flex;margin:0;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+.apps button{appearance:none;background:none;border:0;border-bottom:3px solid transparent;
+  font:600 15px/1 var(--sans);color:var(--ink-soft);padding:16px 20px;cursor:pointer;margin-bottom:-1px}
+.apps button:hover{color:var(--ink)}
+.apps button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.apps button:focus-visible{outline:2px solid var(--signal);outline-offset:-2px}
+
+.stage{display:grid;grid-template-columns:268px minmax(0,1fr);gap:34px;margin-top:28px}
+@media(max-width:960px){.stage{grid-template-columns:minmax(0,1fr)}}
+
+.rail h2,.plates h2{font:600 13px/1 var(--sans);letter-spacing:.04em;margin:0 0 12px;color:var(--ink-soft)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 20px}
+.presets button,.screens button{appearance:none;background:var(--plate);border:1px solid var(--rule);
+  font:500 13px/1 var(--sans);color:var(--ink);padding:7px 11px;cursor:pointer}
+.presets button:hover,.screens button:hover{border-color:var(--ink)}
+.presets button:focus-visible,.screens button:focus-visible{outline:2px solid var(--signal);outline-offset:1px}
+.presets button[aria-pressed="true"],.screens button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.ctrls{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule-fine)}
+.ctrls li{border-bottom:1px solid var(--rule-fine)}
+.ctrls li.off{opacity:.42}
+.ctrls label{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;padding:10px 2px;cursor:pointer}
+.ctrls input{margin:2px 0 0;accent-color:var(--signal);width:15px;height:15px}
+.ctrls .nm{font-size:14px;line-height:1.35}
+.ctrls .meta{display:block;margin-top:3px;font-size:11.5px;color:var(--ink-soft)}
+.ctrls .elsewhere{display:block;margin-top:3px;font-size:11px;color:var(--void-ink)}
+.ctrls code{font:400 11px/1.4 var(--mono);color:var(--void-ink);overflow-wrap:anywhere}
+
+.screens{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.plates{min-width:0}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+@media(max-width:760px){.pair{grid-template-columns:1fr}}
+.plate{background:var(--plate);border:1px solid var(--rule);min-width:0}
+.plate>figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:11px 14px;border-bottom:1px solid var(--rule)}
+.plate>figcaption .t{font:600 14px/1 var(--sans)}
+.plate>figcaption .s{font-size:11.5px;color:var(--ink-soft);text-align:right}
+.plate[data-side="after"]>figcaption{background:#f6f8f7}
+.screen{padding:12px}
+
+/* wireframe primitives */
+.bar{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--rule-fine);margin-bottom:10px}
+.bar .logo{font:600 13px/1 var(--cond);letter-spacing:.06em}
+.bar .search{flex:1;height:20px;border:1px solid var(--rule-fine);background:#fafbfb}
+.pip{width:18px;height:18px;border:1px solid var(--rule-fine);flex:none}
+.pip.live{border-color:var(--live);background:#f7eef3;position:relative}
+.pip.live::after{content:"";position:absolute;top:-3px;right:-3px;width:7px;height:7px;border-radius:50%;background:var(--live)}
+.cols{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px}
+.cols.watch{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+.cols>*{min-width:0}
+@media(max-width:560px){.cols,.cols.watch{grid-template-columns:minmax(0,1fr)}}
+.nav{list-style:none;margin:0;padding:0;font-size:12px}
+.nav li{padding:5px 0;border-bottom:1px solid var(--rule-fine);color:var(--ink-soft)}
+.nav li.hot{color:var(--live);font-weight:600}
+.grid{display:grid;gap:9px}
+.grid[data-cols="3"]{grid-template-columns:repeat(3,1fr)}
+.grid[data-cols="2"]{grid-template-columns:repeat(2,1fr)}
+.card .thumb{aspect-ratio:16/10;background:repeating-linear-gradient(135deg,#e4e9e8 0 7px,#dce3e1 7px 14px);border:1px solid var(--rule-fine)}
+.card.short .thumb{aspect-ratio:9/14}
+.card .ttl{height:7px;background:var(--rule-fine);margin:6px 0 4px}
+.card .ttl.w70{width:70%}
+.card .mt{font-size:10.5px;color:var(--ink-soft)}
+.card.degrade .thumb{filter:grayscale(1) blur(2.5px);opacity:.55}
+
+/* player */
+.player{position:relative;aspect-ratio:16/9;background:#20323a;border:1px solid var(--rule-fine);overflow:hidden}
+.player .prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:#ffffff33}
+.player .prog i{display:block;width:38%;height:100%;background:var(--live)}
+.player .ctl{position:absolute;left:8px;bottom:12px;display:flex;gap:6px}
+.player .ctl span{width:14px;height:14px;border:1px solid #ffffff7a;display:block}
+.player .end{position:absolute;inset:0;background:#16242be8;display:grid;grid-template-columns:repeat(2,1fr);gap:7px;padding:14px;align-content:center}
+.player .end i{display:block;aspect-ratio:16/10;background:#ffffff26;border:1px solid #ffffff4a}
+.player .end b{grid-column:1/-1;font:600 11px/1.3 var(--sans);color:#fff;letter-spacing:.02em}
+.player .seek{position:absolute;right:8px;bottom:10px;font:600 10px/1 var(--sans);color:#ffffffb5}
+.player.vert{aspect-ratio:9/15}
+.player .rail{position:absolute;right:7px;bottom:16px;display:flex;flex-direction:column;gap:9px;align-items:center}
+.player .rail b{font:600 9.5px/1 var(--sans);color:#fff;text-align:center}
+.player .rail b.mute{color:#ffffff6b;font-weight:400}
+.player .rail i{display:block;width:17px;height:17px;border:1px solid #ffffff8f;border-radius:50%}
+.player .swipe{position:absolute;left:0;right:0;top:9px;text-align:center;font:600 10px/1.3 var(--sans);color:#fff;padding:0 36px}
+.player .swipe.stop{color:#9fd8ea}
+.player.degrade{filter:grayscale(1) blur(3px)}
+.storybars{display:flex;gap:3px;margin-bottom:7px}
+.storybars i{flex:1;height:3px;background:var(--rule-fine)}
+.storybars i.on{background:var(--live)}
+.storybars i.on.calm{background:var(--signal)}
+
+.meta-line{font-size:11px;color:var(--ink-soft);margin:7px 0 0}
+.titleblk{height:9px;background:var(--rule-fine);margin:10px 0 6px}
+.titleblk.w60{width:60%}
+.mediablk{aspect-ratio:16/9;background:repeating-linear-gradient(135deg,#e4e9e8 0 7px,#dce3e1 7px 14px);border:1px solid var(--rule-fine);margin:0 0 9px}
+.mediablk.degrade{filter:grayscale(1) blur(3px);opacity:.55}
+.counts{font-size:11px;color:var(--live);font-weight:600;margin:0 0 8px}
+.counts.mute{color:var(--rule);font-weight:400}
+.actions{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:9px}
+.actions span{border:1px solid var(--rule-fine);font-size:10px;color:var(--ink-soft);padding:4px 7px}
+.actions span.hot{border-color:var(--live);color:var(--live);font-weight:600}
+.desc{border:1px solid var(--rule-fine);padding:8px;margin-bottom:9px}
+.desc i{display:block;height:6px;background:var(--rule-fine);margin:4px 0}
+.desc i.w80{width:80%}.desc i.w50{width:50%}
+.cmt{display:flex;gap:7px;padding:8px 0;border-bottom:1px solid var(--rule-fine)}
+.cmt .av{width:20px;height:20px;border-radius:50%;background:var(--rule-fine);flex:none}
+.cmt .bd{flex:1;min-width:0}
+.cmt .bd i{display:block;height:6px;background:var(--rule-fine);margin:3px 0}
+.cmt .bd i.w70{width:70%}
+.cmt .vt{font-size:10px;color:var(--live);font-weight:600}
+.cmt .vt.mute{color:var(--rule);font-weight:400}
+.cmt[data-d="1"]{margin-left:16px}
+.cmt[data-d="2"]{margin-left:32px}
+.autonext{display:flex;align-items:center;gap:8px;border:1px solid var(--live);background:#fdf9fb;padding:7px 9px;margin-bottom:9px;font:600 11px/1.3 var(--sans);color:var(--live)}
+.autonext.calm{border-color:var(--signal);background:#f5fafb;color:var(--signal)}
+.row{display:flex;gap:9px;padding:9px 0;border-bottom:1px solid var(--rule-fine);align-items:flex-start}
+.row .sc{flex:none;width:30px;text-align:center;font-size:11px;color:var(--live);font-weight:600;line-height:1.2}
+.row .sc.mute{color:var(--rule);font-weight:400}
+.row .bd{flex:1;min-width:0}
+.row .bd .ttl{height:7px;background:var(--rule-fine);margin:3px 0 5px}
+.row .th{flex:none;width:46px;height:34px;background:repeating-linear-gradient(135deg,#e4e9e8 0 7px,#dce3e1 7px 14px);border:1px solid var(--rule-fine)}
+.row.degrade .th{filter:grayscale(1) blur(2.5px);opacity:.55}
+.post{border:1px solid var(--rule-fine);padding:9px;margin-bottom:9px}
+.post .who{display:flex;gap:7px;align-items:center;margin-bottom:7px}
+.post .av{width:22px;height:22px;border-radius:50%;background:var(--rule-fine);flex:none}
+.post .nmline{height:6px;width:44%;background:var(--rule-fine)}
+.post .body{height:6px;background:var(--rule-fine);margin:4px 0}
+.post .body.w90{width:90%}.post .body.w60{width:60%}
+.post .media{aspect-ratio:4/3;background:repeating-linear-gradient(135deg,#e4e9e8 0 7px,#dce3e1 7px 14px);border:1px solid var(--rule-fine);margin:7px 0}
+.post.degrade .media{filter:grayscale(1) blur(3px);opacity:.55}
+.post .react{font-size:10.5px;color:var(--live);font-weight:600}
+.post .react.mute{color:var(--rule);font-weight:400}
+.stories{display:flex;gap:7px;padding:8px 0 10px;border-bottom:1px solid var(--rule-fine);margin-bottom:10px}
+.stories span{width:34px;height:34px;border-radius:50%;flex:none;background:#eef1f0;border:2px solid var(--live)}
+.shelf{border:1px solid var(--live);padding:8px;margin-bottom:10px;background:#fdf9fb}
+.shelf .hd{font:600 11.5px/1 var(--sans);color:var(--live);margin-bottom:8px}
+.shelf.converted{border-color:var(--signal);background:#f5fafb}
+.shelf.converted .hd{color:var(--signal)}
+.module{border:1px dashed var(--rule);padding:8px;margin-bottom:9px;font-size:11.5px;color:var(--ink-soft)}
+.module.keep{border-style:solid;border-color:var(--signal);color:var(--signal)}
+.module.loud{border-style:solid;border-color:var(--live);color:var(--live)}
+
+.void{border:1px solid var(--void-ink);margin-bottom:10px;padding:10px 11px;
+  background:repeating-linear-gradient(135deg,transparent 0 9px,#dfe5e3 9px 10px),var(--void)}
+.void .hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.void .what{font:600 12.5px/1.2 var(--sans);color:var(--ink)}
+.void code{display:block;margin-top:5px;font:400 10.5px/1.45 var(--mono);color:var(--void-ink);background:#ffffffaa;padding:3px 5px;overflow-wrap:anywhere}
+
+.terminus{display:flex;align-items:center;gap:10px;margin:12px 0 2px;color:var(--signal)}
+.terminus .ln{flex:1;height:0;border-top:2px solid var(--signal)}
+.terminus .tx{font:600 11.5px/1.2 var(--sans);white-space:nowrap}
+.unbounded{display:flex;align-items:center;gap:10px;margin:12px 0 2px;color:var(--live)}
+.unbounded .ln{flex:1;height:0;border-top:2px dotted var(--live)}
+.unbounded .tx{font:600 11.5px/1.2 var(--sans);white-space:nowrap}
+.pager{display:flex;gap:7px;margin:12px 0 2px;flex-wrap:wrap}
+.pager span{border:1px solid var(--signal);color:var(--signal);font:600 11.5px/1 var(--sans);padding:6px 9px}
+
+.readout{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin:18px 0 0}
+@media(max-width:760px){.readout{grid-template-columns:1fr}}
+.meter{border-top:2px solid var(--ink);padding-top:10px}
+.meter .lb{font-size:11.5px;color:var(--ink-soft)}
+.dots{display:flex;align-items:center;gap:5px;margin:7px 0 6px;min-height:16px;flex-wrap:wrap}
+.dots i{width:11px;height:11px;border-radius:50%;background:var(--ink);display:block}
+.dots i.wait{background:none;border:2px solid var(--signal)}
+.gate{border:1px solid var(--rule-fine);padding:26px 18px;text-align:center;background:#fafbfb}
+.gate .ring{width:54px;height:54px;border-radius:50%;border:3px solid var(--signal);border-top-color:var(--rule-fine);margin:0 auto 12px}
+.gate .cd{font:600 26px/1 var(--cond);color:var(--signal)}
+.gate .ask{font:500 13px/1.45 var(--sans);color:var(--ink);max-width:30ch;margin:0 auto 10px}
+.gate .field{border-bottom:1.5px solid var(--signal);height:22px;max-width:220px;margin:0 auto 10px}
+.gate .hint{font-size:11px;color:var(--ink-soft)}
+.gate+.gate{border-top:0}
+.instant{border:1px dashed var(--rule);padding:22px 14px;text-align:center;font-size:12.5px;color:var(--ink-soft)}
+.dots i.dec{background:var(--signal);border-radius:2px;transform:rotate(45deg)}
+.dots .inf{font:600 14px/1.3 var(--sans)}
+.dots .inf.free{color:var(--live)}
+.dots .inf.done{color:var(--signal)}
+.meter .vl{font:600 14px/1.3 var(--sans)}
+.meter .sub{font-size:11.5px;color:var(--ink-soft);margin-top:3px}
+.tally{margin:16px 0 0;font-size:12px;color:var(--ink-soft)}
+.tally .op{margin-right:5px}
+.foot{margin-top:46px;padding-top:16px;border-top:1px solid var(--rule);font-size:12.5px;color:var(--ink-soft);max-width:78ch}
+.foot a{color:var(--signal)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <h1>Four interfaces, screen by screen, with the shortcuts taken out</h1>
+  <p class="standfirst">Each plate is a wireframe, not a screenshot — what changes here is structure, so structure is all that is drawn. Pick a screen, toggle a control, and the right plate redraws. Removed regions leave a marked void stamped with the operator that removed it, so you can see what the interface stops offering and what it still reaches. Controls grey out when they do not touch the screen you are looking at: capture is surface-specific, and so is the fix.</p>
+  <ul class="legend">
+    <li><span class="op" data-op="HIDE">HIDE</span> <b>remove a shortcut</b>, content still reachable</li>
+    <li><span class="op" data-op="LIMIT">LIMIT</span> <b>reimpose a unit</b></li>
+    <li><span class="op" data-op="REDIRECT">REDIRECT</span> <b>close the format</b>, keep the content</li>
+    <li><span class="op" data-op="DISABLE">DISABLE</span> <b>kill a zero-action continuation</b></li>
+    <li><span class="op" data-op="DEGRADE">DEGRADE</span> <b>dull the cue</b></li>
+    <li><span class="op" data-op="UNCOUNT">UNCOUNT</span> <b>remove the reinforcer</b></li>
+  </ul>
+</header>
+
+<div class="apps" role="tablist" aria-label="Choose an interface or the opening moment">
+  <button role="tab" id="tab-youtube" aria-selected="true">YouTube</button>
+  <button role="tab" id="tab-reddit" aria-selected="false">Reddit</button>
+  <button role="tab" id="tab-linkedin" aria-selected="false">LinkedIn</button>
+  <button role="tab" id="tab-instagram" aria-selected="false">Instagram</button>
+  <button role="tab" id="tab-opening" aria-selected="false">Opening an app</button>
+</div>
+
+<div class="stage">
+  <div class="rail">
+    <h2>Presets</h2>
+    <div class="presets" id="presets"></div>
+    <h2>Controls</h2>
+    <ul class="ctrls" id="ctrls"></ul>
+  </div>
+
+  <div class="plates">
+    <h2>Screen</h2>
+    <div class="screens" id="screens"></div>
+    <div class="pair">
+      <figure class="plate" data-side="before">
+        <figcaption><span class="t">As shipped</span><span class="s" id="beforeNote"></span></figcaption>
+        <div class="screen" id="before"></div>
+      </figure>
+      <figure class="plate" data-side="after">
+        <figcaption><span class="t">With your controls</span><span class="s" id="afterNote"></span></figcaption>
+        <div class="screen" id="after"></div>
+      </figure>
+    </div>
+
+    <div class="readout">
+      <div class="meter">
+        <span class="lb">Reaching the next item, as shipped</span>
+        <div class="dots" id="dotsBefore"></div>
+        <div class="vl" id="valBefore"></div>
+        <div class="sub" id="subBefore"></div>
+      </div>
+      <div class="meter">
+        <span class="lb">Reaching the next item, with your controls</span>
+        <div class="dots" id="dotsAfter"></div>
+        <div class="vl" id="valAfter"></div>
+        <div class="sub" id="subAfter"></div>
+      </div>
+    </div>
+    <p class="tally" id="tally"></p>
+  </div>
+</div>
+
+<p class="foot">Round dots count actions. A hollow ring counts a pause you have to sit through. A tilted square counts a decision you have to make — naming what you want, rather than picking from what arrived. Selectors in voids are the real ones where a public source has them: YouTube and Reddit from the News Feed Eradicator sitelist at commit <a href="https://github.com/jordwest/news-feed-eradicator/tree/49c9b898c60fd683a064a558585c5e3fc0d09af7/src/sitelist">49c9b89</a>, the Shorts composite and redirect from UnTrap v12.4. Controls without a selector are specified by surface and operator only — see <a href="../07-control-catalogue.md">the catalogue</a>. Share a configuration with <code>?app=youtube&amp;screen=shorts&amp;preset=standard</code>, or name controls directly with <code>?app=opening&amp;on=delay,confirm</code>.</p>
+
+<script>
+"use strict";
+
+/* ---------- wireframe fragments ---------- */
+const card=(c="")=>`<div class="card ${c}"><div class="thumb"></div><div class="ttl"></div><div class="ttl w70"></div><div class="mt">channel</div></div>`;
+const cardCount=(c="")=>`<div class="card ${c}"><div class="thumb"></div><div class="ttl"></div><div class="ttl w70"></div><div class="mt" style="color:#8a3a62;font-weight:600">1.2M views · 48K likes</div></div>`;
+const grid=(n,cols,cls="",counts=false)=>`<div class="grid" data-cols="${cols}">${Array.from({length:n},()=>counts?cardCount(cls):card(cls)).join("")}</div>`;
+const voidBox=(what,op,sel)=>`<div class="void"><div class="hd"><span class="op" data-op="${op}">${op}</span><span class="what">${what}</span></div>${sel?`<code>${sel.replace(/</g,"&lt;")}</code>`:""}</div>`;
+const unbounded=t=>`<div class="unbounded"><span class="ln"></span><span class="tx">${t}</span><span class="ln"></span></div>`;
+const terminus=t=>`<div class="terminus"><span class="ln"></span><span class="tx">${t}</span><span class="ln"></span></div>`;
+const pager=()=>`<div class="pager"><span>‹ prev</span><span>page 1 of many</span><span>next ›</span></div>`;
+const bar=(logo,live)=>`<div class="bar"><span class="logo">${logo}</span><span class="search"></span>${live?'<span class="pip live"></span>':""}<span class="pip"></span></div>`;
+const player=(o={})=>`<div class="player ${o.deg?"degrade":""}">
+  ${o.end?`<div class="end"><b>${o.endLabel||"Up next, picked for you"}</b><i></i><i></i></div>`:""}
+  <div class="ctl"><span></span><span></span><span></span></div>
+  ${o.seek===false?"":'<span class="seek">12:41 / 18:20</span>'}
+  <div class="prog"><i></i></div></div>`;
+const vplayer=(o={})=>`<div class="player vert ${o.deg?"degrade":""}">
+  <div class="swipe ${o.stop?"stop":""}">${o.swipe}</div>
+  <div class="rail">
+    <i></i><b class="${o.mute?"mute":""}">${o.mute?"—":"24K"}</b>
+    <i></i><b class="${o.mute?"mute":""}">${o.mute?"—":"1.2K"}</b>
+    <i></i><b class="${o.mute?"mute":""}">share</b></div>
+  <div class="prog"><i></i></div></div>`;
+const cmt=(d,mute)=>`<div class="cmt" data-d="${d}"><span class="av"></span><div class="bd"><i></i><i class="w70"></i><span class="vt ${mute?"mute":""}">${mute?"—":"▲ 412"}</span></div></div>`;
+const redditRow=(mute,deg)=>`<div class="row ${deg?"degrade":""}"><div class="sc ${mute?"mute":""}">${mute?"—":"▲<br>4.2k"}</div><div class="th"></div><div class="bd"><div class="ttl"></div><div class="ttl" style="width:55%"></div><div class="mt" style="font-size:10.5px;color:#5a6a70">r/subreddit · 310 comments</div></div></div>`;
+const liPost=(mute,deg,collapsed)=>`<div class="post ${deg?"degrade":""}"><div class="who"><span class="av"></span><span class="nmline"></span></div><div class="body"></div><div class="body w90"></div>${collapsed?"":'<div class="body w60"></div>'}<div class="media"></div><div class="react ${mute?"mute":""}">${mute?"reactions hidden":"248 reactions · 61 comments"}</div></div>`;
+const igPost=(mute,deg)=>`<div class="post ${deg?"degrade":""}"><div class="who"><span class="av"></span><span class="nmline"></span></div><div class="media"></div><div class="react ${mute?"mute":""}">${mute?"likes hidden":"3,104 likes"}</div><div class="body w90"></div></div>`;
+const storybars=(calm)=>`<div class="storybars">${Array.from({length:5},(_,i)=>`<i class="${i<2?"on":""} ${calm?"calm":""}"></i>`).join("")}</div>`;
+
+/* ---------- apps ---------- */
+const APPS={
+youtube:{
+  controls:[
+    {id:"land_subs",op:"REDIRECT",nm:"Land on Subscriptions, not Home",meta:"Entry becomes /feed/subscriptions",screens:["home"],tiers:["standard","strict"]},
+    {id:"hide_feed",op:"HIDE",nm:"Hide the home feed",sel:"ytd-browse",screens:["home"],tiers:["strict"]},
+    {id:"cap_rows",op:"LIMIT",nm:"Cap the feed at one row",screens:["home"],tiers:["standard","strict"]},
+    {id:"no_inf",op:"LIMIT",nm:"Disable infinite scroll",meta:"Removes the continuation sentinel",sel:"ytd-continuation-item-renderer",screens:["home"],tiers:["standard","strict"]},
+    {id:"hide_shorts",op:"HIDE",nm:"Hide all Shorts",meta:"One toggle, eight surfaces",sel:"youtube.shorts.hide_everywhere",screens:["home","shorts"],tiers:["light","standard","strict"]},
+    {id:"redir_shorts",op:"REDIRECT",nm:"Redirect Shorts to the normal player",meta:"/shorts/<id> → /watch?v=<id>",screens:["home","shorts"],tiers:["light","standard","strict"]},
+    {id:"no_short_scroll",op:"DISABLE",nm:"Disable Shorts scrolling",meta:"preventDefault on wheel and touchmove",screens:["shorts"],tiers:["standard","strict"]},
+    {id:"hide_nav_shorts",op:"HIDE",nm:"Hide the Shorts nav entry",screens:["home"],tiers:["light","standard","strict"]},
+    {id:"hide_explore",op:"HIDE",nm:"Hide Explore and Trending",sel:"ytd-guide-section-renderer",screens:["home"],tiers:["standard","strict"]},
+    {id:"hide_bell",op:"HIDE",nm:"Hide the notification badge",sel:"ytd-notification-topbar-button-renderer",screens:["home","watch"],tiers:["light","standard","strict"]},
+    {id:"hide_related",op:"HIDE",nm:"Hide the related-videos sidebar",sel:"ytd-watch-next-secondary-results-renderer",screens:["watch"],tiers:["standard","strict"]},
+    {id:"hide_end",op:"HIDE",nm:"Hide end-screen suggestions",meta:"Closes the open loop at the one moment a session would end",sel:".ytp-fullscreen-grid",screens:["watch"],tiers:["light","standard","strict"]},
+    {id:"no_autoplay",op:"DISABLE",nm:"Disable autoplay",meta:"The last zero-action path",screens:["watch"],tiers:["standard","strict"]},
+    {id:"hide_comments",op:"HIDE",nm:"Hide comments",sel:"ytd-comments",screens:["watch"],tiers:["strict"]},
+    {id:"hide_actions",op:"HIDE",nm:"Hide the like, share and save row",screens:["watch"],tiers:["strict"]},
+    {id:"degrade",op:"DEGRADE",nm:"Blur and grey the media",meta:"Thumbnails, the player, the related rail",screens:["home","watch","shorts"],tiers:["strict"]},
+    {id:"uncount",op:"UNCOUNT",nm:"Hide view and like counts",screens:["home","watch","shorts"],tiers:["strict"]}
+  ],
+  screens:{
+    home:{label:"Home",note:"home feed, Shorts shelf, infinite",
+      before(){return bar("VIDEO",true)+`<div class="cols"><ul class="nav"><li class="hot">Home</li><li class="hot">Shorts</li><li>Subscriptions</li><li class="hot">Explore</li><li>Library</li></ul><div>
+        <div class="shelf"><div class="hd">Shorts — swipe, no end</div><div class="grid" data-cols="3">${card("short")+card("short")+card("short")}</div></div>
+        ${grid(6,3,"",true)}${unbounded("keeps loading, no end")}</div></div>`;},
+      after(s){const nav=`<ul class="nav">${s.land_subs?"<li>Home</li>":"<li class='hot'>Home</li>"}${(s.hide_nav_shorts||s.hide_shorts)?"":"<li class='hot'>Shorts</li>"}<li${s.land_subs?' style="color:#1c6e8c;font-weight:600"':""}>Subscriptions</li>${s.hide_explore?"":"<li class='hot'>Explore</li>"}<li>Library</li></ul>`;
+        let b="";
+        if(s.hide_bell)b+=voidBox("Notification badge","HIDE","ytd-notification-topbar-button-renderer");
+        if(s.hide_explore)b+=voidBox("Explore and Trending","HIDE","ytd-guide-section-renderer");
+        if(s.hide_shorts)b+=voidBox("Shorts, on all eight surfaces","HIDE","youtube.shorts.hide_everywhere");
+        else if(s.redir_shorts)b+=`<div class="shelf converted"><div class="hd">Shorts, served as normal videos — seek bar, and an end</div><div class="grid" data-cols="3">${card()+card()+card()}</div></div>`;
+        else b+=`<div class="shelf"><div class="hd">Shorts — swipe, no end</div><div class="grid" data-cols="3">${card("short")+card("short")+card("short")}</div></div>`;
+        if(s.hide_feed){b+=voidBox(s.land_subs?"Home feed — you land on Subscriptions instead":"Home feed","HIDE","ytd-browse")+terminus("nothing arrives unasked");}
+        else{b+=grid(s.cap_rows?3:6,3,s.degrade?"degrade":"",!s.uncount);
+          b+=(s.no_inf||s.cap_rows)?terminus(s.cap_rows?"one row, then it ends":"supply ends here"):unbounded("keeps loading, no end");}
+        return bar("VIDEO",!s.hide_bell)+`<div class="cols">${nav}<div>${b}</div></div>`;},
+      cost(s){let a=1,d=0,bd=false,n="click a card that arrived unrequested";
+        if(s.hide_feed){a=3;d=1;n="open search, type a query, pick a result";}
+        else if(s.land_subs){a=2;d=1;n="choose a channel you subscribed to, then a video";}
+        if(s.no_inf||s.cap_rows||s.hide_feed)bd=true;
+        return{a,d,bd,n};}},
+    watch:{label:"Watching a video",note:"end screen, related rail, autoplay, comments",
+      before(){return bar("VIDEO",true)+`<div class="cols watch"><div>
+        ${player({end:true})}
+        <div class="titleblk"></div><div class="titleblk w60"></div>
+        <p class="counts">1.2M views · 48K likes · 2.1K comments</p>
+        <div class="actions"><span class="hot">Subscribe</span><span class="hot">Like 48K</span><span>Dislike</span><span>Share</span><span>Save</span><span>More</span></div>
+        <div class="desc"><i></i><i class="w80"></i><i class="w50"></i></div>
+        <p class="meta-line">Comments</p>${cmt(0,false)+cmt(1,false)+cmt(0,false)}${unbounded("comments keep loading")}
+        </div><div>
+        <div class="autonext">Autoplay — next video starts in 5s</div>
+        ${grid(5,1,"",true)}${unbounded("related keeps loading")}</div></div>`;},
+      after(s){let main="",side="";
+        main+=player({end:!s.hide_end,deg:s.degrade});
+        if(s.hide_end)main+=voidBox("End-screen suggestions — the player just ends","HIDE",".ytp-fullscreen-grid");
+        main+=`<div class="titleblk"></div><div class="titleblk w60"></div>`;
+        main+=`<p class="counts ${s.uncount?"mute":""}">${s.uncount?"counts hidden":"1.2M views · 48K likes · 2.1K comments"}</p>`;
+        if(s.hide_actions)main+=voidBox("Like, share and save row","HIDE");
+        else main+=`<div class="actions"><span class="hot">Subscribe</span><span class="${s.uncount?"":"hot"}">Like${s.uncount?"":" 48K"}</span><span>Dislike</span><span>Share</span><span>Save</span><span>More</span></div>`;
+        main+=`<div class="desc"><i></i><i class="w80"></i><i class="w50"></i></div>`;
+        if(s.hide_comments)main+=voidBox("Comments","HIDE","ytd-comments");
+        else{main+=`<p class="meta-line">Comments</p>`+cmt(0,s.uncount)+cmt(1,s.uncount)+cmt(0,s.uncount)+unbounded("comments keep loading");}
+        side+=s.no_autoplay?`<div class="autonext calm">Autoplay off — nothing starts by itself</div>`:`<div class="autonext">Autoplay — next video starts in 5s</div>`;
+        if(s.hide_related)side+=voidBox("Related-videos sidebar","HIDE","ytd-watch-next-secondary-results-renderer")+terminus("no next video offered");
+        else side+=grid(5,1,s.degrade?"degrade":"",!s.uncount)+unbounded("related keeps loading");
+        return bar("VIDEO",!s.hide_bell)+`<div class="cols watch"><div>${main}</div><div>${side}</div></div>`;},
+      cost(s){let a=0,d=0,bd=false,n="nothing — autoplay starts the next one for you";
+        if(s.no_autoplay&&!s.hide_related){a=1;d=0;n="click something from the related rail";}
+        if(s.no_autoplay&&s.hide_related){a=3;d=1;bd=true;n="go back to search or subscriptions and choose again";}
+        if(!s.no_autoplay&&s.hide_related){a=0;d=0;n="still nothing — the rail is gone but autoplay is not";}
+        return{a,d,bd,n};}},
+    shorts:{label:"Watching a Short",note:"vertical swipe, no terminus",
+      before(){return `<div class="cols watch"><div>${vplayer({swipe:"swipe up for the next one — no end"})}</div><div>
+        <p class="meta-line">Each swipe is one reinforcement trial. A 20-second unit means roughly 30× the trials per minute of a 10-minute video.</p>
+        <div class="module loud">Selection has collapsed into continuation: the swipe is not “which video”, it is just “next”.</div>
+        ${unbounded("no terminus at all")}</div></div>`;},
+      after(s){
+        if(s.redir_shorts){
+          return `<div class="cols watch"><div>${player({end:!s.hide_end,deg:s.degrade})}</div><div>
+          ${voidBox("The Shorts player itself — this URL now opens the normal player","REDIRECT","/shorts/&lt;id&gt; → /watch?v=&lt;id&gt;")}
+          <div class="module keep">Same video, different shell: a seek bar, a duration, and an end. The format is closed; the content is not.</div>
+          ${s.hide_shorts?`<p class="meta-line">You would not have arrived here from inside the app either — all eight surfaces are hidden. A link from someone else still lands, and still gets rewritten.</p>`:""}
+          ${terminus("it ends when the video ends")}</div></div>`;}
+        let side="";
+        if(s.hide_shorts)side+=voidBox("Every route here from inside the app","HIDE","youtube.shorts.hide_everywhere")+`<div class="module">You can still arrive from a link someone sends. Without the redirect, the swipe loop is intact once you do.</div>`;
+        side+= s.no_short_scroll
+          ? `<div class="module keep">Swipe blocked at the event level — this Short plays, then stops.</div>`+terminus("one unit, then it ends")
+          : `<div class="module loud">Selection has collapsed into continuation: the swipe is not “which video”, it is just “next”.</div>`+unbounded("no terminus at all");
+        return `<div class="cols watch"><div>${vplayer({swipe:s.no_short_scroll?"swipe does nothing — this one plays, then stops":"swipe up for the next one — no end",stop:s.no_short_scroll,mute:s.uncount,deg:s.degrade})}</div><div>${side}</div></div>`;},
+      cost(s){
+        if(s.redir_shorts)return{a:3,d:1,bd:true,n:"the loop is gone — finding another video means searching for one"};
+        if(s.no_short_scroll)return{a:2,d:1,bd:true,n:"leave the player and choose something deliberately"};
+        return{a:0,d:0,bd:false,n:"a swipe is not really an action — the next one arrives for free"};}}
+  }},
+
+reddit:{
+  controls:[
+    {id:"old",op:"REDIRECT",nm:"Force old.reddit.com",meta:"Same content, natively paginated shell",screens:["home","post"],tiers:["light","standard","strict"]},
+    {id:"hide_feed",op:"HIDE",nm:"Hide the home feed",sel:"shreddit-feed",screens:["home"],tiers:["standard","strict"]},
+    {id:"no_agg",op:"REDIRECT",nm:"Block r/popular and r/all",meta:"Named subreddits only",screens:["home"],tiers:["standard","strict"]},
+    {id:"no_inf",op:"LIMIT",nm:"Disable infinite scroll",screens:["home"],tiers:["light","standard","strict"]},
+    {id:"hide_carousel",op:"HIDE",nm:"Hide the gallery carousel",sel:"shreddit-gallery-carousel",screens:["home"],tiers:["light","standard","strict"]},
+    {id:"hide_games",op:"HIDE",nm:"Hide the games drawer",sel:'faceplate-tracker[noun="games_drawer"]',screens:["home"],tiers:["light","standard","strict"]},
+    {id:"hide_recent",op:"HIDE",nm:"Hide Recently viewed",sel:"recent-posts",screens:["home"],tiers:["light","standard","strict"]},
+    {id:"hide_side",op:"HIDE",nm:"Hide both sidebars",sel:"reddit-sidebar-nav, div.side",screens:["home","post"],tiers:["standard","strict"]},
+    {id:"hide_tabs",op:"HIDE",nm:"Hide the sort tabs",meta:"Sorting is a re-roll of the same feed",sel:"ul.tabmenu",screens:["home"],tiers:["strict"]},
+    {id:"collapse",op:"HIDE",nm:"Collapse comments by default",meta:"The deepest time sink on Reddit",screens:["post"],tiers:["standard","strict"]},
+    {id:"cap_depth",op:"LIMIT",nm:"Cap comment depth at two levels",screens:["post"],tiers:["strict"]},
+    {id:"no_more",op:"HIDE",nm:"Hide the more-replies expanders",screens:["post"],tiers:["strict"]},
+    {id:"no_autoplay",op:"DISABLE",nm:"Disable media autoplay",meta:"Native in Reddit preferences",screens:["home","post"],tiers:["light","standard","strict"]},
+    {id:"hide_scores",op:"UNCOUNT",nm:"Hide scores and karma",screens:["home","post"],tiers:["strict"]},
+    {id:"degrade",op:"DEGRADE",nm:"Blur and grey the media",meta:"Feed thumbnails and post images",screens:["home","post"],tiers:["strict"]}
+  ],
+  screens:{
+    home:{label:"Home feed",note:"aggregated feed, carousel, infinite",
+      before(){return bar("FORUM",true)+`<div class="cols"><ul class="nav"><li class="hot">Popular</li><li class="hot">All</li><li>r/one</li><li>r/two</li><li class="hot">Games</li></ul><div>
+        <div class="module loud">Recently viewed · carousel · games drawer</div>
+        <div class="shelf"><div class="hd">Gallery carousel — autoplaying</div><div class="grid" data-cols="3">${card()+card()+card()}</div></div>
+        ${redditRow(false,false).repeat(4)}${unbounded("keeps loading, no end")}</div></div>`;},
+      after(s){const nav=`<ul class="nav">${s.no_agg?"":"<li class='hot'>Popular</li><li class='hot'>All</li>"}<li>r/one</li><li>r/two</li>${s.hide_games?"":"<li class='hot'>Games</li>"}</ul>`;
+        let b="";
+        if(s.old)b+=voidBox("New-Reddit shell — carousel, games drawer, recent rail and modern sidebar all gone with it","REDIRECT","old.reddit.com");
+        if(s.hide_recent&&!s.old)b+=voidBox("Recently viewed","HIDE","recent-posts");
+        if(s.hide_games&&!s.old)b+=voidBox("Games drawer","HIDE",'faceplate-tracker[noun="games_drawer"]');
+        if(s.hide_side)b+=voidBox("Both sidebars","HIDE","reddit-sidebar-nav, div.side");
+        if(s.hide_tabs)b+=voidBox("Sort tabs","HIDE","ul.tabmenu");
+        if(s.hide_carousel&&!s.old)b+=voidBox("Gallery carousel","HIDE","shreddit-gallery-carousel");
+        else if(!s.old)b+=`<div class="shelf ${s.no_autoplay?"converted":""}"><div class="hd">Gallery carousel — ${s.no_autoplay?"still there, but nothing plays by itself":"autoplaying"}</div><div class="grid" data-cols="3">${card()+card()+card()}</div></div>`;
+        if(s.hide_feed)b+=voidBox("Home feed — reach subreddits by name","HIDE","shreddit-feed")+terminus("nothing arrives unasked");
+        else{b+=redditRow(s.hide_scores,s.degrade).repeat((s.old||s.no_inf)?3:4);
+          b+= s.old?pager():(s.no_inf?terminus("25 posts, then it ends"):unbounded("keeps loading, no end"));}
+        return bar(s.old?"FORUM — old":"FORUM",false)+`<div class="cols">${nav}<div>${b}</div></div>`;},
+      cost(s){let a=1,d=0,bd=false,n="click a post from the aggregated feed";
+        if(s.hide_feed){a=2;d=1;n="go to a subreddit you chose, then a post";}
+        else if(s.no_agg){a=2;d=1;n="pick a named subreddit, then a post";}
+        if(s.old){bd=true;n+=" — and the page ends with a next control";}
+        if(s.no_inf||s.hide_feed)bd=true;
+        return{a,d,bd,n};}},
+    post:{label:"Reading a post",note:"comment tree, scores, next post below",
+      before(){return bar("FORUM",true)+`<div class="cols watch"><div>
+        <div class="titleblk"></div><p class="counts">▲ 4.2k · 310 comments · shared 88 times</p>
+        <div class="mediablk"></div>
+        <div class="desc"><i></i><i class="w80"></i><i class="w50"></i></div>
+        ${cmt(0,false)+cmt(1,false)+cmt(2,false)+cmt(0,false)}
+        <div class="module loud">more replies (248)</div>${unbounded("comments keep loading")}
+        </div><div>
+        <div class="module loud">Next post ↓ — scrolling past the comments loads another thread</div>
+        ${redditRow(false,false)}${unbounded("and another, and another")}</div></div>`;},
+      after(s){let main="",side="";
+        main+=`<div class="titleblk"></div>`;
+        main+=`<p class="counts ${s.hide_scores?"mute":""}">${s.hide_scores?"score hidden · 310 comments":"▲ 4.2k · 310 comments · shared 88 times"}</p>`;
+        main+=`<div class="mediablk ${s.degrade?"degrade":""}"></div>`;
+        main+=`<div class="desc"><i></i><i class="w80"></i><i class="w50"></i></div>`;
+        if(s.collapse)main+=voidBox("Comment tree, collapsed until you ask for it","HIDE")+terminus("the post ends with the post");
+        else{
+          main+= s.cap_depth?cmt(0,s.hide_scores)+cmt(1,s.hide_scores)+voidBox("Replies below the second level","LIMIT")
+                            :cmt(0,s.hide_scores)+cmt(1,s.hide_scores)+cmt(2,s.hide_scores)+cmt(0,s.hide_scores);
+          main+= s.no_more?voidBox("more-replies expanders","HIDE"):`<div class="module loud">more replies (248)</div>`;
+          main+= (s.cap_depth||s.no_more)?terminus("the tree has a bottom"):unbounded("comments keep loading");}
+        side+=`<div class="module loud">Next post ↓ — scrolling past the comments loads another thread</div>`+redditRow(s.hide_scores,s.degrade)+unbounded("and another, and another");
+        if(s.hide_side)side=voidBox("Both sidebars","HIDE","reddit-sidebar-nav, div.side")+side;
+        return bar(s.old?"FORUM — old":"FORUM",false)+`<div class="cols watch"><div>${main}</div><div>${side}</div></div>`;},
+      cost(s){let a=0,d=0,bd=false,n="keep scrolling — the next thread loads underneath";
+        if(s.collapse){a=2;d=1;n="the post ends with the post — go back and pick the next thing deliberately";}
+        return{a,d,bd,n};}}
+  }},
+
+linkedin:{
+  controls:[
+    {id:"hide_feed",op:"HIDE",nm:"Hide the main feed",meta:"Costs nothing — the utility is on other routes",sel:".scaffold-finite-scroll",screens:["feed"],tiers:["standard","strict"]},
+    {id:"land_msg",op:"REDIRECT",nm:"Land on Messaging, not the feed",meta:"/feed/ otherwise redirects to /feed/foryou/",screens:["feed"],tiers:["standard","strict"]},
+    {id:"network_tab",op:"REDIRECT",nm:"Use the Network tab, not For You",sel:"/feed/network/",screens:["feed"],tiers:["light"]},
+    {id:"no_inf",op:"LIMIT",nm:"Disable infinite scroll",meta:"Stop the end-of-feed marker",screens:["feed"],tiers:["standard","strict"]},
+    {id:"hide_news",op:"HIDE",nm:"Hide the news rail",sel:"#feed-news-module",screens:["feed","post"],tiers:["light","standard","strict"]},
+    {id:"hide_pymk",op:"HIDE",nm:"Hide People you may know",screens:["feed","post"],tiers:["light","standard","strict"]},
+    {id:"hide_suggested",op:"HIDE",nm:"Hide suggested and promoted posts",screens:["feed"],tiers:["light","standard","strict"]},
+    {id:"hide_more",op:"HIDE",nm:"Hide more-posts-like-this below a post",meta:"The permalink's own continuation",screens:["post"],tiers:["standard","strict"]},
+    {id:"collapse",op:"HIDE",nm:"Collapse long posts, no see-more",meta:"See-more is a manufactured gap",screens:["feed","post"],tiers:["strict"]},
+    {id:"no_autoplay",op:"DISABLE",nm:"Disable video autoplay",screens:["feed","post"],tiers:["light","standard","strict"]},
+    {id:"hide_badge",op:"HIDE",nm:"Hide the notification badge",screens:["feed","post"],tiers:["light","standard","strict"]},
+    {id:"uncount",op:"UNCOUNT",nm:"Hide reactions and comment counts",screens:["feed","post"],tiers:["standard","strict"]},
+    {id:"hide_views",op:"UNCOUNT",nm:"Hide profile views and impressions",meta:"The status-loaded numbers",screens:["feed","post"],tiers:["standard","strict"]},
+    {id:"degrade",op:"DEGRADE",nm:"Blur and grey the media",meta:"Post images in the feed and on a permalink",screens:["feed","post"],tiers:["strict"]}
+  ],
+  screens:{
+    feed:{label:"Feed",note:"For You feed, news rail, counters",
+      before(){return bar("WORKNET",true)+`<div class="cols"><ul class="nav"><li class="hot">For you</li><li>Network</li><li>Jobs</li><li>Messaging</li></ul><div>
+        <div class="module loud">Your profile was viewed 94 times · your post got 2,310 impressions</div>
+        ${liPost(false,false,false).repeat(2)}
+        <div class="module">People you may know · Add to your feed · News rail</div>
+        ${unbounded("keeps loading, no end")}</div></div>`;},
+      after(s){const nav=`<ul class="nav">${(s.land_msg||s.network_tab)?"<li>For you</li>":"<li class='hot'>For you</li>"}<li${s.network_tab?' style="color:#1c6e8c;font-weight:600"':""}>Network</li><li>Jobs</li><li${s.land_msg?' style="color:#1c6e8c;font-weight:600"':""}>Messaging</li></ul>`;
+        let b="";
+        if(s.hide_badge)b+=voidBox("Notification badge","HIDE");
+        if(s.hide_views)b+=voidBox("Profile views and post impressions","UNCOUNT");
+        if(s.hide_feed){b+=voidBox(s.land_msg?"The whole feed — you land on Messaging, and post links still open":"The whole feed — post permalinks still open","HIDE",".scaffold-finite-scroll")
+          +`<div class="module keep">Messaging · Jobs · Search — the reasons you came</div>`+terminus("nothing arrives unasked");}
+        else{b+=liPost(s.uncount,s.degrade,s.collapse).repeat(s.no_inf?1:2);
+          if(s.network_tab)b+=`<div class="module keep">Your network only — no injected suggestions</div>`;
+          if(s.hide_suggested)b+=voidBox("Suggested and promoted posts","HIDE");
+          if(s.hide_pymk||s.hide_news)b+=voidBox([s.hide_pymk?"People you may know":null,s.hide_news?"News rail":null].filter(Boolean).join(" · "),"HIDE",s.hide_news?"#feed-news-module":"");
+          else b+=`<div class="module">People you may know · Add to your feed · News rail</div>`;
+          b+= s.no_inf?terminus("one screen, then it ends"):unbounded("keeps loading, no end");}
+        return bar("WORKNET",!s.hide_badge)+`<div class="cols">${nav}<div>${b}</div></div>`;},
+      cost(s){let a=1,d=0,bd=false,n="read whatever the For You tab served";
+        if(s.hide_feed){a=0;d=0;bd=true;n="there is no next item — you came for messages or jobs";}
+        else if(s.network_tab){a=1;d=1;n="read posts from people you actually follow";}
+        if(s.no_inf)bd=true;
+        return{a,d,bd,n};}},
+    post:{label:"Reading one post",note:"the permalink, and what it offers next",
+      before(){return bar("WORKNET",true)+`<div class="cols watch"><div>
+        ${liPost(false,false,false)}
+        <p class="meta-line">Comments</p>${cmt(0,false)+cmt(0,false)}
+        </div><div>
+        <div class="module loud">More posts like this — the permalink turns back into a feed</div>
+        ${liPost(false,false,true)}${unbounded("and it keeps going")}
+        <div class="module">People you may know · News rail</div></div></div>`;},
+      after(s){let main="",side="";
+        if(s.hide_views)main+=voidBox("Impression count on this post","UNCOUNT");
+        main+=liPost(s.uncount,s.degrade,s.collapse);
+        main+=`<p class="meta-line">Comments</p>`+cmt(0,s.uncount)+cmt(0,s.uncount);
+        if(s.hide_more)side+=voidBox("More posts like this — the permalink stays a permalink","HIDE")+terminus("one post, and it ends")
+                              +`<div class="module keep">This is what survives when the feed is hidden: a link someone sent you still opens, and stops.</div>`;
+        else side+=`<div class="module loud">More posts like this — the permalink turns back into a feed</div>`+liPost(s.uncount,s.degrade,true)+unbounded("and it keeps going");
+        if(s.hide_pymk||s.hide_news)side+=voidBox([s.hide_pymk?"People you may know":null,s.hide_news?"News rail":null].filter(Boolean).join(" · "),"HIDE");
+        else side+=`<div class="module">People you may know · News rail</div>`;
+        return bar("WORKNET",!s.hide_badge)+`<div class="cols watch"><div>${main}</div><div>${side}</div></div>`;},
+      cost(s){return s.hide_more?{a:0,d:0,bd:true,n:"nothing follows — you read the thing you were sent"}
+                               :{a:1,d:0,bd:false,n:"scroll on: the permalink hands you a feed"};}}
+  }},
+
+instagram:{
+  controls:[
+    {id:"rm_suggested",op:"LIMIT",nm:"Remove Suggested for you",meta:"The followed feed already ends — this block is what makes it endless",sel:'div:has(> div > a[href="/explore/people/"])',screens:["home"],tiers:["light","standard","strict"]},
+    {id:"hide_stories",op:"HIDE",nm:"Hide the Stories tray",sel:"section > main div.xw7yly9 > div.xmnaoh6",screens:["home"],tiers:["standard","strict"]},
+    {id:"no_story_adv",op:"DISABLE",nm:"Stop Stories auto-advancing",meta:"Auto-advance crosses between accounts",screens:["home","story"],tiers:["standard","strict"]},
+    {id:"hide_explore",op:"HIDE",nm:"Hide Explore",screens:["home"],tiers:["light","standard","strict"]},
+    {id:"hide_reels",op:"HIDE",nm:"Hide the Reels tab",screens:["home","reels"],tiers:["standard","strict"]},
+    {id:"no_reel_scroll",op:"DISABLE",nm:"Disable Reels scrolling",screens:["reels"],tiers:["standard","strict"]},
+    {id:"hide_feed",op:"HIDE",nm:"Hide the feed",sel:"main > :nth-child(1) > div[style]",screens:["home"],tiers:["strict"]},
+    {id:"land_dm",op:"REDIRECT",nm:"Land on Direct Messages",screens:["home"],tiers:["strict"]},
+    {id:"no_autoplay",op:"DISABLE",nm:"Disable video autoplay",screens:["home"],tiers:["light","standard","strict"]},
+    {id:"hide_likes",op:"UNCOUNT",nm:"Hide like counts",meta:"Instagram ships this natively — use theirs",screens:["home","reels"],tiers:["light","standard","strict"]},
+    {id:"hide_seen",op:"UNCOUNT",nm:"Hide seen-by and viewer counts",screens:["story"],tiers:["standard","strict"]},
+    {id:"hide_badge",op:"HIDE",nm:"Hide the activity badge",screens:["home","reels","story"],tiers:["light","standard","strict"]},
+    {id:"degrade",op:"DEGRADE",nm:"Blur and grey the media",meta:"Feed posts, the Reel player, the Story",screens:["home","reels","story"],tiers:["strict"]}
+  ],
+  screens:{
+    home:{label:"Home",note:"feed, Stories tray, suggested tail",
+      before(){return bar("PHOTOS",true)+`<div class="cols"><ul class="nav"><li>Home</li><li class="hot">Explore</li><li class="hot">Reels</li><li>Messages</li></ul><div>
+        <div class="stories"><span></span><span></span><span></span><span></span><span></span></div>
+        ${igPost(false,false).repeat(2)}
+        <div class="shelf"><div class="hd">Suggested for you — appended where the feed ran out</div><div class="grid" data-cols="3">${card()+card()+card()}</div></div>
+        ${unbounded("and then it keeps suggesting")}</div></div>`;},
+      after(s){const nav=`<ul class="nav"><li${s.land_dm?"":' style="color:#1c6e8c;font-weight:600"'}>Home</li>${s.hide_explore?"":"<li class='hot'>Explore</li>"}${s.hide_reels?"":`<li class="${s.no_reel_scroll?"":"hot"}">Reels</li>`}<li${s.land_dm?' style="color:#1c6e8c;font-weight:600"':""}>Messages</li></ul>`;
+        let b="";
+        if(s.hide_badge)b+=voidBox("Activity badge","HIDE");
+        if(s.hide_explore||s.hide_reels)b+=voidBox([s.hide_explore?"Explore":null,s.hide_reels?"Reels tab":null].filter(Boolean).join(" · "),"HIDE");
+        if(s.hide_stories)b+=voidBox("Stories tray","HIDE","section > main div.xw7yly9 > div.xmnaoh6");
+        else b+=`<div class="stories" ${s.no_story_adv?'style="border-color:#1c6e8c"':""}><span></span><span></span><span></span><span></span><span></span></div>`;
+        if(s.hide_feed)b+=voidBox(s.land_dm?"The feed — you land on Messages":"The feed","HIDE","main > :nth-child(1) > div[style]")+terminus("nothing arrives unasked");
+        else{b+=igPost(s.hide_likes,s.degrade).repeat(2);
+          if(s.rm_suggested)b+=voidBox("Suggested for you — the block that made a finite feed endless","LIMIT",'div:has(> div > a[href="/explore/people/"])')+terminus("you are caught up — the followed feed ends");
+          else b+=`<div class="shelf"><div class="hd">Suggested for you — appended where the feed ran out</div><div class="grid" data-cols="3">${card()+card()+card()}</div></div>`+unbounded("and then it keeps suggesting");}
+        return bar("PHOTOS",!s.hide_badge)+`<div class="cols">${nav}<div>${b}</div></div>`;},
+      cost(s){let a=0,d=0,bd=false,n="scroll — the next item needs no action at all";
+        if(s.rm_suggested){bd=true;n="scroll your followed posts, which run out";}
+        if(s.hide_feed){a=2;d=1;bd=true;n="open a profile you chose, or just read messages";}
+        return{a,d,bd,n};}},
+    reels:{label:"Watching a Reel",note:"vertical swipe, loops, no terminus",
+      before(){return `<div class="cols watch"><div>${vplayer({swipe:"swipe up for the next one — no end"})}</div><div>
+        <div class="module loud">It loops if you do nothing, and a swipe brings another. There is no point at which the format asks you to decide.</div>
+        <p class="meta-line">Instagram has no non-capture shell to send a Reel to — unlike YouTube, where /shorts/ rewrites to /watch. That is why REDIRECT is unavailable here and this screen cannot be fully fixed.</p>
+        ${unbounded("no terminus at all")}</div></div>`;},
+      after(s){let side="";
+        if(s.hide_reels)side+=voidBox("The Reels tab — the route here from inside the app","HIDE")+`<div class="module">A shared Reel link still opens this player. With no redirect available, the loop is intact once it does.</div>`;
+        side+= s.no_reel_scroll
+          ? `<div class="module keep">Swipe blocked — this Reel plays, then stops.</div>`+terminus("one unit, then it ends")
+          : `<div class="module loud">It loops if you do nothing, and a swipe brings another.</div>`+unbounded("no terminus at all");
+        return `<div class="cols watch"><div>${vplayer({swipe:s.no_reel_scroll?"swipe does nothing — this one plays, then stops":"swipe up for the next one — no end",stop:s.no_reel_scroll,mute:s.hide_likes,deg:s.degrade})}</div><div>${side}</div></div>`;},
+      cost(s){if(s.no_reel_scroll)return{a:2,d:1,bd:true,n:"leave the player and choose something deliberately"};
+        return{a:0,d:0,bd:false,n:"a swipe is not really an action — the next one arrives for free"};}},
+    story:{label:"Watching a Story",note:"auto-advances across accounts",
+      before(){return `<div class="cols watch"><div>${storybars(false)}${vplayer({swipe:"auto-advances to the next account in 5s",seek:false})}</div><div>
+        <div class="module loud">The segmented bar is five accounts, not five frames. Auto-advance crosses between people, so the session has no owner and no end.</div>
+        <p class="counts">seen by 1,204 · 86 viewers today</p>
+        ${unbounded("the tray refills as you watch")}</div></div>`;},
+      after(s){let side="";
+        side+= s.no_story_adv
+          ? `<div class="module keep">Auto-advance off — it stops at the end of this account's story instead of crossing to the next person.</div>`+terminus("one account, then it ends")
+          : `<div class="module loud">Auto-advance crosses between people, so the session has no owner and no end.</div>`+unbounded("the tray refills as you watch");
+        side= (s.hide_seen?voidBox("Seen-by and viewer counts","UNCOUNT"):`<p class="counts">seen by 1,204 · 86 viewers today</p>`)+side;
+        return `<div class="cols watch"><div>${storybars(s.no_story_adv)}${vplayer({swipe:s.no_story_adv?"stops when this account's story ends":"auto-advances to the next account in 5s",stop:s.no_story_adv,seek:false,deg:s.degrade})}</div><div>${side}</div></div>`;},
+      cost(s){if(s.no_story_adv)return{a:1,d:1,bd:true,n:"tap a specific person if you want theirs"};
+        return{a:0,d:0,bd:false,n:"nothing — the next person's story starts by itself"};}}
+  }},
+
+opening:{
+  controls:[
+    {id:"delay",op:"DISABLE",nm:"Opening delay",meta:"A countdown before the app loads. Off unless you turn it on — nothing here is preset.",screens:["gate"],tiers:[]},
+    {id:"long",op:"LIMIT",nm:"Make the delay 20 seconds, not 5",meta:"Long enough to lose the impulse that started it",screens:["gate"],tiers:[]},
+    {id:"confirm",op:"DISABLE",nm:"Entry confirmation",meta:"Type a phrase to go on. Never refuses you — it asks.",screens:["gate"],tiers:[]},
+    {id:"own_words",op:"DISABLE",nm:"Use your own sentence as the prompt",meta:"Your words, not a stock warning",screens:["gate"],tiers:[]},
+    {id:"reask",op:"LIMIT",nm:"Ask on every visit, not once an hour",screens:["gate"],tiers:[]}
+  ],
+  screens:{
+    gate:{label:"The moment you open it",note:"it is simply there",
+      before(){return `<div class="instant">You tap the icon or type the address, and the app is open.<br>No step, no pause, no decision.</div>
+        ${bar("ANY APP",true)}${grid(3,3,"",true)}${unbounded("and away you go")}`;},
+      after(s){
+        if(!s.delay&&!s.confirm)
+          return `<div class="instant">Nothing turned on, so this is identical to the left.<br>Every control here is off until you choose it.</div>
+            ${bar("ANY APP",true)}${grid(3,3,"",true)}${unbounded("and away you go")}`;
+        let g="";
+        if(s.delay)g+=`<div class="gate"><div class="ring"></div><div class="cd">${s.long?"20":"5"}s</div>
+          <p class="hint">Opening in ${s.long?"twenty":"five"} seconds. You can close the tab instead.</p></div>`;
+        if(s.confirm)g+=`<div class="gate">
+          <p class="ask">${s.own_words?"&ldquo;I said I would read in the evenings. Is this that?&rdquo;":"Type <b>continue</b> to open the app."}</p>
+          <div class="field"></div>
+          <p class="hint">${s.reask?"Asked every single visit.":"Asked once, then not again for an hour."}</p></div>`;
+        g+=`<div class="module keep">It always lets you through. That is the whole point — this adds a step, it does not refuse you.</div>`;
+        g+=terminus("then the app opens normally");
+        return g;},
+      cost(s){
+        if(!s.delay&&!s.confirm)return{a:0,d:0,w:0,bd:false,n:"it opens the instant you ask for it"};
+        const w=s.delay?1:0, a=s.confirm?1:0, d=s.confirm?1:0;
+        let n=[];
+        if(s.delay)n.push(s.long?"twenty seconds of nothing happening":"five seconds of nothing happening");
+        if(s.confirm)n.push(s.own_words?"answering your own question in writing":"typing a word to go on");
+        return{a,d,w,bd:false,n:n.join(", then ")};}}
+  }}
+};
+
+/* ---------- wiring ---------- */
+const TIERS=[["light","Light"],["standard","Standard"],["strict","Strict"],["none","Clear"]];
+const P=new URLSearchParams(location.search);
+let current=APPS[P.get("app")]?P.get("app"):"youtube";
+let screen=null,state={},activeTier=null;
+const $=id=>document.getElementById(id);
+const screenIds=app=>Object.keys(APPS[app].screens);
+const freshState=app=>{const s={};APPS[app].controls.forEach(c=>s[c.id]=false);return s;};
+
+function applyTier(t){
+  activeTier=t; state=freshState(current);
+  if(t!=="none")APPS[current].controls.forEach(c=>{if(c.tiers.includes(t))state[c.id]=true;});
+  render();
+}
+function renderPresets(){
+  const hasTiers=APPS[current].controls.some(c=>c.tiers.length);
+  if(!hasTiers){
+    $("presets").innerHTML=`<p style="margin:0;font-size:12.5px;color:var(--ink-soft);max-width:30ch">No presets here. Every control on this screen is off until you turn it on.</p>`;
+    return;
+  }
+  $("presets").innerHTML=TIERS.map(([k,l])=>`<button type="button" data-tier="${k}" aria-pressed="${activeTier===k}">${l}</button>`).join("");
+}
+function renderScreens(){
+  $("screens").innerHTML=screenIds(current).map(id=>
+    `<button type="button" data-screen="${id}" aria-pressed="${screen===id}">${APPS[current].screens[id].label}</button>`).join("");
+}
+function renderControls(){
+  const app=APPS[current];
+  const ordered=[...app.controls.filter(c=>c.screens.includes(screen)),
+                 ...app.controls.filter(c=>!c.screens.includes(screen))];
+  $("ctrls").innerHTML=ordered.map(c=>{
+    const here=c.screens.includes(screen);
+    const others=c.screens.filter(s=>s!==screen).map(s=>app.screens[s].label.toLowerCase());
+    return `<li class="${here?"":"off"}"><label>
+      <input type="checkbox" data-ctrl="${c.id}" ${state[c.id]?"checked":""}>
+      <span class="nm"><span class="op" data-op="${c.op}">${c.op}</span> ${c.nm}
+      ${c.meta?`<span class="meta">${c.meta.replace(/</g,"&lt;")}</span>`:""}
+      ${c.sel?`<span class="meta"><code>${c.sel.replace(/</g,"&lt;")}</code></span>`:""}
+      ${here?(others.length?`<span class="elsewhere">also changes: ${others.join(", ")}</span>`:"")
+            :`<span class="elsewhere">no effect here — changes ${others.join(", ")}</span>`}</span>
+    </label></li>`;}).join("");
+  renderPresets();
+}
+function dots(a,d,bd,w=0){
+  if(a===0&&d===0&&w===0)return bd?`<span class="inf done">nothing to continue to</span>`
+                                  :`<span class="inf free">arrives with no action at all</span>`;
+  return '<i class="wait"></i>'.repeat(w)+"<i></i>".repeat(a)+'<i class="dec"></i>'.repeat(d);
+}
+function phrase(c){
+  const bits=[];
+  if(c.w)bits.push(`${c.w} pause`);
+  bits.push(`${c.a} action${c.a===1?"":"s"}`);
+  bits.push(c.d?`${c.d} decision`:"no decision");
+  return bits.join(", ")+` — ${c.bd?"bounded":"unbounded"}`;
+}
+function render(){
+  const app=APPS[current], sc=app.screens[screen];
+  renderScreens(); renderControls();
+  $("beforeNote").textContent=sc.note;
+  $("before").innerHTML=sc.before();
+  $("after").innerHTML=sc.after(state);
+  const on=app.controls.filter(c=>state[c.id]);
+  const onHere=on.filter(c=>c.screens.includes(screen)).length;
+  $("afterNote").textContent=on.length?`${onHere} of ${on.length} controls change this screen`:"nothing applied";
+  const b=sc.cost(freshState(current)), a=sc.cost(state);
+  $("dotsBefore").innerHTML=dots(b.a,b.d,b.bd,b.w||0);
+  $("valBefore").textContent=phrase(b);
+  $("subBefore").textContent=b.n;
+  $("dotsAfter").innerHTML=dots(a.a,a.d,a.bd,a.w||0);
+  $("valAfter").textContent=phrase(a);
+  $("subAfter").textContent=a.n;
+  const tally={}; on.forEach(c=>tally[c.op]=(tally[c.op]||0)+1);
+  $("tally").innerHTML=on.length
+    ? "Operators applied across all screens: "+Object.entries(tally).map(([op,n])=>`<span class="op" data-op="${op}">${op}</span>×${n}`).join(" ")
+    : "Pick controls on the left, or start from a preset.";
+}
+
+$("ctrls").addEventListener("change",e=>{
+  const id=e.target.dataset.ctrl; if(!id)return;
+  state[id]=e.target.checked; activeTier=null; render();
+});
+$("presets").addEventListener("click",e=>{const t=e.target.closest("button"); if(t)applyTier(t.dataset.tier);});
+$("screens").addEventListener("click",e=>{const t=e.target.closest("button"); if(t){screen=t.dataset.screen; render();}});
+document.querySelector(".apps").addEventListener("click",e=>{
+  const t=e.target.closest("button"); if(!t)return;
+  document.querySelectorAll(".apps button").forEach(b=>b.setAttribute("aria-selected",String(b===t)));
+  current=t.id.replace("tab-",""); screen=screenIds(current)[0];
+  activeTier=null; state=freshState(current); render();
+});
+
+document.querySelectorAll(".apps button").forEach(b=>b.setAttribute("aria-selected",String(b.id==="tab-"+current)));
+screen=screenIds(current).includes(P.get("screen"))?P.get("screen"):screenIds(current)[0];
+const want=P.get("preset");
+applyTier(TIERS.some(([k])=>k===want)?want:"light");
+const on=(P.get("on")||"").split(",").filter(Boolean);
+if(on.length){
+  on.forEach(id=>{if(id in state)state[id]=true;});
+  activeTier=null; render();
+}
+</script>
+</div>
+</body>
+</html>

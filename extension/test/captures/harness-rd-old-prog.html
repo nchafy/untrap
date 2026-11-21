@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html><head>
+    <title>Blocked</title>
+    <style>
+      body {
+          font: small verdana, arial, helvetica, sans-serif;
+          width: 600px;
+          margin: 0 auto;
+      }
+
+      h1 {
+          height: 40px;
+          background: transparent url(//www.redditstatic.com/reddit.com.header.png) no-repeat scroll top right;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>whoa there, pardner!</h1>
+
+<p>Your request has been blocked due to a network policy.</p>
+
+<p>Try logging in or creating an account <a href="https://www.reddit.com/login/">here</a> to get back to browsing.</p>
+
+<p>If you're running a script or application, please register or sign in with your developer credentials <a href="https://www.reddit.com/wiki/api/">here</a>. Additionally make sure your User-Agent is not empty and is something unique and descriptive and try again. if you're supplying an alternate User-Agent string,
+try changing back to default as that can sometimes result in a block.</p>
+
+<p>You can read Reddit's Terms of Service <a href="https://www.reddit.com/wiki/api/">here</a>.</p>
+
+<p>If you think that we've incorrectly blocked you or you would like to discuss
+easier ways to get the data you want, please file a ticket <a href="https://support.reddithelp.com/hc/en-us/requests/new?ticket_form_id=21879292693140">here</a>.</p>
+
+<p>When contacting us, please include your Reddit account along with the following code:</p>
+
+<p><strong>01a19e6c-4baa-7f30-baee-a7727e68ec70</strong></p>
+  
+
+    
+<pre id="utares" style="all:initial;display:block;white-space:pre-wrap"></pre>
+<script>
+(() => {
+  const PACK = {"app": "reddit", "label": "Reddit", "matches": ["www.reddit.com", "old.reddit.com", "reddit.com", "sh.reddit.com"], "controls": [{"id": "force_old_reddit", "op": "REDIRECT", "label": "Use old.reddit.com", "note": "The same content in a natively paginated shell. One move that also removes the carousel, games drawer, recently-viewed rail and modern sidebar \u2014 the highest-leverage control in the whole catalogue.", "screens": ["home", "post", "subreddit"], "hostRedirect": {"fromHosts": ["www.reddit.com", "reddit.com", "sh.reddit.com"], "toHost": "old.reddit.com"}, "sourced": true, "tiers": ["light", "standard", "strict"]}, {"id": "hide_home_feed", "op": "HIDE", "label": "Hide the home feed", "note": "Reach subreddits by name instead.", "screens": ["home"], "paths": ["^/$", "^/(new|hot|rising|controversial|top)/?$"], "selectors": ["shreddit-feed", "#siteTable"], "sourced": true, "tiers": ["standard", "strict"]}, {"id": "hide_aggregated", "op": "HIDE", "label": "Hide r/popular and r/all entry points", "note": "The aggregated feeds are the unrequested surfaces; named subreddits are deliberate seeking.", "screens": ["home", "subreddit"], "selectors": ["reddit-sidebar-nav a[href='/r/popular/']", "reddit-sidebar-nav a[href='/r/all/']", "#sr-header-area a[href*='/r/popular']", "#sr-header-area a[href*='/r/all']"], "sourced": false, "tiers": ["standard", "strict"]}, {"id": "no_infinite_feed", "op": "LIMIT", "label": "Disable infinite scrolling", "note": "Native on old.reddit, which paginates. This covers the new shell.", "screens": ["home", "subreddit"], "selectors": ["shreddit-feed faceplate-partial[loading='lazy']", "shreddit-infinite-scroll"], "sourced": false, "tiers": ["light", "standard", "strict"]}, {"id": "hide_carousel", "op": "HIDE", "label": "Hide the gallery carousel", "screens": ["home", "subreddit"], "selectors": ["shreddit-gallery-carousel"], "sourced": true, "tiers": ["light", "standard", "strict"]}, {"id": "hide_games_drawer", "op": "HIDE", "label": "Hide the games drawer", "screens": ["home", "subreddit", "post"], "selectors": ["faceplate-tracker[noun='games_drawer']", "faceplate-tracker[noun='games_drawer'] + hr"], "sourced": true, "tiers": ["light", "standard", "strict"]}, {"id": "hide_recent", "op": "HIDE", "label": "Hide Recently viewed", "screens": ["home", "subreddit", "post"], "selectors": ["recent-posts", "div.spacer:has(div.sidecontentbox)"], "sourced": true, "tiers": ["light", "standard", "strict"]}, {"id": "hide_sidebars", "op": "HIDE", "label": "Hide both sidebars", "screens": ["home", "subreddit", "post"], "selectors": ["reddit-sidebar-nav", "div.side", "#right-sidebar-contents"], "sourced": true, "tiers": ["standard", "strict"]}, {"id": "hide_sort_tabs", "op": "HIDE", "label": "Hide the sort tabs", "note": "Sorting is a re-roll of the same feed.", "screens": ["home", "subreddit"], "selectors": ["ul.tabmenu", "#sr-header-area"], "sourced": true, "tiers": ["strict"]}, {"id": "collapse_comments", "op": "HIDE", "label": "Collapse comments by default", "note": "The deepest time sink on Reddit. The post ends with the post. Measured at 52.7% of a live watch page, which is correct for a comment section, so this control raises its own over-reach ceiling to 75%.", "screens": ["post"], "paths": ["/comments/"], "selectors": ["shreddit-comment-tree", ".commentarea > .nestedlisting"], "sourced": false, "tiers": ["standard", "strict"], "maxShare": 0.75}, {"id": "hide_more_replies", "op": "HIDE", "label": "Hide the more-replies expanders", "screens": ["post"], "selectors": ["faceplate-partial[src*='more-comments']", ".morecomments"], "sourced": false, "tiers": ["strict"]}, {"id": "no_next_post", "op": "HIDE", "label": "Remove the next-post affordance", "note": "Scrolling past the comments otherwise loads another thread \u2014 the post page has its own continuation, separate from the feed.", "screens": ["post"], "selectors": ["shreddit-post-overflow-menu ~ shreddit-feed", "[data-testid='post-container'] ~ shreddit-feed"], "sourced": false, "tiers": ["standard", "strict"]}, {"id": "no_autoplay", "op": "DISABLE", "label": "Disable media autoplay", "note": "Also a native setting in Reddit preferences \u2014 prefer theirs if you can find it.", "screens": ["home", "subreddit", "post"], "stopAutoplay": true, "sourced": true, "tiers": ["light", "standard", "strict"]}, {"id": "blur_media", "op": "DEGRADE", "degrade": ["blur"], "label": "Blur the media", "note": "Feed thumbnails and post images. Blurring dulls the curiosity-gap cue before you evaluate it. Strength is a setting on the Opening an app tab.", "screens": ["home", "subreddit", "post"], "selectors": ["shreddit-post img", "a.thumbnail img", "shreddit-aspect-ratio img", "img[alt]:not([alt=''])", "shreddit-media-lightbox-listener img", "video"], "sourced": false, "tiers": ["strict"]}, {"id": "grey_media", "op": "DEGRADE", "degrade": ["grey"], "label": "Grey out the media", "note": "Feed thumbnails and post images. Desaturating only \u2014 nothing is blurred or faded, so the image stays legible.", "screens": ["home", "subreddit", "post"], "selectors": ["shreddit-post img", "a.thumbnail img", "shreddit-aspect-ratio img", "img[alt]:not([alt=''])", "shreddit-media-lightbox-listener img", "video"], "sourced": false, "tiers": ["strict"]}, {"id": "uncount", "op": "UNCOUNT", "label": "Hide scores and karma", "note": "Scores are the reinforcer on Reddit.", "screens": ["home", "subreddit", "post"], "selectors": ["shreddit-post [slot='vote-button-group'] faceplate-number", ".unvoted .score", ".score.unvoted", "shreddit-comment [slot='vote-button-group'] faceplate-number", "span.karma", "#USER_DROPDOWN_ID faceplate-number"], "sourced": false, "tiers": ["strict"]}]}, PATHNAME = "/r/programming/";
+  const applies = (c) => !c.paths || !c.paths.length ||
+    c.paths.some(p => { try { return new RegExp(p).test(PATHNAME); } catch { return false; } });
+  const total = document.getElementsByTagName("*").length || 1;
+  const out = ["TOTAL_ELEMENTS " + total];
+  for (const c of PACK.controls) {
+    if (!applies(c)) { out.push(`SKIP ${c.id}`); continue; }
+    const sels = c.selectors || [];
+    if (!sels.length) { out.push(`NOSEL ${c.id} (${c.op})`); continue; }
+    let hits = 0; const lines = [];
+    for (const s of sels) {
+      let n = 0, share = 0, err = "";
+      try {
+        const found = document.querySelectorAll(s);
+        n = found.length;
+        for (const el of found) share += 1 + el.getElementsByTagName("*").length;
+      } catch { err = " BADSEL"; }
+      hits += n;
+      const pct = (share / total * 100).toFixed(1);
+      lines.push(`      ${String(n).padStart(4)}${err}  ${pct.padStart(5)}%  ${s}` +
+                 (share / total > 0.25 ? "   <-- OVER-REACH" : ""));
+    }
+    out.push(`${hits ? "HIT " : "MISS"} ${c.id} (${c.op}) total=${hits}`);
+    out.push(...lines);
+  }
+  document.getElementById("utares").textContent = out.join("\n");
+})();
+</script>
+</body></html>

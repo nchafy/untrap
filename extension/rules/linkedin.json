@@ -1,0 +1,390 @@
+{
+  "app": "linkedin",
+  "label": "LinkedIn",
+  "matches": [
+    "www.linkedin.com",
+    "linkedin.com"
+  ],
+  "controls": [
+    {
+      "id": "hide_feed",
+      "op": "HIDE",
+      "label": "Hide the feed",
+      "evidence": "Unvalidated: the logged-in feed is unreachable without an account. /feed/ serves a login wall (title \"LinkedIn Login, Sign in\", ~311 tags) and no logged-out surface renders a feed container, so all three selectors measured 0 matches. The first two came from a public source but have never been measured.",
+      "screens": [
+        "feed"
+      ],
+      "paths": [
+        "^/$",
+        "^/feed/?$",
+        "^/feed/(foryou|network)/?$"
+      ],
+      "selectors": [
+        "main > div.relative > .scaffold-finite-scroll",
+        "div[componentkey^='container-update-list_mainFeed']",
+        "div[componentkey^='container-update-list_NetworkFeedListCollection']"
+      ],
+      "sourced": true,
+      "tiers": [
+        "standard",
+        "strict"
+      ],
+      "conflictsWith": [
+        "no_infinite_feed"
+      ]
+    },
+    {
+      "id": "land_on_messaging",
+      "op": "REDIRECT",
+      "label": "Open Messaging instead of the feed",
+      "evidence": "Unvalidated: a redirect rule has no markup to measure, and /feed/ serves a login wall logged out, so neither the source path nor the /messaging/ destination was exercised.",
+      "screens": [
+        "feed"
+      ],
+      "redirect": {
+        "from": "^/(feed/?(foryou|network)?/?)?$",
+        "to": "/messaging/"
+      },
+      "sourced": true,
+      "tiers": [
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "no_infinite_feed",
+      "op": "LIMIT",
+      "label": "Replace infinite scroll with a Load more button",
+      "evidence": "measured on the signed-in feed 2026-11-10 via tools/cdp.py eval: the declared loaders '.scaffold-finite-scroll__load-button' and '.scaffold-finite-scroll__content ~ div' both match 0 \u2014 scaffold-finite-scroll belongs to the dead markup generation. Declaring a dead loader is worse than declaring none: it made the control believe more could be fetched, so the button stayed on screen and could never work. With no loader the cap reveals the posts already loaded and then reports itself exhausted, which is true. LinkedIn's current feed appends on scroll through a sentinel whose componentkey is a per-render UUID, so there is nothing stable to address. The pagination box is placed against this when the surface has rendered nothing yet: measured 2026-11-10, ytd-comments is present with 0 comment threads and #related with none loaded, so a box can be offered before the first batch exists.; the loader was found 2026-11-12. The feed's sentinel is its own last child: an empty 0-height div. `:empty` means it can never take a post, and `:last-child` narrows the feed's 2 empty children to the 1 that matters. Proved by sealing it and driving the scroller: +20 posts unsealed, +0 sealed, +20 again once released. Two earlier conclusions were wrong and are corrected here. The componentkey 'container-update-list_mainFeed-lazy-container' looked like a sentinel but IS the feed element itself, so sealing it would have hidden the whole feed. And LinkedIn's scroller is main#workspace, not the document \u2014 scrolling document.scrollingElement moves nothing, which is why the feed appeared not to paginate and why the loader was previously declared absent.",
+      "screens": [
+        "feed"
+      ],
+      "sourced": true,
+      "tiers": [],
+      "pagination": {
+        "item": "div[componentkey^='container-update-list_mainFeed'] > div, div[componentkey^='container-update-list_NetworkFeedListCollection'] > div",
+        "label": "Load more",
+        "pageSize": 8,
+        "maxPages": 10,
+        "anchor": "div[componentkey^='container-update-list_mainFeed'], .scaffold-finite-scroll",
+        "container": "main",
+        "loader": [
+          "div[componentkey^='container-update-list_mainFeed'] > div:last-child:empty",
+          "div[componentkey^='container-update-list_NetworkFeedListCollection'] > div:last-child:empty"
+        ]
+      },
+      "paths": [
+        "^/$",
+        "^/feed"
+      ],
+      "conflictsWith": [
+        "hide_feed"
+      ],
+      "usesFeedSetting": true
+    },
+    {
+      "id": "no_infinite_search",
+      "op": "LIMIT",
+      "label": "Replace search's infinite scroll with a Load more button",
+      "evidence": "Search results live in a lazy column with its own componentkeys; the feed container is absent here. The pagination box is placed against this when the surface has rendered nothing yet: measured 2026-11-10, ytd-comments is present with 0 comment threads and #related with none loaded, so a box can be offered before the first batch exists.",
+      "screens": [
+        "search"
+      ],
+      "paths": [
+        "^/search/"
+      ],
+      "pagination": {
+        "item": "div[componentkey^='SearchResults_blended_search_cluster'] ul > li, div[componentkey^='SearchResults_bserp_lazy_column'] ul > li",
+        "anchor": "div[componentkey^='SearchResults_bserp_lazy_column']",
+        "label": "Load more",
+        "pageSize": 10,
+        "maxPages": 10,
+        "container": "main"
+      },
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ],
+      "usesFeedSetting": false
+    },
+    {
+      "id": "hide_news_rail",
+      "op": "HIDE",
+      "label": "Hide the news rail",
+      "evidence": "measured on the signed-in feed 2026-11-05 via tools/cdp.py eval; LinkedIn's class names are build-hashed and its componentkeys are per-render UUIDs, so only aria-label, href and text are stable anchors; aside[aria-label='Aside'] is the right rail, aside[aria-label='Sidebar'] is the identity module; scoped to the feed pages 2026-11-11. `requires` gates only the validation report (src/shared/probe.js), never the runtime \u2014 compileCss and behavioursFor look at `enabled` and `paths` alone. So this ran site-wide while the report called it ABSENT elsewhere: on a search results page collapse_posts' text rule was live over `main button`, and hasLabelElement matches on startsWith, so a result button labelled 'See more\u2026' was hidden and could not be pressed. A harness reading clean for a control that is in fact applied is the worst outcome available.",
+      "screens": [
+        "feed",
+        "post"
+      ],
+      "selectors": [
+        "aside[aria-label='Aside']",
+        "#feed-news-module"
+      ],
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ],
+      "requires": "div[componentkey^='container-update-list_mainFeed']",
+      "paths": [
+        "^/feed(/|$)"
+      ]
+    },
+    {
+      "id": "hide_pymk",
+      "op": "HIDE",
+      "label": "Hide People you may know",
+      "evidence": "measured on the signed-in site 2026-11-05 via tools/cdp.py eval; LinkedIn's class names are build-hashed and its componentkeys are per-render UUIDs, so only aria-label, href and text are stable anchors; the heading is an h3 ending in 'you may know', inside a section whose componentkey is per-render",
+      "screens": [
+        "feed",
+        "post"
+      ],
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ],
+      "textHide": {
+        "within": "main section",
+        "contains": [
+          "you may know",
+          "suggestions for you"
+        ]
+      },
+      "paths": [
+        "^/mynetwork",
+        "^/feed"
+      ]
+    },
+    {
+      "id": "hide_suggested",
+      "op": "LIMIT",
+      "label": "Hide promoted and suggested posts",
+      "evidence": "Same anchors as the pagination item. Promoted and suggested posts carry no distinguishing attribute, only a header label, so they are matched by wording within a post container.; measured on the signed-in feed 2026-11-05: 'Suggested' is carried as its own short element on 2 of 8 containers and the opening-slice fallback adds nothing, so that fallback is left off and cannot sweep up a post that merely says the word; scoped to the feed pages 2026-11-11. `requires` gates only the validation report (src/shared/probe.js), never the runtime \u2014 compileCss and behavioursFor look at `enabled` and `paths` alone. So this ran site-wide while the report called it ABSENT elsewhere: on a search results page collapse_posts' text rule was live over `main button`, and hasLabelElement matches on startsWith, so a result button labelled 'See more\u2026' was hidden and could not be pressed. A harness reading clean for a control that is in fact applied is the worst outcome available.",
+      "screens": [
+        "feed"
+      ],
+      "textHide": {
+        "within": "div[componentkey^='container-update-list_mainFeed'] > div, div[componentkey^='container-update-list_NetworkFeedListCollection'] > div",
+        "contains": [
+          "promoted",
+          "suggested"
+        ]
+      },
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ],
+      "requires": "div[componentkey^='container-update-list_mainFeed']",
+      "paths": [
+        "^/feed(/|$)"
+      ]
+    },
+    {
+      "id": "collapse_posts",
+      "op": "HIDE",
+      "label": "Hide See more on long posts",
+      "evidence": "measured on the signed-in feed 2026-11-05 via tools/cdp.py eval; LinkedIn's class names are build-hashed and its componentkeys are per-render UUIDs, so only aria-label, href and text are stable anchors; 2 of 49 main buttons carry the label, so the scope is narrow; scoped to the feed pages 2026-11-11. `requires` gates only the validation report (src/shared/probe.js), never the runtime \u2014 compileCss and behavioursFor look at `enabled` and `paths` alone. So this ran site-wide while the report called it ABSENT elsewhere: on a search results page collapse_posts' text rule was live over `main button`, and hasLabelElement matches on startsWith, so a result button labelled 'See more\u2026' was hidden and could not be pressed. A harness reading clean for a control that is in fact applied is the worst outcome available.",
+      "screens": [
+        "feed",
+        "post"
+      ],
+      "sourced": true,
+      "tiers": [
+        "strict"
+      ],
+      "textHide": {
+        "within": "main button",
+        "contains": [
+          "\u2026 more",
+          "see more"
+        ]
+      },
+      "requires": "div[componentkey^='container-update-list_mainFeed']",
+      "paths": [
+        "^/feed(/|$)"
+      ]
+    },
+    {
+      "id": "no_autoplay",
+      "op": "DISABLE",
+      "label": "Turn off video autoplay",
+      "evidence": "Unvalidated: stopAutoplay is behavioural, so there is no selector to measure. Real post video does exist on logged-out pages \u2014 5 <video class=\"vjs-tech\"> elements on a public company page \u2014 so the behaviour has something to act on, but whether it suppresses autoplay needs a signed-in check.",
+      "screens": [
+        "feed",
+        "post"
+      ],
+      "stopAutoplay": true,
+      "sourced": false,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_notifications",
+      "op": "HIDE",
+      "label": "Hide the notification badge",
+      "evidence": "measured on the signed-in site 2026-11-05 via tools/cdp.py eval; LinkedIn's class names are build-hashed and its componentkeys are per-render UUIDs, so only aria-label, href and text are stable anchors; 1 hit on the feed and on /mynetwork/, where the unscoped form wrongly took the connections count",
+      "screens": [
+        "feed",
+        "post"
+      ],
+      "selectors": [
+        "nav a[href*='/notifications/'] span[data-color-scheme]",
+        "nav a[href*='/messaging'] span[data-color-scheme]"
+      ],
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "blur_media",
+      "op": "DEGRADE",
+      "degrade": [
+        "blur"
+      ],
+      "label": "Blur images and video",
+      "evidence": "Scoped to the feed container. The previous selectors were all from the update-components/feed-shared generation and measured 0 on the live feed, where only the bare video selector matched.; scoped to the feed pages 2026-11-11. `requires` gates only the validation report (src/shared/probe.js), never the runtime \u2014 compileCss and behavioursFor look at `enabled` and `paths` alone. So this ran site-wide while the report called it ABSENT elsewhere: on a search results page collapse_posts' text rule was live over `main button`, and hasLabelElement matches on startsWith, so a result button labelled 'See more\u2026' was hidden and could not be pressed. A harness reading clean for a control that is in fact applied is the worst outcome available.",
+      "screens": [
+        "feed",
+        "post"
+      ],
+      "selectors": [
+        "div[componentkey^='container-update-list_mainFeed'] img",
+        "div[componentkey^='container-update-list_NetworkFeedListCollection'] img",
+        "div[componentkey^='container-update-list_mainFeed'] video",
+        "video"
+      ],
+      "sourced": true,
+      "tiers": [
+        "strict"
+      ],
+      "requires": "div[componentkey^='container-update-list_mainFeed']",
+      "paths": [
+        "^/feed(/|$)"
+      ]
+    },
+    {
+      "id": "grey_media",
+      "op": "DEGRADE",
+      "degrade": [
+        "grey"
+      ],
+      "label": "Grey out images and video",
+      "evidence": "Scoped to the feed container. The previous selectors were all from the update-components/feed-shared generation and measured 0 on the live feed, where only the bare video selector matched.; scoped to the feed pages 2026-11-11. `requires` gates only the validation report (src/shared/probe.js), never the runtime \u2014 compileCss and behavioursFor look at `enabled` and `paths` alone. So this ran site-wide while the report called it ABSENT elsewhere: on a search results page collapse_posts' text rule was live over `main button`, and hasLabelElement matches on startsWith, so a result button labelled 'See more\u2026' was hidden and could not be pressed. A harness reading clean for a control that is in fact applied is the worst outcome available.",
+      "screens": [
+        "feed",
+        "post"
+      ],
+      "selectors": [
+        "div[componentkey^='container-update-list_mainFeed'] img",
+        "div[componentkey^='container-update-list_NetworkFeedListCollection'] img",
+        "div[componentkey^='container-update-list_mainFeed'] video",
+        "video"
+      ],
+      "sourced": true,
+      "tiers": [
+        "strict"
+      ],
+      "requires": "div[componentkey^='container-update-list_mainFeed']",
+      "paths": [
+        "^/feed(/|$)"
+      ]
+    },
+    {
+      "id": "uncount_social",
+      "op": "UNCOUNT",
+      "label": "Hide reactions and comment counts",
+      "evidence": "measured on the signed-in feed 2026-11-05 via tools/cdp.py eval; LinkedIn's class names are build-hashed and its componentkeys are per-render UUIDs, so only aria-label, href and text are stable anchors; each count sits in a div beside the icon svg inside the action button, and the reactions summary is the link wrapping the icon list; scoped to the feed pages 2026-11-11. `requires` gates only the validation report (src/shared/probe.js), never the runtime \u2014 compileCss and behavioursFor look at `enabled` and `paths` alone. So this ran site-wide while the report called it ABSENT elsewhere: on a search results page collapse_posts' text rule was live over `main button`, and hasLabelElement matches on startsWith, so a result button labelled 'See more\u2026' was hidden and could not be pressed. A harness reading clean for a control that is in fact applied is the worst outcome available.",
+      "screens": [
+        "feed",
+        "post"
+      ],
+      "selectors": [
+        "button[aria-label^='Reaction button state'] span > div",
+        "button[aria-label='Comment'] span > div",
+        "button[aria-label='Repost'] span > div",
+        "main a:has(div[aria-labelledby]):has(ul[role='presentation'])"
+      ],
+      "sourced": true,
+      "tiers": [
+        "standard",
+        "strict"
+      ],
+      "requires": "div[componentkey^='container-update-list_mainFeed']",
+      "paths": [
+        "^/feed(/|$)"
+      ]
+    },
+    {
+      "id": "uncount_status",
+      "op": "UNCOUNT",
+      "label": "Hide profile views and impressions",
+      "evidence": "measured on the signed-in feed 2026-11-05 via tools/cdp.py eval; LinkedIn's class names are build-hashed and its componentkeys are per-render UUIDs, so only aria-label, href and text are stable anchors; the profile-viewer count is the identity module's profile-views link; scoped to the feed pages 2026-11-11. `requires` gates only the validation report (src/shared/probe.js), never the runtime \u2014 compileCss and behavioursFor look at `enabled` and `paths` alone. So this ran site-wide while the report called it ABSENT elsewhere: on a search results page collapse_posts' text rule was live over `main button`, and hasLabelElement matches on startsWith, so a result button labelled 'See more\u2026' was hidden and could not be pressed. A harness reading clean for a control that is in fact applied is the worst outcome available.",
+      "screens": [
+        "feed",
+        "post"
+      ],
+      "selectors": [
+        "a[href*='/me/profile-views']",
+        ".member-analytics-addon-summary__list-item"
+      ],
+      "sourced": true,
+      "tiers": [
+        "standard",
+        "strict"
+      ],
+      "requires": "div[componentkey^='container-update-list_mainFeed']",
+      "paths": [
+        "^/feed(/|$)"
+      ]
+    }
+  ],
+  "probes": [
+    "[componentkey]",
+    "div[componentkey^='container-update-list_mainFeed']",
+    "div[componentkey^='container-update-list_mainFeed'] > div",
+    "div[componentkey*='update']",
+    ".scaffold-finite-scroll",
+    ".scaffold-finite-scroll__content",
+    "[data-urn]",
+    "[data-id]",
+    "[data-view-name]",
+    "#feed-news-module",
+    "aside",
+    "video",
+    "main ul > li",
+    "div[componentkey^='SearchResults_blended_search_cluster']",
+    "div[componentkey^='SearchResults_blended_search_cluster'] ul > li",
+    "div[componentkey^='SearchResults_bserp_lazy_column']",
+    "div[componentkey^='SearchResults_bserp_lazy_column'] ul > li"
+  ],
+  "sampleAttributes": [
+    "componentkey"
+  ],
+  "validateUrls": [
+    "https://www.linkedin.com/",
+    "https://www.linkedin.com/feed/",
+    "https://www.linkedin.com/feed/foryou/",
+    "https://www.linkedin.com/search/results/all/?keywords=test",
+    "https://www.linkedin.com/mynetwork/"
+  ],
+  "discover": [
+    {
+      "from": "https://www.linkedin.com/feed/",
+      "pick": "a[href*='/posts/'], a[href*='/feed/update/']",
+      "count": 2
+    }
+  ]
+}

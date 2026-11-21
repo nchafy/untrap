@@ -1,0 +1,1214 @@
+UnTrap for All — browser sweep
+2026-11-11T14:07:31
+2 attempt(s) per page
+
+every control gave the same answer on all 2 attempt(s)
+
+=== Instagram https://www.instagram.com/
+landed on https://www.instagram.com/
+2 attempt(s), 1711 elements (per attempt: 1711, 1734)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      4  main article
+      4  article
+      6  main > div > div
+      5  main section
+      0  a[href^='/stories/']
+      4  a[href^='/p/']
+     31  main img
+     17  main canvas
+      2  main ul
+     23  main ul li
+      0  [role='menu']
+     69  [role='button']
+     45  svg[aria-label]
+
+WORKS         remove_suggested_module 2/2 hits=2 share=11.0%
+WORKS         remove_suggested_posts 2/2 hits=5  [main article: 4 container(s), 1 matched; main span, main h2, main h3: 192 container(s), 4 matched]  hits per attempt: 4, 5
+WORKS         no_infinite_feed 2/2 hits=4  [4 item(s); loader 2, 2 visible; no button; paginator never ran on this page]
+WORKS         hide_stories_tray 2/2 hits=1 share=8.2%  [region above article, 8 candidate(s) -> div.xmnaoh6]
+WORKS         hide_explore 2/2 hits=1 share=0.8%
+OFF-SCREEN    hide_explore_grid 2/2 hits=-
+OFF-SCREEN    no_infinite_explore 2/2 hits=-
+WORKS         hide_reels_tab 2/2 hits=1 share=0.7%
+OFF-SCREEN    no_reels_swipe 2/2 hits=-
+WORKS         hide_feed 2/2 hits=1 share=45.3%
+NO-SELECTORS  land_on_dms 2/2 hits=-
+NO-SELECTORS  no_autoplay 2/2 hits=-
+NO-MATCH      hide_activity_badge 2/2 hits=0
+WORKS         blur_media 2/2 hits=33 share=0.1%
+WORKS         grey_media 2/2 hits=33 share=0.1%
+WORKS         uncount_likes 2/2 hits=13 share=0.1%  hits per attempt: 10, 13
+OFF-SCREEN    uncount_followers 2/2 hits=-
+
+=== Instagram https://www.instagram.com/instagram/
+landed on https://www.instagram.com/instagram/
+2 attempt(s), 1322 elements (per attempt: 1322, 1312)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      0  main article
+      0  article
+      1  main > div > div
+      7  main section
+      7  a[href^='/stories/']
+      0  a[href^='/p/']
+     44  main img
+      7  main canvas
+      1  main ul
+      9  main ul li
+      1  [role='menu']
+     20  [role='button']
+     54  svg[aria-label]
+
+OFF-SCREEN    remove_suggested_module 2/2 hits=-
+OFF-SCREEN    remove_suggested_posts 2/2 hits=-
+OFF-SCREEN    no_infinite_feed 2/2 hits=-
+OFF-SCREEN    hide_stories_tray 2/2 hits=-
+WORKS         hide_explore 2/2 hits=1 share=1.1%
+OFF-SCREEN    hide_explore_grid 2/2 hits=-
+OFF-SCREEN    no_infinite_explore 2/2 hits=-
+WORKS         hide_reels_tab 2/2 hits=1 share=1.0%
+OFF-SCREEN    no_reels_swipe 2/2 hits=-
+OFF-SCREEN    hide_feed 2/2 hits=-
+NO-SELECTORS  land_on_dms 2/2 hits=-
+NO-SELECTORS  no_autoplay 2/2 hits=-
+NO-MATCH      hide_activity_badge 2/2 hits=0
+WORKS         blur_media 2/2 hits=44 share=0.1%
+WORKS         grey_media 2/2 hits=44 share=0.1%
+NO-MATCH      uncount_likes 2/2 hits=0
+WORKS         uncount_followers 2/2 hits=2  [span[dir='auto']: 42 container(s), 2 matched]
+
+=== Instagram https://www.instagram.com/explore/
+landed on https://www.instagram.com/explore/
+2 attempt(s), 800 elements (per attempt: 800, 800)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      0  main article
+      0  article
+      3  main > div > div
+      0  main section
+      0  a[href^='/stories/']
+      4  a[href^='/p/']
+      0  main img
+      0  main canvas
+      0  main ul
+      0  main ul li
+      0  [role='menu']
+      3  [role='button']
+     17  svg[aria-label]
+
+OFF-SCREEN    remove_suggested_module 2/2 hits=-
+OFF-SCREEN    remove_suggested_posts 2/2 hits=-
+OFF-SCREEN    no_infinite_feed 2/2 hits=-
+OFF-SCREEN    hide_stories_tray 2/2 hits=-
+WORKS         hide_explore 2/2 hits=1 share=1.8%
+WORKS         hide_explore_grid 2/2 hits=1 share=5.6%
+WORKS         no_infinite_explore 2/2 hits=4  [4 item(s); loader 2, 2 visible; no button; paginator never ran on this page]
+WORKS         hide_reels_tab 2/2 hits=1 share=1.6%
+OFF-SCREEN    no_reels_swipe 2/2 hits=-
+OFF-SCREEN    hide_feed 2/2 hits=-
+NO-SELECTORS  land_on_dms 2/2 hits=-
+NO-SELECTORS  no_autoplay 2/2 hits=-
+NO-MATCH      hide_activity_badge 2/2 hits=0
+WORKS         blur_media 2/2 hits=4 share=0.1%
+WORKS         grey_media 2/2 hits=4 share=0.1%
+NO-MATCH      uncount_likes 2/2 hits=0
+ABSENT        uncount_followers 2/2 hits=0  [span[dir='auto']: 29 container(s), 0 matched]
+
+=== Instagram https://www.instagram.com/reels/
+landed on https://www.instagram.com/reels/DfX9HZ8yo8G/
+2 attempt(s), 3507 elements (per attempt: 3507, 3515)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      0  main article
+      0  article
+     20  main > div > div
+      0  main section
+      0  a[href^='/stories/']
+      0  a[href^='/p/']
+     55  main img
+      2  main canvas
+      0  main ul
+      0  main ul li
+      0  [role='menu']
+    272  [role='button']
+    181  svg[aria-label]
+
+OFF-SCREEN    remove_suggested_module 2/2 hits=-
+OFF-SCREEN    remove_suggested_posts 2/2 hits=-
+OFF-SCREEN    no_infinite_feed 2/2 hits=-
+OFF-SCREEN    hide_stories_tray 2/2 hits=-
+WORKS         hide_explore 2/2 hits=1 share=0.4%
+OFF-SCREEN    hide_explore_grid 2/2 hits=-
+OFF-SCREEN    no_infinite_explore 2/2 hits=-
+WORKS         hide_reels_tab 2/2 hits=1 share=0.4%
+NO-SELECTORS  no_reels_swipe 2/2 hits=-
+OFF-SCREEN    hide_feed 2/2 hits=-
+NO-SELECTORS  land_on_dms 2/2 hits=-
+NO-SELECTORS  no_autoplay 2/2 hits=-
+NO-MATCH      hide_activity_badge 2/2 hits=0
+WORKS         blur_media 2/2 hits=75 share=0.0%  hits per attempt: 73, 75
+WORKS         grey_media 2/2 hits=75 share=0.0%  hits per attempt: 73, 75
+NO-MATCH      uncount_likes 2/2 hits=0
+OFF-SCREEN    uncount_followers 2/2 hits=-
+
+=== LinkedIn https://www.linkedin.com/
+landed on https://www.linkedin.com/feed/
+2 attempt(s), 2944 elements (per attempt: 2944, 2661)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+componentkey values (60):
+  077b0b72-81b2-4307-9889-4883aad8c850
+  08cb6948-34f6-4ac7-b469-1da1926ead49
+  0a474618-c55b-4544-b049-22014eb524d8
+  0c89560c-6ea3-415b-aaa1-8f93c9c31499
+  0d689194-7b95-4811-abbe-41a55772dbea
+  14ba955e-a7d5-429e-a9d5-79e683ae6505
+  1554f687-d353-4658-9fd7-3e8352c3b7bd
+  19f20789-7947-4d19-99a4-3be5fce6c008
+  1nGcAHNmH_wCAhUBi8hfBcjVJV8wnVJz-1uEsZVxdk8
+  2db3c4cf-2fad-4d37-8d33-bc0a294bd8fa
+  30a8cb79-db52-4058-a09a-d205316860b7
+  356f8a87-6eea-40ed-8e95-316da6537427
+  3826208e-0829-4b48-a7c8-eed28bad930f
+  40959b13-8dde-4234-b8d9-5bc39d421a80
+  41b514e3-ddb0-40a4-bedd-62f7257fa467
+  485abfe0-ad07-413f-821e-cf3fbc32ecbf
+  4ce671f3-6051-4538-833c-b7b1f5f12879
+  55cfbcf7-7cf1-47e4-a7bc-76e2f93e8253
+  57459433-b978-4ec9-af17-a9b7f947856e
+  5a39535b-ca92-4677-aea1-362b84323a61
+  64842838-1c4c-44f6-aca9-7a3bac1cd43b
+  6d506dda-e719-4e0d-b266-5974e306131a
+  6e36798d-8c97-4030-8808-822b8d013332
+  79bd7ddf-e723-4097-a067-1a551b7508cb
+  838c1889-ad06-4e21-8622-5d88c8444cd2
+  876bd7de-bd1b-44b9-a75a-5f368b533e5b
+  8eb75e23-72da-4cd2-9ade-ceb71b2538c6
+  923864e8-e1fe-4b0a-8d86-f48eec0aa5b0
+  95c18a05-cc3a-489a-aa1d-315b669f45fd
+  9bc43586-0d70-4c11-b810-cacfb05ebff9
+  9ef511e3-9298-46a7-9d19-e35d259481ae
+  EgsIgIDNhPjv3u/QAQ-replaceableCommentTools1nGcAHNmH_wCAhUBi8…
+  SearchResults_SearchTyahInputRef
+  aa5abe05-d88a-4433-8f69-5a5261c7c669
+  aeb0c0fe-e075-475b-b733-0d867c94696b
+  auto-component-405e7c77-8967-4dd9-8262-775a40402931
+  bd259032-850d-4e97-ad92-a4cc36d49b4e
+  cb2dba59-78e2-4645-bde2-6dd48aa11c2e
+  cc9655f4-1452-467a-9691-939d24054f1b
+  cd9e6e1d-ddf0-4095-b053-a1b3c4434c52
+  container-update-list_mainFeed-lazy-container
+  d149f9c9-25f9-459b-ab1b-123b14c6098e
+  dae94780-18fd-4225-9b89-b8e27fca1413
+  dd9bbc17-6856-45da-ac62-bb728ef8ea09
+  draft-text-replaceable-component
+  e2af0b76-35e2-49f0-8ad9-e0d6b9f1c220
+  e60c1fc4-c935-47a3-9618-aecca9ca7ace
+  expanded1nGcAHNmH_wCAhUBi8hfBcjVJV8wnVJz-1uEsZVxdk8FeedType_…
+  expandediPJWJDopqBGAUI0CJkyNUagzksEKnc5Ug45PqYUzlLsFeedType_…
+  f0cba949-707f-4018-987a-5bf7affe5e16
+  fcd28eda-c181-4a69-8295-c17b05d1fc0c
+  feedIdentityModuleComponentRef
+  ff28a358-8daf-4c6b-9ae1-4d03f83ac1c5
+  iPJWJDopqBGAUI0CJkyNUagzksEKnc5Ug45PqYUzlLs
+  meMenuV2NarrowComponentRef
+  meMenuV2WideComponentRef
+  pixelImageRef
+  shareboxProfilePictureComponentRef
+  update-card-focus1nGcAHNmH_wCAhUBi8hfBcjVJV8wnVJz-1uEsZVxdk8…
+  update-card-focusiPJWJDopqBGAUI0CJkyNUagzksEKnc5Ug45PqYUzlLs…
+
+page composition:
+    331  [componentkey]
+      1  div[componentkey^='container-update-list_mainFeed']
+     13  div[componentkey^='container-update-list_mainFeed'] > div
+      9  div[componentkey*='update']
+      0  .scaffold-finite-scroll
+      0  .scaffold-finite-scroll__content
+      0  [data-urn]
+      0  [data-id]
+    254  [data-view-name]
+      0  #feed-news-module
+      2  aside
+      2  video
+     33  main ul > li
+      0  div[componentkey^='SearchResults_blended_search_cluster']
+      0  div[componentkey^='SearchResults_blended_search_cluster'] ul > li
+      0  div[componentkey^='SearchResults_bserp_lazy_column']
+      0  div[componentkey^='SearchResults_bserp_lazy_column'] ul > li
+
+WORKS         hide_feed 2/2 hits=1 share=77.9%
+NO-SELECTORS  land_on_messaging 2/2 hits=-
+WORKS         no_infinite_feed 2/2 hits=13  [13 item(s); anchor 1; no button; paginator never ran on this page]
+OFF-SCREEN    no_infinite_search 2/2 hits=-
+WORKS         hide_news_rail 2/2 hits=1 share=8.6%
+ABSENT        hide_pymk 2/2 hits=0  [main section: 1 container(s), 0 matched]
+WORKS         hide_suggested 2/2 hits=5  [div[componentkey^='container-update-list_mainFeed'] > div, div[componentkey^='container-update-list_NetworkFeedListCollection'] > div: 13 container(s), 5 matched]
+WORKS         collapse_posts 2/2 hits=5  [main button: 95 container(s), 5 matched]  hits per attempt: 7, 5
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         hide_notifications 2/2 hits=1 share=0.0%
+WORKS         blur_media 2/2 hits=25 share=0.0%
+WORKS         grey_media 2/2 hits=25 share=0.0%
+WORKS         uncount_social 2/2 hits=28 share=1.2%  hits per attempt: 32, 28
+WORKS         uncount_status 2/2 hits=1 share=0.2%
+
+=== LinkedIn https://www.linkedin.com/feed/
+landed on https://www.linkedin.com/feed/
+2 attempt(s), 2660 elements (per attempt: 2660, 2693)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+componentkey values (60):
+  037f61a9-9691-4402-9c56-3f38dd37c2a5
+  05e44714-a187-4ba8-8091-bba29686c227
+  06225f71-cbeb-44cf-85e2-0353b8e8eb57
+  080e9980-0bde-4862-8b2c-9a3724d8cece
+  0be5b6a4-4e84-4874-b6a5-b329b0836773
+  1107c1b8-bc71-450e-8e2f-aa2e01a933be
+  1a44d9f4-64a9-4def-8122-025f0480fdb4
+  1nGcAHNmH_wCAhUBi8hfBcjVJV8wnVJz-1uEsZVxdk8
+  2142de36-f0e3-4fab-9ff7-88f942ef19c6
+  265a9de9-d442-46a5-b12c-fb467ee10c5a
+  2ab58188-e38a-40a8-a376-62006b7e19ca
+  2c32dd5a-3f6b-40e2-ab30-af8f0b2e6c10
+  2dcecfe2-ae34-4924-a7b7-34298657792d
+  2f4a3103-927c-4697-81ba-15677206d79e
+  38b60173-a22f-4f38-9d86-b74d8a35e086
+  3b90e021-1c07-4295-a436-06e204b24464
+  3f14fac3-bd7c-4075-b377-daef14e8cc97
+  44cdad86-23e4-4622-953a-00cb918f05e6
+  47b465fc-f950-453b-8fc0-b4fd3be42ec2
+  4a054c9f-9fbd-4391-817f-20590d011549
+  4bbd804c-bf0b-45b6-92e9-c5a535043b57
+  4bf456b0-549b-4809-ba1d-dc9b4d228ac5
+  5024fe64-c388-49d3-a518-0380bc42ee8f
+  54e82c2b-d847-4b5c-9035-99817e563bdd
+  55b20a38-ea2a-465d-a513-0bb2e24f79bd
+  583c57c8-cb54-4992-9e6d-9f753ac2f3d9
+  5a242c67-2aed-4bd4-9e43-2ded4622093d
+  5c94bdf7-9232-4696-b57a-af7be2624710
+  5e0b9b08-9bc8-4ec7-9020-24402a0606fe
+  6398d1a9-6b2b-444c-9e86-9824c0add925
+  696edebc-cd44-4179-8107-58803aa832d2
+  6cc3ae84-3fea-4654-9290-6f3293ea9773
+  7098b4e9-6a89-4d0d-aadf-d91e4cebfffe
+  7c20120a-d62e-4fc0-a335-f3083e88f941
+  99e682c4-4e15-40cb-9310-0674fb412a6b
+  9ba40004-dad3-464e-a83f-570cf73e110f
+  EgsIgIDNhPjv3u/QAQ-replaceableCommentTools1nGcAHNmH_wCAhUBi8…
+  SearchResults_SearchTyahInputRef
+  a3ee1f1c-2ed1-401b-94c2-585a3d7dcadd
+  auto-component-2486ab66-22c7-47fc-a130-e7efaf8a4ec7
+  b8163c3a-830d-4af8-97b5-c49c56ff300b
+  bXKSXE6MxvMGkbNjji8YKYCESSBPSK4m4Ug0jMIoZDI
+  c22acbcd-e430-49a5-ba8c-584c49c45265
+  c5d89031-8422-40fe-ae5f-9423f23110f2
+  cb1115b3-459c-4261-a901-c2c5a2c94461
+  container-update-list_mainFeed-lazy-container
+  d2cc531a-fa18-4f94-99e9-b92e784187c8
+  draft-text-replaceable-component
+  ea5b3f12-0cde-4aa7-a535-d2f7352e74b5
+  expanded1nGcAHNmH_wCAhUBi8hfBcjVJV8wnVJz-1uEsZVxdk8FeedType_…
+  expandedbXKSXE6MxvMGkbNjji8YKYCESSBPSK4m4Ug0jMIoZDIFeedType_…
+  f16d384b-3534-4811-9359-920a8b0a97d6
+  f82593fd-ac55-4059-b07e-5aacd83a7919
+  feedIdentityModuleComponentRef
+  meMenuV2NarrowComponentRef
+  meMenuV2WideComponentRef
+  pixelImageRef
+  shareboxProfilePictureComponentRef
+  update-card-focus1nGcAHNmH_wCAhUBi8hfBcjVJV8wnVJz-1uEsZVxdk8…
+  update-card-focusbXKSXE6MxvMGkbNjji8YKYCESSBPSK4m4Ug0jMIoZDI…
+
+page composition:
+    290  [componentkey]
+      1  div[componentkey^='container-update-list_mainFeed']
+     13  div[componentkey^='container-update-list_mainFeed'] > div
+      9  div[componentkey*='update']
+      0  .scaffold-finite-scroll
+      0  .scaffold-finite-scroll__content
+      0  [data-urn]
+      0  [data-id]
+      0  [data-view-name]
+      0  #feed-news-module
+      2  aside
+      2  video
+     31  main ul > li
+      0  div[componentkey^='SearchResults_blended_search_cluster']
+      0  div[componentkey^='SearchResults_blended_search_cluster'] ul > li
+      0  div[componentkey^='SearchResults_bserp_lazy_column']
+      0  div[componentkey^='SearchResults_bserp_lazy_column'] ul > li
+
+WORKS         hide_feed 2/2 hits=1 share=78.2%
+NO-SELECTORS  land_on_messaging 2/2 hits=-
+WORKS         no_infinite_feed 2/2 hits=13  [13 item(s); anchor 1; no button; paginator never ran on this page]
+OFF-SCREEN    no_infinite_search 2/2 hits=-
+WORKS         hide_news_rail 2/2 hits=1 share=8.5%
+ABSENT        hide_pymk 2/2 hits=0  [main section: 1 container(s), 0 matched]
+WORKS         hide_suggested 2/2 hits=5  [div[componentkey^='container-update-list_mainFeed'] > div, div[componentkey^='container-update-list_NetworkFeedListCollection'] > div: 13 container(s), 5 matched]
+WORKS         collapse_posts 2/2 hits=7  [main button: 91 container(s), 7 matched]  hits per attempt: 6, 7
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         hide_notifications 2/2 hits=1 share=0.0%
+WORKS         blur_media 2/2 hits=23 share=0.0%  hits per attempt: 25, 23
+WORKS         grey_media 2/2 hits=23 share=0.0%  hits per attempt: 25, 23
+WORKS         uncount_social 2/2 hits=32 share=1.2%  hits per attempt: 27, 32
+WORKS         uncount_status 2/2 hits=1 share=0.2%
+
+=== LinkedIn https://www.linkedin.com/feed/foryou/
+landed on https://www.linkedin.com/feed/
+2 attempt(s), 2741 elements (per attempt: 2741, 2701)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+componentkey values (60):
+  0cde1ee8-ba75-4595-a6f9-6f1ff2123c58
+  10162c28-0ad7-467d-8831-79fb60f115c6
+  11d77fca-c013-44a3-b875-b24fb936b835
+  1ad6fc00-3a7e-41e6-982f-13417ef7c38b
+  1f1dfb84-c142-4476-bb64-310ff6059cc2
+  1nGcAHNmH_wCAhUBi8hfBcjVJV8wnVJz-1uEsZVxdk8
+  207841f4-d7be-45a7-832c-051f1e057c67
+  24061fae-1474-4fcd-b3ab-5afc268a9269
+  328169d3-ddba-4278-bbcf-8279c4fe9c91
+  40f26978-a8bd-47c6-85a1-1278b396c87b
+  42b11bdf-c364-4573-b178-65133c58f7e6
+  44f48603-a4ca-4d1e-8a6d-d6764bbe2299
+  46820b57-b80c-4150-9981-42fd521012a6
+  5267cc19-2d9b-4e5f-a20f-195757f7c900
+  53a36fa9-bdca-4bce-ad82-400d0302988b
+  552fa43e-9f48-4d4c-9959-4045e758318e
+  55dd1316-421f-433f-a3b0-5317252c706e
+  5f5930b0-cae8-4b93-88ad-b7dc628d7d3c
+  61d30439-16b7-45bb-8c83-f6f549f566dc
+  6f495c50-3db2-431b-8145-08c5b768cc98
+  76baac33-fa6a-4402-af47-02809ebceae1
+  782d4d7f-4152-43eb-9366-e5de22bad05d
+  79ebcc2b-e7b8-45e8-95b5-20f147a787e6
+  7ASnf-7GyP1wY_j7wgD1R8BFHlaO0NOm9HHOWjaOsZM
+  7c45590e-caff-4633-b180-227a6f71a589
+  7e329bd2-d9e4-47f1-8c64-9d14742446ff
+  85611ea3-1d1a-441a-9c4c-35fa131ff7d8
+  89ecf0e0-1a39-4257-8477-d35c8da51f37
+  8b9497ad-ac7b-48bb-ad18-f2a20c2c5bf8
+  8e68cd79-79c8-4028-9fde-5e344a31f14d
+  911ffde4-7daf-47e5-9188-36cd7c8c8f58
+  94e88d6a-f5f1-4fdf-ab11-015e181815ea
+  99cd4394-96ea-458e-9766-133b7e2f6906
+  EgsIgIDNhPjv3u/QAQ-replaceableCommentTools1nGcAHNmH_wCAhUBi8…
+  SearchResults_SearchTyahInputRef
+  a8994212-d854-4ceb-b631-d5cc259c4f65
+  auto-component-0272301d-9efd-4701-909a-c5d9ad255c64
+  b2347f4e-d31f-4d8e-b6ac-c62ad6b56055
+  b4ea35e4-fa83-4526-9691-aa2f32dc6290
+  b548227b-2536-4236-becf-ae79b82dd1ac
+  bbc05a96-a3ee-43e0-b215-c4af4a3953ed
+  cec7493a-2677-42c8-84e5-2fda129131a9
+  container-update-list_mainFeed-lazy-container
+  d041bfd3-ef54-4eb4-ad48-6dee1abb2cc7
+  de402994-3cce-4837-8ef9-d1a2011a79ad
+  draft-text-replaceable-component
+  e1ad71e1-2700-44e1-90c9-d69e65172073
+  ebf45e69-2128-4537-9353-5cf4f8d58167
+  expanded1nGcAHNmH_wCAhUBi8hfBcjVJV8wnVJz-1uEsZVxdk8FeedType_…
+  expanded7ASnf-7GyP1wY_j7wgD1R8BFHlaO0NOm9HHOWjaOsZMFeedType_…
+  f149106c-0e22-4e10-906c-eab270d0d4cb
+  f414ca9c-271e-4273-b8d9-a30239e1a0f1
+  f53d1783-710b-4db3-9d7c-c56cab110f7c
+  feedIdentityModuleComponentRef
+  meMenuV2NarrowComponentRef
+  meMenuV2WideComponentRef
+  pixelImageRef
+  shareboxProfilePictureComponentRef
+  update-card-focus1nGcAHNmH_wCAhUBi8hfBcjVJV8wnVJz-1uEsZVxdk8…
+  update-card-focus7ASnf-7GyP1wY_j7wgD1R8BFHlaO0NOm9HHOWjaOsZM…
+
+page composition:
+    310  [componentkey]
+      1  div[componentkey^='container-update-list_mainFeed']
+     13  div[componentkey^='container-update-list_mainFeed'] > div
+      9  div[componentkey*='update']
+      0  .scaffold-finite-scroll
+      0  .scaffold-finite-scroll__content
+      0  [data-urn]
+      0  [data-id]
+      0  [data-view-name]
+      0  #feed-news-module
+      2  aside
+      2  video
+     29  main ul > li
+      0  div[componentkey^='SearchResults_blended_search_cluster']
+      0  div[componentkey^='SearchResults_blended_search_cluster'] ul > li
+      0  div[componentkey^='SearchResults_bserp_lazy_column']
+      0  div[componentkey^='SearchResults_bserp_lazy_column'] ul > li
+
+WORKS         hide_feed 2/2 hits=1 share=78.2%
+NO-SELECTORS  land_on_messaging 2/2 hits=-
+WORKS         no_infinite_feed 2/2 hits=13  [13 item(s); anchor 1; no button; paginator never ran on this page]
+OFF-SCREEN    no_infinite_search 2/2 hits=-
+WORKS         hide_news_rail 2/2 hits=1 share=8.4%
+ABSENT        hide_pymk 2/2 hits=0  [main section: 1 container(s), 0 matched]
+WORKS         hide_suggested 2/2 hits=5  [div[componentkey^='container-update-list_mainFeed'] > div, div[componentkey^='container-update-list_NetworkFeedListCollection'] > div: 13 container(s), 5 matched]  hits per attempt: 6, 5
+WORKS         collapse_posts 2/2 hits=5  [main button: 96 container(s), 5 matched]  hits per attempt: 6, 5
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         hide_notifications 2/2 hits=1 share=0.0%
+WORKS         blur_media 2/2 hits=25 share=0.0%  hits per attempt: 23, 25
+WORKS         grey_media 2/2 hits=25 share=0.0%  hits per attempt: 23, 25
+WORKS         uncount_social 2/2 hits=28 share=1.2%  hits per attempt: 31, 28
+WORKS         uncount_status 2/2 hits=1 share=0.2%
+
+=== LinkedIn https://www.linkedin.com/search/results/all/?keywords=test
+landed on https://www.linkedin.com/search/results/all/?keywords=test
+2 attempt(s), 2611 elements (per attempt: 2611, 2612)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+componentkey values (60):
+  08238ea6-7cdc-4708-bfa5-0ac994229852
+  0c913fd3-9ece-430c-900d-ac135baaa2d4
+  10f48ead-e8ee-47f8-8f1c-4d60a5a7397a
+  20d174c5-dc81-4a57-9716-ba75620bbc8d
+  25941c2c-fb75-4ede-99aa-a928f826b3c4
+  27d35bd0-5f55-48ba-a4ff-91078abb3471
+  2f66ec1a-e6ab-488a-aae7-0a8063f3e698
+  344fe2e3-124e-4423-8ac9-1079d98138b3
+  370b93b7-2db5-463a-900f-1da2c038cf7b
+  3c161491-f7eb-4965-8f61-c96bf1a3cbbd
+  3dfb858b-8fe6-42a4-bb31-3da7fcf72420
+  3f9143a5-f117-47e5-9b55-eb29a205aee8
+  42b65a62-4b27-4ee9-8d6f-fdf6e38249f8
+  48946bfd-f0a3-46c2-8b54-e455ab3927a3
+  6425a97d-8db8-4d3f-8fd8-e27f1ea9758c
+  7a8311cd-453c-4a58-acf6-1a8a99f8d6f9
+  7bbf3f33-fc6f-457a-9d0c-84da8693648e
+  7d893817-afc6-424b-814f-03995ddc3360
+  91f77c5d-ff89-4331-b711-f1eba95fcd1f
+  944b88ab-9063-44dc-b70e-a1c5b93956c9
+  9d8a7401-0cc1-41bf-95ee-f146bc55a9eb
+  9ef4fb58-789e-441f-bea9-f791a5a47884
+  SearchResults_BserpScrollTopAnchor
+  SearchResults_SearchLeftRail
+  SearchResults_SearchResultsFilterBar
+  SearchResults_SearchTyahInputRef
+  SearchResults_blended_search_cluster0
+  SearchResults_blended_search_cluster1
+  SearchResults_bserp_lazy_column
+  SearchResultsleft_rail_aruna_ai_overview_item
+  SearchResultsleft_rail_item_0
+  SearchResultsleft_rail_item_1
+  SearchResultsleft_rail_item_2
+  SearchResultsleft_rail_item_3
+  SearchResultsleft_rail_item_4
+  SearchResultsleft_rail_item_5
+  SearchResultsleft_rail_item_6
+  SearchResultsleft_rail_item_7
+  SearchResultsleft_rail_item_8
+  SearchResultsleft_rail_item_9
+  Un26JqIX9TwDlrAR9HjdqkLZ3crU6iNNdy2_1PUEkHY
+  a13e5721-93e7-45ef-b0f0-f4cc5ec7012f
+  aadc75a3-3fe0-42ae-a161-f0c9a42709fa
+  auto-component-5a15781b-07ba-47e6-b511-f8ab7fc99564
+  auto-component-79ff6499-8dbb-4d4f-80fe-f71b575811b2
+  auto-component-8d1fdf0c-36c4-4264-81d6-39c07c388313
+  auto-component-fc0eb6c1-97bc-40aa-955b-c665fc8865e3
+  b6da4afd-daeb-4a1b-9bcf-0c7d5dd1ddab
+  b71d700c-3ab5-47c3-b03e-23d7645d676a
+  bcc19348-0d21-4ae2-9073-a945f1204aad
+  ce61023f-fc96-49b1-a341-0814af6fa48c
+  d0fa775d-4746-4815-b2b0-0b0b76f69d91
+  expandedUn26JqIX9TwDlrAR9HjdqkLZ3crU6iNNdy2_1PUEkHYFeedType_…
+  f02f0f1b-b254-4e3d-aed0-cf26ce88c820
+  f166c044-65cd-428b-82ba-8f49b8f8cfda
+  f2992764-644b-41cc-a259-08851ca287a0
+  meMenuV2NarrowComponentRef
+  meMenuV2WideComponentRef
+  pixelImageRef
+  update-card-focusUn26JqIX9TwDlrAR9HjdqkLZ3crU6iNNdy2_1PUEkHY…
+
+page composition:
+    245  [componentkey]
+      0  div[componentkey^='container-update-list_mainFeed']
+      0  div[componentkey^='container-update-list_mainFeed'] > div
+      3  div[componentkey*='update']
+      0  .scaffold-finite-scroll
+      0  .scaffold-finite-scroll__content
+      0  [data-urn]
+      0  [data-id]
+      0  [data-view-name]
+      0  #feed-news-module
+      3  aside
+      1  video
+      8  main ul > li
+      0  div[componentkey^='SearchResults_blended_search_cluster']
+      0  div[componentkey^='SearchResults_blended_search_cluster'] ul > li
+      1  div[componentkey^='SearchResults_bserp_lazy_column']
+      8  div[componentkey^='SearchResults_bserp_lazy_column'] ul > li
+
+OFF-SCREEN    hide_feed 2/2 hits=-
+NO-SELECTORS  land_on_messaging 2/2 hits=-
+OFF-SCREEN    no_infinite_feed 2/2 hits=-
+WORKS         no_infinite_search 2/2 hits=8  [8 item(s); anchor 1; no button; paginator never ran on this page]
+OFF-SCREEN    hide_news_rail 2/2 hits=-
+OFF-SCREEN    hide_pymk 2/2 hits=-
+OFF-SCREEN    hide_suggested 2/2 hits=-
+OFF-SCREEN    collapse_posts 2/2 hits=-
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         hide_notifications 2/2 hits=1 share=0.0%
+OFF-SCREEN    blur_media 2/2 hits=-
+OFF-SCREEN    grey_media 2/2 hits=-
+OFF-SCREEN    uncount_social 2/2 hits=-
+OFF-SCREEN    uncount_status 2/2 hits=-
+
+=== LinkedIn https://www.linkedin.com/mynetwork/
+landed on https://www.linkedin.com/mynetwork/grow/
+2 attempt(s), 3219 elements (per attempt: 3219, 3225)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+componentkey values (60):
+  05ee7136-f4a1-49ac-bb0c-18fd9b44f97d
+  2757dff7-3b38-4872-af8d-744dc69ddc5f
+  357c7f79-d64f-4795-9bf2-1a503cd0238e
+  3b6239b5-f899-475e-ad1b-62c440348a3b
+  3ecec084-7247-41b1-9b83-0c784eddacb9
+  3edbe7ec-19a7-4d1c-a781-a16fd9add3ab
+  4154adda-9ec0-4717-be52-ea583b4567d9
+  47c97f98-808c-4429-a61a-f3e05f9d389b
+  491eec18-a1c7-4780-af5c-783f3e9050fa
+  4b995df5-f0cd-4fcb-9166-1f225114adc7
+  5d4114b9-ed82-4832-91ec-2f6b83c69955
+  70311351-2f15-4bef-9dfd-ce1da1a9e7bd
+  7838702e-5518-45f7-81d4-e2c160cf536a
+  7ad3f351-e517-46e1-9c70-41188eed3259
+  82b448cf-cd77-479e-be11-527229e83a05
+  9081c0c9-0f2e-40a3-8e72-a247d1ee0ac0
+  93a25528-bf68-413b-8731-53b665e7251e
+  9e1ff708-a417-461a-bbfa-3d43e06bd06c
+  9f0ef17f-d1e8-42bd-8b1e-c89557c98eb1
+  ConnectButtonstate:invitation:urn:li:member:1459427684_conne…
+  ConnectButtonstate:invitation:urn:li:member:39673125_connect
+  ConnectButtonstate:invitation:urn:li:member:668867966_connec…
+  ConnectButtonstate:invitation:urn:li:member:841156841_connec…
+  ConnectButtonstate:invitation:urn:li:member:855992415_connec…
+  MyNetwork_InvitationPreviewInlineConfirmation
+  MyNetwork_InvitationsPreview
+  MynetworkDesktopNav_mynetwork_desktop_nav_ad
+  SearchResults_SearchTyahInputRef
+  aaf3c5c3-0e84-4246-bf5f-7a98166dc305
+  auto-component-3cc8fed1-71c8-4174-970e-43dd9f949e6e
+  auto-component-4264f9aa-74e1-445d-81a8-d9f6bd8b5a94
+  auto-component-47957e8d-4d98-4750-a7be-3f0b058b0b00
+  auto-component-4907599c-4768-4f4b-b60d-95c065a29d81
+  auto-component-53c8b7e7-4bf0-46e5-a34c-7278a561bd28
+  auto-component-63b627b1-49a5-453e-abcb-3c49d9d7a221
+  auto-component-6aa4fd0b-5001-4a66-b413-6f4407d1b4ce
+  auto-component-828ad680-5f05-426f-a33f-2d513ff17446
+  auto-component-9a229a19-86ad-4f35-866b-a755919f776a
+  auto-component-a451ed56-599f-4e89-8b24-c37cd89e477c
+  auto-component-ab1ddc67-4058-45ac-aa28-564c0dfdc585
+  auto-component-b150d343-ddf7-4c12-bd25-cf0c17c1b76c
+  auto-component-d1321465-f6de-4482-86e4-d6fc17a4ea42
+  auto-component-d5a1194a-4d0b-4d07-aac5-84c30e1ab121
+  auto-component-e5c5e096-757b-4316-923c-21bafae3db71
+  auto-component-eb777f63-979f-4526-b558-ac07007c5442
+  c01aa4fa-6115-45da-9ef8-ccd9a1ef2c33
+  d8d1d443-5125-4e55-bd52-7a1eb00c07ca
+  d98b1cc7-9565-4d1f-9421-dfe3d3304062
+  da48046e-55e1-41b4-99a6-ce6f3a3a7000
+  e3b2cc3d-ae96-4a58-a827-99e04ecccbb4
+  e752653b-e7dc-42e0-b0f2-64069e1a41e6
+  e7bc1ffe-b408-4a80-a9a2-414fee98dad2
+  ed934f57-a2bb-4305-ad20-91bbc4fc44e8
+  f6c2c012-06f2-4b26-b3bd-262748c0d812
+  meMenuV2NarrowComponentRef
+  meMenuV2WideComponentRef
+  pending-invitations-headline-ref-key
+  pending-invitations-preview
+  pixelImageRef
+  urn:li:invitation:7525981554485964803
+
+page composition:
+    234  [componentkey]
+      0  div[componentkey^='container-update-list_mainFeed']
+      0  div[componentkey^='container-update-list_mainFeed'] > div
+      0  div[componentkey*='update']
+      0  .scaffold-finite-scroll
+      0  .scaffold-finite-scroll__content
+      0  [data-urn]
+      0  [data-id]
+      0  [data-view-name]
+      0  #feed-news-module
+      1  aside
+      0  video
+     14  main ul > li
+      0  div[componentkey^='SearchResults_blended_search_cluster']
+      0  div[componentkey^='SearchResults_blended_search_cluster'] ul > li
+      0  div[componentkey^='SearchResults_bserp_lazy_column']
+      0  div[componentkey^='SearchResults_bserp_lazy_column'] ul > li
+
+OFF-SCREEN    hide_feed 2/2 hits=-
+NO-SELECTORS  land_on_messaging 2/2 hits=-
+OFF-SCREEN    no_infinite_feed 2/2 hits=-
+OFF-SCREEN    no_infinite_search 2/2 hits=-
+OFF-SCREEN    hide_news_rail 2/2 hits=-
+WORKS         hide_pymk 2/2 hits=1  [main section: 10 container(s), 1 matched]
+OFF-SCREEN    hide_suggested 2/2 hits=-
+OFF-SCREEN    collapse_posts 2/2 hits=-
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         hide_notifications 2/2 hits=1 share=0.0%
+OFF-SCREEN    blur_media 2/2 hits=-
+OFF-SCREEN    grey_media 2/2 hits=-
+OFF-SCREEN    uncount_social 2/2 hits=-
+OFF-SCREEN    uncount_status 2/2 hits=-
+
+=== Reddit https://www.reddit.com/
+landed on https://www.reddit.com/
+2 attempt(s), 4669 elements (per attempt: 4669, 4769)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      1  shreddit-feed
+     27  shreddit-post
+      0  #siteTable
+      0  .thing
+      0  shreddit-comment
+     20  faceplate-number
+    159  faceplate-loader
+     75  shreddit-async-loader
+      1  reddit-sidebar-nav
+      0  div.side
+      1  shreddit-sort-dropdown
+      1  main
+     37  article
+
+NO-SELECTORS  force_old_reddit 2/2 hits=-
+WORKS         hide_home_feed 2/2 hits=1 share=67.1%
+NO-MATCH      hide_aggregated 2/2 hits=0
+WORKS         no_infinite_feed 2/2 hits=27  [27 item(s); loader 104, 104 visible; anchor 1; no button; paginator never ran on this page]
+NO-MATCH      hide_carousel 2/2 hits=0
+WORKS         hide_games_drawer 2/2 hits=2 share=0.8%
+WORKS         hide_recent 2/2 hits=1 share=6.8%
+WORKS         hide_sidebars 2/2 hits=2 share=10.3%
+WORKS         hide_sort_tabs 2/2 hits=1 share=0.6%
+OFF-SCREEN    collapse_comments 2/2 hits=-
+OFF-SCREEN    hide_more_replies 2/2 hits=-
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         blur_media 2/2 hits=178 share=0.0%  hits per attempt: 154, 178
+WORKS         grey_media 2/2 hits=178 share=0.0%  hits per attempt: 154, 178
+NO-MATCH      uncount 2/2 hits=0
+
+=== Reddit https://www.reddit.com/r/programming/
+landed on https://www.reddit.com/r/programming/
+2 attempt(s), 8375 elements (per attempt: 8375, 5535)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      1  shreddit-feed
+     52  shreddit-post
+      0  #siteTable
+      0  .thing
+      0  shreddit-comment
+      6  faceplate-number
+    217  faceplate-loader
+    183  shreddit-async-loader
+      1  reddit-sidebar-nav
+      0  div.side
+      2  shreddit-sort-dropdown
+      1  main
+     54  article
+
+NO-SELECTORS  force_old_reddit 2/2 hits=-
+OFF-SCREEN    hide_home_feed 2/2 hits=-
+NO-MATCH      hide_aggregated 2/2 hits=0
+WORKS         no_infinite_feed 2/2 hits=27  [27 item(s); loader 76, 76 visible; anchor 1; no button; paginator never ran on this page]  hits per attempt: 52, 27
+NO-MATCH      hide_carousel 2/2 hits=0
+WORKS         hide_games_drawer 2/2 hits=2 share=0.7%
+NO-MATCH      hide_recent 2/2 hits=0
+WORKS         hide_sidebars 2/2 hits=2 share=13.4%
+WORKS         hide_sort_tabs 2/2 hits=2 share=0.9%
+OFF-SCREEN    collapse_comments 2/2 hits=-
+OFF-SCREEN    hide_more_replies 2/2 hits=-
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         blur_media 2/2 hits=78 share=0.0%  hits per attempt: 144, 78
+WORKS         grey_media 2/2 hits=78 share=0.0%  hits per attempt: 144, 78
+WORKS         uncount 2/2 hits=3 share=0.0%  hits per attempt: 5, 3
+
+=== Reddit https://www.reddit.com/r/programming/comments/1xft3w2/why_is_it_so_expensive_to_send_an_email/
+landed on https://www.reddit.com/r/programming/comments/1xft3w2/why_is_it_so_expensive_to_send_an_email/
+2 attempt(s), 9287 elements (per attempt: 9287, 9312)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      0  shreddit-feed
+      1  shreddit-post
+      0  #siteTable
+      0  .thing
+    100  shreddit-comment
+     76  faceplate-number
+    291  faceplate-loader
+     14  shreddit-async-loader
+      1  reddit-sidebar-nav
+      0  div.side
+      1  shreddit-sort-dropdown
+      1  main
+      0  article
+
+NO-SELECTORS  force_old_reddit 2/2 hits=-
+OFF-SCREEN    hide_home_feed 2/2 hits=-
+NO-MATCH      hide_aggregated 2/2 hits=0
+OFF-SCREEN    no_infinite_feed 2/2 hits=-
+NO-MATCH      hide_carousel 2/2 hits=0
+WORKS         hide_games_drawer 2/2 hits=2 share=0.4%
+NO-MATCH      hide_recent 2/2 hits=0
+WORKS         hide_sidebars 2/2 hits=2 share=7.6%
+WORKS         hide_sort_tabs 2/2 hits=1 share=0.8%
+WORKS         collapse_comments 2/2 hits=1 share=77.5%
+WORKS         hide_more_replies 2/2 hits=25 share=0.2%
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         blur_media 2/2 hits=78 share=0.0%
+WORKS         grey_media 2/2 hits=78 share=0.0%
+NO-MATCH      uncount 2/2 hits=0
+
+=== Reddit https://old.reddit.com/r/programming/comments/1xft3w2/why_is_it_so_expensive_to_send_an_email/
+landed on https://old.reddit.com/r/programming/comments/1xft3w2/why_is_it_so_expensive_to_send_an_email/
+2 attempt(s), 8314 elements (per attempt: 8314, 8313)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      0  shreddit-feed
+      0  shreddit-post
+      1  #siteTable
+    196  .thing
+      0  shreddit-comment
+      0  faceplate-number
+      0  faceplate-loader
+      0  shreddit-async-loader
+      0  reddit-sidebar-nav
+      1  div.side
+      0  shreddit-sort-dropdown
+      0  main
+      0  article
+
+NO-SELECTORS  force_old_reddit 2/2 hits=-
+OFF-SCREEN    hide_home_feed 2/2 hits=-
+WORKS         hide_aggregated 2/2 hits=2 share=0.0%
+OFF-SCREEN    no_infinite_feed 2/2 hits=-
+NO-MATCH      hide_carousel 2/2 hits=0
+NO-MATCH      hide_games_drawer 2/2 hits=0
+WORKS         hide_recent 2/2 hits=1 share=0.5%
+WORKS         hide_sidebars 2/2 hits=1 share=2.5%
+WORKS         hide_sort_tabs 2/2 hits=2 share=3.8%
+WORKS         collapse_comments 2/2 hits=1 share=89.6%
+WORKS         hide_more_replies 2/2 hits=4 share=0.0%
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         blur_media 2/2 hits=1 share=0.0%
+WORKS         grey_media 2/2 hits=1 share=0.0%
+WORKS         uncount 2/2 hits=190 share=0.0%
+
+=== Reddit https://old.reddit.com/r/programming/
+landed on https://old.reddit.com/r/programming/
+2 attempt(s), 1663 elements (per attempt: 1663, 1663)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      0  shreddit-feed
+      0  shreddit-post
+      1  #siteTable
+     25  .thing
+      0  shreddit-comment
+      0  faceplate-number
+      0  faceplate-loader
+      0  shreddit-async-loader
+      0  reddit-sidebar-nav
+      1  div.side
+      0  shreddit-sort-dropdown
+      0  main
+      0  article
+
+NO-SELECTORS  force_old_reddit 2/2 hits=-
+OFF-SCREEN    hide_home_feed 2/2 hits=-
+WORKS         hide_aggregated 2/2 hits=2 share=0.1%
+WORKS         no_infinite_feed 2/2 hits=25  [25 item(s); loader absent; anchor 1; no button; paginator never ran on this page]
+NO-MATCH      hide_carousel 2/2 hits=0
+NO-MATCH      hide_games_drawer 2/2 hits=0
+WORKS         hide_recent 2/2 hits=1 share=2.3%
+WORKS         hide_sidebars 2/2 hits=1 share=12.6%
+WORKS         hide_sort_tabs 2/2 hits=2 share=19.1%
+OFF-SCREEN    collapse_comments 2/2 hits=-
+OFF-SCREEN    hide_more_replies 2/2 hits=-
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         blur_media 2/2 hits=1 share=0.1%
+WORKS         grey_media 2/2 hits=1 share=0.1%
+WORKS         uncount 2/2 hits=25 share=0.1%
+
+=== Reddit https://www.reddit.com/new/
+landed on https://www.reddit.com/
+2 attempt(s), 4691 elements (per attempt: 4691, 4955)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      1  shreddit-feed
+     28  shreddit-post
+      0  #siteTable
+      0  .thing
+      0  shreddit-comment
+     20  faceplate-number
+    162  faceplate-loader
+     79  shreddit-async-loader
+      1  reddit-sidebar-nav
+      0  div.side
+      1  shreddit-sort-dropdown
+      1  main
+     38  article
+
+NO-SELECTORS  force_old_reddit 2/2 hits=-
+WORKS         hide_home_feed 2/2 hits=1 share=68.3%
+NO-MATCH      hide_aggregated 2/2 hits=0
+WORKS         no_infinite_feed 2/2 hits=28  [28 item(s); loader 99, 99 visible; anchor 1; no button; paginator never ran on this page]
+NO-MATCH      hide_carousel 2/2 hits=0
+WORKS         hide_games_drawer 2/2 hits=2 share=0.8%
+WORKS         hide_recent 2/2 hits=1 share=6.6%
+WORKS         hide_sidebars 2/2 hits=2 share=9.9%
+WORKS         hide_sort_tabs 2/2 hits=1 share=0.6%
+OFF-SCREEN    collapse_comments 2/2 hits=-
+OFF-SCREEN    hide_more_replies 2/2 hits=-
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         blur_media 2/2 hits=169 share=0.0%  hits per attempt: 170, 169
+WORKS         grey_media 2/2 hits=169 share=0.0%  hits per attempt: 170, 169
+NO-MATCH      uncount 2/2 hits=0
+
+=== Reddit https://www.reddit.com/r/programming/new/
+landed on https://www.reddit.com/r/programming/new/
+2 attempt(s), 5314 elements (per attempt: 5314, 5352)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      1  shreddit-feed
+     27  shreddit-post
+      0  #siteTable
+      0  .thing
+      0  shreddit-comment
+      4  faceplate-number
+    147  faceplate-loader
+    101  shreddit-async-loader
+      1  reddit-sidebar-nav
+      0  div.side
+      2  shreddit-sort-dropdown
+      1  main
+     27  article
+
+NO-SELECTORS  force_old_reddit 2/2 hits=-
+OFF-SCREEN    hide_home_feed 2/2 hits=-
+NO-MATCH      hide_aggregated 2/2 hits=0
+WORKS         no_infinite_feed 2/2 hits=27  [27 item(s); loader 75, 75 visible; anchor 1; no button; paginator never ran on this page]
+NO-MATCH      hide_carousel 2/2 hits=0
+WORKS         hide_games_drawer 2/2 hits=2 share=0.7%
+NO-MATCH      hide_recent 2/2 hits=0
+WORKS         hide_sidebars 2/2 hits=2 share=13.1%
+WORKS         hide_sort_tabs 2/2 hits=2 share=0.9%
+OFF-SCREEN    collapse_comments 2/2 hits=-
+OFF-SCREEN    hide_more_replies 2/2 hits=-
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         blur_media 2/2 hits=77 share=0.0%  hits per attempt: 75, 77
+WORKS         grey_media 2/2 hits=77 share=0.0%  hits per attempt: 75, 77
+WORKS         uncount 2/2 hits=3 share=0.0%
+
+=== YouTube https://www.youtube.com/
+landed on https://www.youtube.com/
+2 attempt(s), 5354 elements (per attempt: 5354, 5346)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      1  ytd-rich-grid-renderer
+     34  ytd-rich-item-renderer
+      0  ytd-rich-grid-row
+      0  ytd-video-renderer
+      0  ytd-item-section-renderer
+      1  ytd-continuation-item-renderer
+      1  ytd-comments
+      1  ytd-watch-next-secondary-results-renderer
+      1  ytd-video-preview
+      2  #mouseover-overlay
+      1  ytd-notification-topbar-button-renderer
+      0  #suggestion-container
+      0  ytd-watch-next-secondary-results-renderer ytd-compact-video-renderer
+      0  ytd-watch-next-secondary-results-renderer yt-lockup-view-model
+      0  ytd-comments ytd-comment-thread-renderer
+      0  ytd-comments ytd-continuation-item-renderer
+      1  .ytp-autonav-toggle-button
+
+WORKS         hide_home_feed 2/2 hits=3 share=42.2%
+NO-MATCH      hide_playables 2/2 hits=0
+WORKS         hide_feed_shelves 2/2 hits=2 share=4.6%
+WORKS         no_infinite_home 2/2 hits=34  [34 item(s); loader 1, 1 visible; anchor 1; no button; paginator never ran on this page]
+WORKS         hide_shorts 2/2 hits=25 share=4.6%
+NO-SELECTORS  redirect_shorts 2/2 hits=-
+OFF-SCREEN    no_shorts_swipe 2/2 hits=-
+OFF-SCREEN    no_infinite_related 2/2 hits=-
+OFF-SCREEN    no_infinite_comments 2/2 hits=-
+OFF-SCREEN    hide_related 2/2 hits=-
+WORKS         hide_endscreen 2/2 hits=1 share=0.1%
+OFF-SCREEN    no_autoplay 2/2 hits=-
+WORKS         no_hover_preview 2/2 hits=3 share=4.7%
+WORKS         hide_comments 2/2 hits=2 share=0.0%
+WORKS         hide_live_chat 2/2 hits=1 share=0.1%
+WORKS         hide_action_row 2/2 hits=2 share=0.0%
+WORKS         hide_explore_nav 2/2 hits=1  [ytd-guide-section-renderer: 6 container(s), 1 matched]
+WORKS         hide_notifications 2/2 hits=1 share=0.3%
+WORKS         hide_search_suggestions 2/2 hits=2 share=0.0%
+OFF-SCREEN    hide_search_shelves 2/2 hits=-
+WORKS         blur_media 2/2 hits=4 share=0.0%
+WORKS         grey_media 2/2 hits=4 share=0.0%
+WORKS         uncount_views 2/2 hits=20 share=0.4%
+OFF-SCREEN    uncount_likes 2/2 hits=-
+WORKS         uncount_subs 2/2 hits=1 share=0.0%
+
+=== YouTube https://www.youtube.com/results?search_query=lecture
+landed on https://www.youtube.com/results?search_query=lecture
+2 attempt(s), 10652 elements (per attempt: 10652, 10841)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      0  ytd-rich-grid-renderer
+      0  ytd-rich-item-renderer
+      0  ytd-rich-grid-row
+     18  ytd-video-renderer
+      5  ytd-item-section-renderer
+      1  ytd-continuation-item-renderer
+      1  ytd-comments
+      1  ytd-watch-next-secondary-results-renderer
+      1  ytd-video-preview
+     20  #mouseover-overlay
+      1  ytd-notification-topbar-button-renderer
+      0  #suggestion-container
+      0  ytd-watch-next-secondary-results-renderer ytd-compact-video-renderer
+      0  ytd-watch-next-secondary-results-renderer yt-lockup-view-model
+      0  ytd-comments ytd-comment-thread-renderer
+      0  ytd-comments ytd-continuation-item-renderer
+      1  .ytp-autonav-toggle-button
+
+OFF-SCREEN    hide_home_feed 2/2 hits=-
+OFF-SCREEN    hide_playables 2/2 hits=-
+OFF-SCREEN    hide_feed_shelves 2/2 hits=-
+WORKS         no_infinite_home 2/2 hits=19  [19 item(s); loader 1, 1 visible; anchor 1; no button; paginator never ran on this page]  hits per attempt: 18, 19
+WORKS         hide_shorts 2/2 hits=20 share=2.9%
+NO-SELECTORS  redirect_shorts 2/2 hits=-
+OFF-SCREEN    no_shorts_swipe 2/2 hits=-
+OFF-SCREEN    no_infinite_related 2/2 hits=-
+OFF-SCREEN    no_infinite_comments 2/2 hits=-
+OFF-SCREEN    hide_related 2/2 hits=-
+WORKS         hide_endscreen 2/2 hits=2 share=0.1%
+OFF-SCREEN    no_autoplay 2/2 hits=-
+WORKS         no_hover_preview 2/2 hits=22 share=3.0%  hits per attempt: 21, 22
+WORKS         hide_comments 2/2 hits=2 share=0.0%
+WORKS         hide_live_chat 2/2 hits=1 share=0.0%
+WORKS         hide_action_row 2/2 hits=19 share=0.0%  hits per attempt: 18, 19
+WORKS         hide_explore_nav 2/2 hits=1  [ytd-guide-section-renderer: 6 container(s), 1 matched]
+WORKS         hide_notifications 2/2 hits=1 share=0.1%
+WORKS         hide_search_suggestions 2/2 hits=2 share=0.0%
+WORKS         hide_search_shelves 2/2 hits=18 share=1.5%  hits per attempt: 17, 18
+WORKS         blur_media 2/2 hits=202 share=0.0%  hits per attempt: 194, 202
+WORKS         grey_media 2/2 hits=202 share=0.0%  hits per attempt: 194, 202
+WORKS         uncount_views 2/2 hits=20 share=0.2%
+OFF-SCREEN    uncount_likes 2/2 hits=-
+WORKS         uncount_subs 2/2 hits=1 share=0.0%
+
+=== YouTube https://www.youtube.com/watch?v=jNQXAC9IVRw
+landed on https://www.youtube.com/watch?v=jNQXAC9IVRw
+2 attempt(s), 11034 elements (per attempt: 11034, 11071)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      0  ytd-rich-grid-renderer
+      0  ytd-rich-item-renderer
+      0  ytd-rich-grid-row
+      0  ytd-video-renderer
+      5  ytd-item-section-renderer
+     24  ytd-continuation-item-renderer
+      2  ytd-comments
+      1  ytd-watch-next-secondary-results-renderer
+      1  ytd-video-preview
+      2  #mouseover-overlay
+      1  ytd-notification-topbar-button-renderer
+      0  #suggestion-container
+      0  ytd-watch-next-secondary-results-renderer ytd-compact-video-renderer
+     20  ytd-watch-next-secondary-results-renderer yt-lockup-view-model
+     20  ytd-comments ytd-comment-thread-renderer
+     22  ytd-comments ytd-continuation-item-renderer
+      1  .ytp-autonav-toggle-button
+
+OFF-SCREEN    hide_home_feed 2/2 hits=-
+OFF-SCREEN    hide_playables 2/2 hits=-
+OFF-SCREEN    hide_feed_shelves 2/2 hits=-
+OFF-SCREEN    no_infinite_home 2/2 hits=-
+NO-MATCH      hide_shorts 2/2 hits=0
+NO-SELECTORS  redirect_shorts 2/2 hits=-
+OFF-SCREEN    no_shorts_swipe 2/2 hits=-
+WORKS         no_infinite_related 2/2 hits=20  [20 item(s); loader 1, 1 visible; anchor 3; no button; paginator never ran on this page]
+WORKS         no_infinite_comments 2/2 hits=20  [20 item(s); loader 2, 2 visible; anchor 2; no button; paginator never ran on this page]
+WORKS         hide_related 2/2 hits=3 share=12.6%
+WORKS         hide_endscreen 2/2 hits=2 share=1.9%
+NO-SELECTORS  no_autoplay 2/2 hits=-
+WORKS         no_hover_preview 2/2 hits=3 share=0.1%
+WORKS         hide_comments 2/2 hits=3 share=50.4%
+WORKS         hide_live_chat 2/2 hits=1 share=0.0%
+WORKS         hide_action_row 2/2 hits=24 share=1.5%
+OFF-SCREEN    hide_explore_nav 2/2 hits=-
+WORKS         hide_notifications 2/2 hits=1 share=0.1%
+WORKS         hide_search_suggestions 2/2 hits=2 share=0.0%
+OFF-SCREEN    hide_search_shelves 2/2 hits=-
+WORKS         blur_media 2/2 hits=13 share=0.0%
+WORKS         grey_media 2/2 hits=13 share=0.0%
+WORKS         uncount_views 2/2 hits=23 share=0.3%
+WORKS         uncount_likes 2/2 hits=5 share=0.0%
+WORKS         uncount_subs 2/2 hits=1 share=0.0%
+
+=== YouTube https://www.youtube.com/feed/subscriptions
+landed on https://www.youtube.com/feed/subscriptions
+2 attempt(s), 10021 elements (per attempt: 10021, 10021)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      1  ytd-rich-grid-renderer
+    107  ytd-rich-item-renderer
+      0  ytd-rich-grid-row
+      0  ytd-video-renderer
+      0  ytd-item-section-renderer
+      1  ytd-continuation-item-renderer
+      1  ytd-comments
+      1  ytd-watch-next-secondary-results-renderer
+      1  ytd-video-preview
+      2  #mouseover-overlay
+      1  ytd-notification-topbar-button-renderer
+      0  #suggestion-container
+      0  ytd-watch-next-secondary-results-renderer ytd-compact-video-renderer
+      0  ytd-watch-next-secondary-results-renderer yt-lockup-view-model
+      0  ytd-comments ytd-comment-thread-renderer
+      0  ytd-comments ytd-continuation-item-renderer
+      1  .ytp-autonav-toggle-button
+
+OFF-SCREEN    hide_home_feed 2/2 hits=-
+OFF-SCREEN    hide_playables 2/2 hits=-
+OFF-SCREEN    hide_feed_shelves 2/2 hits=-
+WORKS         no_infinite_home 2/2 hits=107  [107 item(s); loader 1, 1 visible; anchor 1; no button; paginator never ran on this page]
+WORKS         hide_shorts 2/2 hits=13 share=2.5%
+NO-SELECTORS  redirect_shorts 2/2 hits=-
+OFF-SCREEN    no_shorts_swipe 2/2 hits=-
+OFF-SCREEN    no_infinite_related 2/2 hits=-
+OFF-SCREEN    no_infinite_comments 2/2 hits=-
+OFF-SCREEN    hide_related 2/2 hits=-
+WORKS         hide_endscreen 2/2 hits=1 share=0.1%
+OFF-SCREEN    no_autoplay 2/2 hits=-
+WORKS         no_hover_preview 2/2 hits=3 share=0.1%
+WORKS         hide_comments 2/2 hits=2 share=0.0%
+WORKS         hide_live_chat 2/2 hits=1 share=0.0%
+WORKS         hide_action_row 2/2 hits=1 share=0.1%
+WORKS         hide_explore_nav 2/2 hits=1  [ytd-guide-section-renderer: 6 container(s), 1 matched]
+WORKS         hide_notifications 2/2 hits=1 share=0.2%
+WORKS         hide_search_suggestions 2/2 hits=2 share=0.0%
+OFF-SCREEN    hide_search_shelves 2/2 hits=-
+WORKS         blur_media 2/2 hits=2 share=0.0%
+WORKS         grey_media 2/2 hits=2 share=0.0%
+WORKS         uncount_views 2/2 hits=102 share=0.3%
+OFF-SCREEN    uncount_likes 2/2 hits=-
+WORKS         uncount_subs 2/2 hits=1 share=0.0%
+
+=== YouTube https://www.youtube.com/feed/explore
+landed on https://www.youtube.com/
+2 attempt(s), 5309 elements (per attempt: 5309, 5302)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      1  ytd-rich-grid-renderer
+     34  ytd-rich-item-renderer
+      0  ytd-rich-grid-row
+      0  ytd-video-renderer
+      0  ytd-item-section-renderer
+      1  ytd-continuation-item-renderer
+      1  ytd-comments
+      1  ytd-watch-next-secondary-results-renderer
+      1  ytd-video-preview
+      2  #mouseover-overlay
+      1  ytd-notification-topbar-button-renderer
+      0  #suggestion-container
+      0  ytd-watch-next-secondary-results-renderer ytd-compact-video-renderer
+      0  ytd-watch-next-secondary-results-renderer yt-lockup-view-model
+      0  ytd-comments ytd-comment-thread-renderer
+      0  ytd-comments ytd-continuation-item-renderer
+      1  .ytp-autonav-toggle-button
+
+NO-MATCH      hide_home_feed 2/2 hits=0
+NO-MATCH      hide_playables 2/2 hits=0
+WORKS         hide_feed_shelves 2/2 hits=2 share=4.6%
+WORKS         no_infinite_home 2/2 hits=34  [34 item(s); loader 1, 1 visible; anchor 1; no button; paginator never ran on this page]
+WORKS         hide_shorts 2/2 hits=25 share=4.6%
+NO-SELECTORS  redirect_shorts 2/2 hits=-
+OFF-SCREEN    no_shorts_swipe 2/2 hits=-
+OFF-SCREEN    no_infinite_related 2/2 hits=-
+OFF-SCREEN    no_infinite_comments 2/2 hits=-
+OFF-SCREEN    hide_related 2/2 hits=-
+WORKS         hide_endscreen 2/2 hits=1 share=0.1%
+OFF-SCREEN    no_autoplay 2/2 hits=-
+WORKS         no_hover_preview 2/2 hits=3 share=4.8%
+WORKS         hide_comments 2/2 hits=2 share=0.0%
+WORKS         hide_live_chat 2/2 hits=1 share=0.1%
+WORKS         hide_action_row 2/2 hits=2 share=0.0%
+WORKS         hide_explore_nav 2/2 hits=1  [ytd-guide-section-renderer: 6 container(s), 1 matched]
+WORKS         hide_notifications 2/2 hits=1 share=0.3%
+WORKS         hide_search_suggestions 2/2 hits=2 share=0.0%
+OFF-SCREEN    hide_search_shelves 2/2 hits=-
+WORKS         blur_media 2/2 hits=4 share=0.0%
+WORKS         grey_media 2/2 hits=4 share=0.0%
+WORKS         uncount_views 2/2 hits=20 share=0.5%
+OFF-SCREEN    uncount_likes 2/2 hits=-
+WORKS         uncount_subs 2/2 hits=1 share=0.0%
+
+=== YouTube https://www.youtube.com/shorts/UE6J-XG6I4M
+landed on https://www.youtube.com/shorts/UE6J-XG6I4M
+2 attempt(s), 3706 elements (per attempt: 3706, 3706)
+all controls off in this profile — these rows say whether a selector matches, not what is switched on
+
+page composition:
+      2  ytd-rich-grid-renderer
+      0  ytd-rich-item-renderer
+      0  ytd-rich-grid-row
+      0  ytd-video-renderer
+      2  ytd-item-section-renderer
+      3  ytd-continuation-item-renderer
+      2  ytd-comments
+      1  ytd-watch-next-secondary-results-renderer
+      1  ytd-video-preview
+      2  #mouseover-overlay
+      1  ytd-notification-topbar-button-renderer
+      0  #suggestion-container
+      0  ytd-watch-next-secondary-results-renderer ytd-compact-video-renderer
+      0  ytd-watch-next-secondary-results-renderer yt-lockup-view-model
+      0  ytd-comments ytd-comment-thread-renderer
+      1  ytd-comments ytd-continuation-item-renderer
+      1  .ytp-autonav-toggle-button
+
+OFF-SCREEN    hide_home_feed 2/2 hits=-
+OFF-SCREEN    hide_playables 2/2 hits=-
+OFF-SCREEN    hide_feed_shelves 2/2 hits=-
+OFF-SCREEN    no_infinite_home 2/2 hits=-
+WORKS         hide_shorts 2/2 hits=1 share=0.5%
+NO-SELECTORS  redirect_shorts 2/2 hits=-
+NO-SELECTORS  no_shorts_swipe 2/2 hits=-
+OFF-SCREEN    no_infinite_related 2/2 hits=-
+OFF-SCREEN    no_infinite_comments 2/2 hits=-
+OFF-SCREEN    hide_related 2/2 hits=-
+WORKS         hide_endscreen 2/2 hits=1 share=0.2%
+OFF-SCREEN    no_autoplay 2/2 hits=-
+WORKS         no_hover_preview 2/2 hits=3 share=0.3%
+WORKS         hide_comments 2/2 hits=3 share=2.0%
+WORKS         hide_live_chat 2/2 hits=1 share=0.1%
+NO-MATCH      hide_action_row 2/2 hits=0
+OFF-SCREEN    hide_explore_nav 2/2 hits=-
+WORKS         hide_notifications 2/2 hits=1 share=0.4%
+WORKS         hide_search_suggestions 2/2 hits=2 share=0.1%
+OFF-SCREEN    hide_search_shelves 2/2 hits=-
+WORKS         blur_media 2/2 hits=4 share=0.0%
+WORKS         grey_media 2/2 hits=4 share=0.0%
+WORKS         uncount_views 2/2 hits=1 share=0.4%
+OFF-SCREEN    uncount_likes 2/2 hits=-
+WORKS         uncount_subs 2/2 hits=1 share=0.1%

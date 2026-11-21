@@ -1,0 +1,45 @@
+{"case": "autoplay/reddit OFF lets an unasked play run", "rep": 1, "status": "PASS", "detail": "paused=False t=1.96 [www.reddit.com/r/programming/]"}
+{"case": "autoplay/reddit ON pauses an unasked play", "rep": 1, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.reddit.com/r/programming/]"}
+{"case": "autoplay/reddit ON still allows a pressed play", "rep": 1, "status": "PASS", "detail": "paused=False t=1.96"}
+{"case": "autoplay/reddit OFF lets an unasked play run", "rep": 2, "status": "PASS", "detail": "paused=False t=1.95 [www.reddit.com/r/science/]"}
+{"case": "autoplay/reddit ON pauses an unasked play", "rep": 2, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.reddit.com/r/science/]"}
+{"case": "autoplay/reddit ON still allows a pressed play", "rep": 2, "status": "PASS", "detail": "paused=False t=1.96"}
+{"case": "autoplay/reddit OFF lets an unasked play run", "rep": 3, "status": "PASS", "detail": "paused=False t=1.95 [www.reddit.com/r/books/]"}
+{"case": "autoplay/reddit ON pauses an unasked play", "rep": 3, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.reddit.com/r/books/]"}
+{"case": "autoplay/reddit ON still allows a pressed play", "rep": 3, "status": "PASS", "detail": "paused=False t=1.97"}
+{"case": "autoplay/reddit OFF lets an unasked play run", "rep": 4, "status": "PASS", "detail": "paused=False t=1.96 [www.reddit.com/r/history/]"}
+{"case": "autoplay/reddit ON pauses an unasked play", "rep": 4, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.reddit.com/r/history/]"}
+{"case": "autoplay/reddit ON still allows a pressed play", "rep": 4, "status": "PASS", "detail": "paused=False t=1.96"}
+{"case": "autoplay/reddit OFF lets an unasked play run", "rep": 5, "status": "PASS", "detail": "paused=False t=1.96 [www.reddit.com/r/technology/]"}
+{"case": "autoplay/reddit ON pauses an unasked play", "rep": 5, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.reddit.com/r/technology/]"}
+{"case": "autoplay/reddit ON still allows a pressed play", "rep": 5, "status": "PASS", "detail": "paused=False t=1.95"}
+{"case": "autoplay/linkedin OFF lets an unasked play run", "rep": 1, "status": "PASS", "detail": "paused=False t=1.96 [www.linkedin.com/feed/]"}
+{"case": "autoplay/linkedin ON pauses an unasked play", "rep": 1, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.linkedin.com/feed/]"}
+{"case": "autoplay/linkedin ON still allows a pressed play", "rep": 1, "status": "PASS", "detail": "paused=False t=1.96"}
+{"case": "autoplay/linkedin OFF lets an unasked play run", "rep": 2, "status": "PASS", "detail": "paused=False t=1.96 [www.linkedin.com/mynetwork/]"}
+{"case": "autoplay/linkedin ON pauses an unasked play", "rep": 2, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.linkedin.com/mynetwork/]"}
+{"case": "autoplay/linkedin ON still allows a pressed play", "rep": 2, "status": "PASS", "detail": "paused=False t=1.96"}
+{"case": "autoplay/linkedin OFF lets an unasked play run", "rep": 3, "status": "PASS", "detail": "paused=False t=1.96 [www.linkedin.com/feed/?nis=true]"}
+{"case": "autoplay/linkedin ON pauses an unasked play", "rep": 3, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.linkedin.com/feed/?nis=true]"}
+{"case": "autoplay/linkedin ON still allows a pressed play", "rep": 3, "status": "PASS", "detail": "paused=False t=1.95"}
+{"case": "autoplay/linkedin OFF lets an unasked play run", "rep": 4, "status": "PASS", "detail": "paused=False t=1.96 [www.linkedin.com/jobs/]"}
+{"case": "autoplay/linkedin ON pauses an unasked play", "rep": 4, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.linkedin.com/jobs/]"}
+{"case": "autoplay/linkedin ON still allows a pressed play", "rep": 4, "status": "PASS", "detail": "paused=False t=1.94"}
+{"case": "autoplay/linkedin OFF lets an unasked play run", "rep": 5, "status": "PASS", "detail": "paused=False t=1.96 [www.linkedin.com/feed/?filter=all]"}
+{"case": "autoplay/linkedin ON pauses an unasked play", "rep": 5, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.linkedin.com/feed/?filter=all]"}
+{"case": "autoplay/linkedin ON still allows a pressed play", "rep": 5, "status": "PASS", "detail": "paused=False t=1.96"}
+{"case": "autoplay/instagram OFF lets an unasked play run", "rep": 1, "status": "PASS", "detail": "paused=False t=1.96 [www.instagram.com/]"}
+{"case": "autoplay/instagram ON pauses an unasked play", "rep": 1, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.instagram.com/]"}
+{"case": "autoplay/instagram ON still allows a pressed play", "rep": 1, "status": "PASS", "detail": "paused=False t=1.96"}
+{"case": "autoplay/instagram OFF lets an unasked play run", "rep": 2, "status": "PASS", "detail": "paused=False t=1.96 [www.instagram.com/nasa/]"}
+{"case": "autoplay/instagram ON pauses an unasked play", "rep": 2, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.instagram.com/nasa/]"}
+{"case": "autoplay/instagram ON still allows a pressed play", "rep": 2, "status": "PASS", "detail": "paused=False t=1.96"}
+{"case": "autoplay/instagram OFF lets an unasked play run", "rep": 3, "status": "PASS", "detail": "paused=False t=1.96 [www.instagram.com/explore/]"}
+{"case": "autoplay/instagram ON pauses an unasked play", "rep": 3, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.instagram.com/explore/]"}
+{"case": "autoplay/instagram ON still allows a pressed play", "rep": 3, "status": "PASS", "detail": "paused=False t=1.96"}
+{"case": "autoplay/instagram OFF lets an unasked play run", "rep": 4, "status": "PASS", "detail": "paused=False t=1.97 [www.instagram.com/natgeo/]"}
+{"case": "autoplay/instagram ON pauses an unasked play", "rep": 4, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.instagram.com/natgeo/]"}
+{"case": "autoplay/instagram ON still allows a pressed play", "rep": 4, "status": "PASS", "detail": "paused=False t=1.95"}
+{"case": "autoplay/instagram OFF lets an unasked play run", "rep": 5, "status": "PASS", "detail": "paused=False t=1.95 [www.instagram.com/?hl=en]"}
+{"case": "autoplay/instagram ON pauses an unasked play", "rep": 5, "status": "PASS", "detail": "paused=True t=0.00 (engaged play ran=True) [www.instagram.com/?hl=en]"}
+{"case": "autoplay/instagram ON still allows a pressed play", "rep": 5, "status": "PASS", "detail": "paused=False t=1.96"}

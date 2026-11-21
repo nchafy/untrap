@@ -1,0 +1,230 @@
+{"case": "defaults/nothing on, no gate", "rep": 1, "status": "PASS", "detail": "stored=None controls_on=0"}
+{"case": "defaults/nothing on, no gate", "rep": 2, "status": "PASS", "detail": "stored=None controls_on=0"}
+{"case": "defaults/nothing on, no gate", "rep": 3, "status": "PASS", "detail": "stored=None controls_on=0"}
+{"case": "defaults/nothing on, no gate", "rep": 4, "status": "PASS", "detail": "stored=None controls_on=0"}
+{"case": "defaults/nothing on, no gate", "rep": 5, "status": "PASS", "detail": "stored=None controls_on=0"}
+{"case": "preset/youtube/light applies", "rep": 1, "status": "PASS", "detail": "on=8 expected=8"}
+{"case": "preset/youtube/standard applies", "rep": 1, "status": "PASS", "detail": "on=15 expected=15"}
+{"case": "preset/youtube/strict applies", "rep": 1, "status": "PASS", "detail": "on=22 expected=22"}
+{"case": "preset/youtube/none applies", "rep": 1, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/youtube/none clears all", "rep": 1, "status": "PASS", "detail": "on=0"}
+{"case": "preset/reddit/light applies", "rep": 1, "status": "PASS", "detail": "on=6 expected=6"}
+{"case": "preset/reddit/standard applies", "rep": 1, "status": "PASS", "detail": "on=9 expected=9"}
+{"case": "preset/reddit/strict applies", "rep": 1, "status": "PASS", "detail": "on=14 expected=14"}
+{"case": "preset/reddit/none applies", "rep": 1, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/reddit/none clears all", "rep": 1, "status": "PASS", "detail": "on=0"}
+{"case": "preset/linkedin/light applies", "rep": 1, "status": "PASS", "detail": "on=6 expected=6"}
+{"case": "preset/linkedin/standard applies", "rep": 1, "status": "PASS", "detail": "on=10 expected=10"}
+{"case": "preset/linkedin/strict applies", "rep": 1, "status": "PASS", "detail": "on=13 expected=13"}
+{"case": "preset/linkedin/none applies", "rep": 1, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/linkedin/none clears all", "rep": 1, "status": "PASS", "detail": "on=0"}
+{"case": "preset/instagram/light applies", "rep": 1, "status": "PASS", "detail": "on=7 expected=7"}
+{"case": "preset/instagram/standard applies", "rep": 1, "status": "PASS", "detail": "on=12 expected=12"}
+{"case": "preset/instagram/strict applies", "rep": 1, "status": "PASS", "detail": "on=15 expected=15"}
+{"case": "preset/instagram/none applies", "rep": 1, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/instagram/none clears all", "rep": 1, "status": "PASS", "detail": "on=0"}
+{"case": "preset/youtube/light applies", "rep": 2, "status": "PASS", "detail": "on=8 expected=8"}
+{"case": "preset/youtube/standard applies", "rep": 2, "status": "PASS", "detail": "on=15 expected=15"}
+{"case": "preset/youtube/strict applies", "rep": 2, "status": "PASS", "detail": "on=22 expected=22"}
+{"case": "preset/youtube/none applies", "rep": 2, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/youtube/none clears all", "rep": 2, "status": "PASS", "detail": "on=0"}
+{"case": "preset/reddit/light applies", "rep": 2, "status": "PASS", "detail": "on=6 expected=6"}
+{"case": "preset/reddit/standard applies", "rep": 2, "status": "PASS", "detail": "on=9 expected=9"}
+{"case": "preset/reddit/strict applies", "rep": 2, "status": "PASS", "detail": "on=14 expected=14"}
+{"case": "preset/reddit/none applies", "rep": 2, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/reddit/none clears all", "rep": 2, "status": "PASS", "detail": "on=0"}
+{"case": "preset/linkedin/light applies", "rep": 2, "status": "PASS", "detail": "on=6 expected=6"}
+{"case": "preset/linkedin/standard applies", "rep": 2, "status": "PASS", "detail": "on=10 expected=10"}
+{"case": "preset/linkedin/strict applies", "rep": 2, "status": "PASS", "detail": "on=13 expected=13"}
+{"case": "preset/linkedin/none applies", "rep": 2, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/linkedin/none clears all", "rep": 2, "status": "PASS", "detail": "on=0"}
+{"case": "preset/instagram/light applies", "rep": 2, "status": "PASS", "detail": "on=7 expected=7"}
+{"case": "preset/instagram/standard applies", "rep": 2, "status": "PASS", "detail": "on=12 expected=12"}
+{"case": "preset/instagram/strict applies", "rep": 2, "status": "PASS", "detail": "on=15 expected=15"}
+{"case": "preset/instagram/none applies", "rep": 2, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/instagram/none clears all", "rep": 2, "status": "PASS", "detail": "on=0"}
+{"case": "preset/youtube/light applies", "rep": 3, "status": "PASS", "detail": "on=8 expected=8"}
+{"case": "preset/youtube/standard applies", "rep": 3, "status": "PASS", "detail": "on=15 expected=15"}
+{"case": "preset/youtube/strict applies", "rep": 3, "status": "PASS", "detail": "on=22 expected=22"}
+{"case": "preset/youtube/none applies", "rep": 3, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/youtube/none clears all", "rep": 3, "status": "PASS", "detail": "on=0"}
+{"case": "preset/reddit/light applies", "rep": 3, "status": "PASS", "detail": "on=6 expected=6"}
+{"case": "preset/reddit/standard applies", "rep": 3, "status": "PASS", "detail": "on=9 expected=9"}
+{"case": "preset/reddit/strict applies", "rep": 3, "status": "PASS", "detail": "on=14 expected=14"}
+{"case": "preset/reddit/none applies", "rep": 3, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/reddit/none clears all", "rep": 3, "status": "PASS", "detail": "on=0"}
+{"case": "preset/linkedin/light applies", "rep": 3, "status": "PASS", "detail": "on=6 expected=6"}
+{"case": "preset/linkedin/standard applies", "rep": 3, "status": "PASS", "detail": "on=10 expected=10"}
+{"case": "preset/linkedin/strict applies", "rep": 3, "status": "PASS", "detail": "on=13 expected=13"}
+{"case": "preset/linkedin/none applies", "rep": 3, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/linkedin/none clears all", "rep": 3, "status": "PASS", "detail": "on=0"}
+{"case": "preset/instagram/light applies", "rep": 3, "status": "PASS", "detail": "on=7 expected=7"}
+{"case": "preset/instagram/standard applies", "rep": 3, "status": "PASS", "detail": "on=12 expected=12"}
+{"case": "preset/instagram/strict applies", "rep": 3, "status": "PASS", "detail": "on=15 expected=15"}
+{"case": "preset/instagram/none applies", "rep": 3, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/instagram/none clears all", "rep": 3, "status": "PASS", "detail": "on=0"}
+{"case": "preset/youtube/light applies", "rep": 4, "status": "PASS", "detail": "on=8 expected=8"}
+{"case": "preset/youtube/standard applies", "rep": 4, "status": "PASS", "detail": "on=15 expected=15"}
+{"case": "preset/youtube/strict applies", "rep": 4, "status": "PASS", "detail": "on=22 expected=22"}
+{"case": "preset/youtube/none applies", "rep": 4, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/youtube/none clears all", "rep": 4, "status": "PASS", "detail": "on=0"}
+{"case": "preset/reddit/light applies", "rep": 4, "status": "PASS", "detail": "on=6 expected=6"}
+{"case": "preset/reddit/standard applies", "rep": 4, "status": "PASS", "detail": "on=9 expected=9"}
+{"case": "preset/reddit/strict applies", "rep": 4, "status": "PASS", "detail": "on=14 expected=14"}
+{"case": "preset/reddit/none applies", "rep": 4, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/reddit/none clears all", "rep": 4, "status": "PASS", "detail": "on=0"}
+{"case": "preset/linkedin/light applies", "rep": 4, "status": "PASS", "detail": "on=6 expected=6"}
+{"case": "preset/linkedin/standard applies", "rep": 4, "status": "PASS", "detail": "on=10 expected=10"}
+{"case": "preset/linkedin/strict applies", "rep": 4, "status": "PASS", "detail": "on=13 expected=13"}
+{"case": "preset/linkedin/none applies", "rep": 4, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/linkedin/none clears all", "rep": 4, "status": "PASS", "detail": "on=0"}
+{"case": "preset/instagram/light applies", "rep": 4, "status": "PASS", "detail": "on=7 expected=7"}
+{"case": "preset/instagram/standard applies", "rep": 4, "status": "PASS", "detail": "on=12 expected=12"}
+{"case": "preset/instagram/strict applies", "rep": 4, "status": "PASS", "detail": "on=15 expected=15"}
+{"case": "preset/instagram/none applies", "rep": 4, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/instagram/none clears all", "rep": 4, "status": "PASS", "detail": "on=0"}
+{"case": "preset/youtube/light applies", "rep": 5, "status": "PASS", "detail": "on=8 expected=8"}
+{"case": "preset/youtube/standard applies", "rep": 5, "status": "PASS", "detail": "on=15 expected=15"}
+{"case": "preset/youtube/strict applies", "rep": 5, "status": "PASS", "detail": "on=22 expected=22"}
+{"case": "preset/youtube/none applies", "rep": 5, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/youtube/none clears all", "rep": 5, "status": "PASS", "detail": "on=0"}
+{"case": "preset/reddit/light applies", "rep": 5, "status": "PASS", "detail": "on=6 expected=6"}
+{"case": "preset/reddit/standard applies", "rep": 5, "status": "PASS", "detail": "on=9 expected=9"}
+{"case": "preset/reddit/strict applies", "rep": 5, "status": "PASS", "detail": "on=14 expected=14"}
+{"case": "preset/reddit/none applies", "rep": 5, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/reddit/none clears all", "rep": 5, "status": "PASS", "detail": "on=0"}
+{"case": "preset/linkedin/light applies", "rep": 5, "status": "PASS", "detail": "on=6 expected=6"}
+{"case": "preset/linkedin/standard applies", "rep": 5, "status": "PASS", "detail": "on=10 expected=10"}
+{"case": "preset/linkedin/strict applies", "rep": 5, "status": "PASS", "detail": "on=13 expected=13"}
+{"case": "preset/linkedin/none applies", "rep": 5, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/linkedin/none clears all", "rep": 5, "status": "PASS", "detail": "on=0"}
+{"case": "preset/instagram/light applies", "rep": 5, "status": "PASS", "detail": "on=7 expected=7"}
+{"case": "preset/instagram/standard applies", "rep": 5, "status": "PASS", "detail": "on=12 expected=12"}
+{"case": "preset/instagram/strict applies", "rep": 5, "status": "PASS", "detail": "on=15 expected=15"}
+{"case": "preset/instagram/none applies", "rep": 5, "status": "PASS", "detail": "on=0 expected=0"}
+{"case": "preset/instagram/none clears all", "rep": 5, "status": "PASS", "detail": "on=0"}
+{"case": "redirect/redirect_shorts OFF stays put", "rep": 1, "status": "PASS", "detail": "https://www.youtube.com/shorts/UE6J-XG6I4M  <- www.youtube.com/shorts/UE6J-XG6I4M"}
+{"case": "redirect/redirect_shorts OFF stays put", "rep": 2, "status": "FAIL", "detail": "https://www.youtube.com/watch?v=tPEE9ZwTmy0  <- www.youtube.com/shorts/tPEE9ZwTmy0"}
+{"case": "redirect/redirect_shorts OFF stays put", "rep": 3, "status": "PASS", "detail": "https://www.youtube.com/shorts/Ksu3xcjqVPo  <- www.youtube.com/shorts/Ksu3xcjqVPo"}
+{"case": "redirect/redirect_shorts OFF stays put", "rep": 4, "status": "PASS", "detail": "https://www.youtube.com/shorts/W-pGBCr7o6Y  <- www.youtube.com/shorts/W-pGBCr7o6Y"}
+{"case": "redirect/redirect_shorts OFF stays put", "rep": 5, "status": "PASS", "detail": "https://www.youtube.com/shorts/6x1kM2Kf8gE  <- www.youtube.com/shorts/6x1kM2Kf8gE"}
+{"case": "redirect/redirect_shorts ON rewrites", "rep": 1, "status": "PASS", "detail": "https://www.youtube.com/watch?v=UE6J-XG6I4M settled=True hist=2  <- www.youtube.com/shorts/UE6J-XG"}
+{"case": "redirect/redirect_shorts ON rewrites", "rep": 2, "status": "PASS", "detail": "https://www.youtube.com/watch?v=tPEE9ZwTmy0 settled=True hist=2  <- www.youtube.com/shorts/tPEE9Zw"}
+{"case": "redirect/redirect_shorts ON rewrites", "rep": 3, "status": "PASS", "detail": "https://www.youtube.com/watch?v=Ksu3xcjqVPo settled=True hist=2  <- www.youtube.com/shorts/Ksu3xcj"}
+{"case": "redirect/redirect_shorts ON rewrites", "rep": 4, "status": "PASS", "detail": "https://www.youtube.com/watch?v=W-pGBCr7o6Y settled=True hist=2  <- www.youtube.com/shorts/W-pGBCr"}
+{"case": "redirect/redirect_shorts ON rewrites", "rep": 5, "status": "PASS", "detail": "https://www.youtube.com/watch?v=6x1kM2Kf8gE settled=True hist=2  <- www.youtube.com/shorts/6x1kM2K"}
+{"case": "redirect/force_old_reddit OFF stays put", "rep": 1, "status": "PASS", "detail": "https://www.reddit.com/r/programming/  <- www.reddit.com/r/programming/"}
+{"case": "redirect/force_old_reddit OFF stays put", "rep": 2, "status": "PASS", "detail": "https://www.reddit.com/r/science/  <- www.reddit.com/r/science/"}
+{"case": "redirect/force_old_reddit OFF stays put", "rep": 3, "status": "PASS", "detail": "https://www.reddit.com/  <- www.reddit.com/"}
+{"case": "redirect/force_old_reddit OFF stays put", "rep": 4, "status": "PASS", "detail": "https://www.reddit.com/r/books/  <- www.reddit.com/r/books/"}
+{"case": "redirect/force_old_reddit OFF stays put", "rep": 5, "status": "PASS", "detail": "https://www.reddit.com/r/technology/  <- www.reddit.com/r/technology/"}
+{"case": "redirect/force_old_reddit ON rewrites", "rep": 1, "status": "PASS", "detail": "https://old.reddit.com/r/programming/ settled=True hist=2  <- www.reddit.com/r/programming/"}
+{"case": "redirect/force_old_reddit ON rewrites", "rep": 2, "status": "PASS", "detail": "https://old.reddit.com/r/science/ settled=True hist=2  <- www.reddit.com/r/science/"}
+{"case": "redirect/force_old_reddit ON rewrites", "rep": 3, "status": "PASS", "detail": "https://old.reddit.com/ settled=True hist=2  <- www.reddit.com/"}
+{"case": "redirect/force_old_reddit ON rewrites", "rep": 4, "status": "PASS", "detail": "https://old.reddit.com/r/books/ settled=True hist=2  <- www.reddit.com/r/books/"}
+{"case": "redirect/force_old_reddit ON rewrites", "rep": 5, "status": "PASS", "detail": "https://old.reddit.com/r/technology/ settled=True hist=2  <- www.reddit.com/r/technology/"}
+{"case": "redirect/land_on_messaging OFF stays put", "rep": 1, "status": "PASS", "detail": "https://www.linkedin.com/feed/  <- www.linkedin.com/feed/"}
+{"case": "redirect/land_on_messaging OFF stays put", "rep": 2, "status": "PASS", "detail": "https://www.linkedin.com/feed/  <- www.linkedin.com/"}
+{"case": "redirect/land_on_messaging OFF stays put", "rep": 3, "status": "PASS", "detail": "https://www.linkedin.com/feed/  <- www.linkedin.com/feed/foryou/"}
+{"case": "redirect/land_on_messaging OFF stays put", "rep": 4, "status": "PASS", "detail": "https://www.linkedin.com/feed/  <- www.linkedin.com/feed/?nis=true"}
+{"case": "redirect/land_on_messaging OFF stays put", "rep": 5, "status": "PASS", "detail": "https://www.linkedin.com/feed/  <- www.linkedin.com/feed/"}
+{"case": "redirect/land_on_messaging ON rewrites", "rep": 1, "status": "FAIL", "detail": "https://www.linkedin.com/messaging/ settled=False hist=2  <- www.linkedin.com/feed/"}
+{"case": "redirect/land_on_messaging ON rewrites", "rep": 2, "status": "FAIL", "detail": "https://www.linkedin.com/messaging/ settled=False hist=2  <- www.linkedin.com/"}
+{"case": "redirect/land_on_messaging ON rewrites", "rep": 3, "status": "FAIL", "detail": "https://www.linkedin.com/messaging/ settled=False hist=2  <- www.linkedin.com/feed/foryou/"}
+{"case": "redirect/land_on_messaging ON rewrites", "rep": 4, "status": "FAIL", "detail": "https://www.linkedin.com/messaging/ settled=False hist=2  <- www.linkedin.com/feed/?nis=tru"}
+{"case": "redirect/land_on_messaging ON rewrites", "rep": 5, "status": "FAIL", "detail": "https://www.linkedin.com/messaging/ settled=False hist=2  <- www.linkedin.com/feed/"}
+{"case": "redirect/land_on_dms OFF stays put", "rep": 1, "status": "PASS", "detail": "https://www.instagram.com/  <- www.instagram.com/"}
+{"case": "redirect/land_on_dms OFF stays put", "rep": 2, "status": "PASS", "detail": "https://www.instagram.com/?hl=en  <- www.instagram.com/?hl=en"}
+{"case": "redirect/land_on_dms OFF stays put", "rep": 3, "status": "PASS", "detail": "https://www.instagram.com/?x=1  <- www.instagram.com/?x=1"}
+{"case": "redirect/land_on_dms OFF stays put", "rep": 4, "status": "PASS", "detail": "https://www.instagram.com/?theme=light  <- www.instagram.com/?theme=light"}
+{"case": "redirect/land_on_dms OFF stays put", "rep": 5, "status": "PASS", "detail": "https://www.instagram.com/?v=2  <- www.instagram.com/?v=2"}
+{"case": "redirect/land_on_dms ON rewrites", "rep": 1, "status": "PASS", "detail": "https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/"}
+{"case": "redirect/land_on_dms ON rewrites", "rep": 2, "status": "PASS", "detail": "https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?hl=en"}
+{"case": "redirect/land_on_dms ON rewrites", "rep": 3, "status": "PASS", "detail": "https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?x=1"}
+{"case": "redirect/land_on_dms ON rewrites", "rep": 4, "status": "PASS", "detail": "https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?theme=light"}
+{"case": "redirect/land_on_dms ON rewrites", "rep": 5, "status": "PASS", "detail": "https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?v=2"}
+{"case": "gate/off-by-default lands on site", "rep": 1, "status": "PASS", "detail": "https://www.youtube.com/"}
+{"case": "gate/off-by-default lands on site", "rep": 2, "status": "PASS", "detail": "https://www.youtube.com/"}
+{"case": "gate/off-by-default lands on site", "rep": 3, "status": "PASS", "detail": "https://www.youtube.com/"}
+{"case": "gate/off-by-default lands on site", "rep": 4, "status": "PASS", "detail": "https://www.youtube.com/"}
+{"case": "gate/off-by-default lands on site", "rep": 5, "status": "PASS", "detail": "https://www.youtube.com/"}
+{"case": "gate/delay intercepts", "rep": 1, "status": "PASS", "detail": "disabled True->False to=https://www.youtube.com/"}
+{"case": "gate/delay lets through", "rep": 1, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/delay intercepts", "rep": 2, "status": "PASS", "detail": "disabled True->False to=https://www.youtube.com/"}
+{"case": "gate/delay lets through", "rep": 2, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/delay intercepts", "rep": 3, "status": "PASS", "detail": "disabled True->False to=https://www.youtube.com/"}
+{"case": "gate/delay lets through", "rep": 3, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/delay intercepts", "rep": 4, "status": "PASS", "detail": "disabled True->False to=https://www.youtube.com/"}
+{"case": "gate/delay lets through", "rep": 4, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/delay intercepts", "rep": 5, "status": "PASS", "detail": "disabled True->False to=https://www.youtube.com/"}
+{"case": "gate/delay lets through", "rep": 5, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/confirm needs the word", "rep": 1, "status": "PASS", "detail": "wrong=True right=False"}
+{"case": "gate/confirm lets through", "rep": 1, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/confirm needs the word", "rep": 2, "status": "PASS", "detail": "wrong=True right=False"}
+{"case": "gate/confirm lets through", "rep": 2, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/confirm needs the word", "rep": 3, "status": "PASS", "detail": "wrong=True right=False"}
+{"case": "gate/confirm lets through", "rep": 3, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/confirm needs the word", "rep": 4, "status": "PASS", "detail": "wrong=True right=False"}
+{"case": "gate/confirm lets through", "rep": 4, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/confirm needs the word", "rep": 5, "status": "PASS", "detail": "wrong=True right=False"}
+{"case": "gate/confirm lets through", "rep": 5, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/phrase shown and accepts answer", "rep": 1, "status": "FAIL", "detail": "shown='Type continue to go on.' short=True long=False"}
+{"case": "gate/phrase lets through", "rep": 1, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/phrase shown and accepts answer", "rep": 2, "status": "FAIL", "detail": "shown='Type continue to go on.' short=True long=False"}
+{"case": "gate/phrase lets through", "rep": 2, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/phrase shown and accepts answer", "rep": 3, "status": "FAIL", "detail": "shown='Type continue to go on.' short=True long=True"}
+{"case": "gate/phrase lets through", "rep": 3, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/phrase shown and accepts answer", "rep": 4, "status": "FAIL", "detail": "shown='Type continue to go on.' short=True long=False"}
+{"case": "gate/phrase lets through", "rep": 4, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/phrase shown and accepts answer", "rep": 5, "status": "FAIL", "detail": "shown='Type continue to go on.' short=True long=False"}
+{"case": "gate/phrase lets through", "rep": 5, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/grace window, no re-gate", "rep": 1, "status": "PASS", "detail": "after pass=chrome-extension://pahdhpiefgdlmefegncgb second=https://www.youtube.com/feed/subscriptions hist=2"}
+{"case": "gate/grace window, no re-gate", "rep": 2, "status": "PASS", "detail": "after pass=chrome-extension://pahdhpiefgdlmefegncgb second=https://www.youtube.com/feed/subscriptions hist=2"}
+{"case": "gate/grace window, no re-gate", "rep": 3, "status": "PASS", "detail": "after pass=chrome-extension://pahdhpiefgdlmefegncgb second=https://www.youtube.com/feed/subscriptions hist=2"}
+{"case": "gate/grace window, no re-gate", "rep": 4, "status": "PASS", "detail": "after pass=chrome-extension://pahdhpiefgdlmefegncgb second=https://www.youtube.com/feed/subscriptions hist=2"}
+{"case": "gate/grace window, no re-gate", "rep": 5, "status": "PASS", "detail": "after pass=chrome-extension://pahdhpiefgdlmefegncgb second=https://www.youtube.com/feed/subscriptions hist=2"}
+{"case": "gate/askEveryVisit re-gates", "rep": 1, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/askEveryVisit re-gates", "rep": 2, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/askEveryVisit re-gates", "rep": 3, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/askEveryVisit re-gates", "rep": 4, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "gate/askEveryVisit re-gates", "rep": 5, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate/gate.html"}
+{"case": "redirect/redirect_shorts OFF stays put", "rep": 1, "status": "PASS", "detail": "https://www.youtube.com/shorts/UE6J-XG6I4M  <- www.youtube.com/shorts/UE6J-XG6I4M"}
+{"case": "redirect/redirect_shorts OFF stays put", "rep": 2, "status": "PASS", "detail": "https://www.youtube.com/shorts/ZtUSrH9lFlc  <- www.youtube.com/shorts/ZtUSrH9lFlc"}
+{"case": "redirect/redirect_shorts OFF stays put", "rep": 3, "status": "PASS", "detail": "https://www.youtube.com/shorts/Ksu3xcjqVPo  <- www.youtube.com/shorts/Ksu3xcjqVPo"}
+{"case": "redirect/redirect_shorts OFF stays put", "rep": 4, "status": "PASS", "detail": "https://www.youtube.com/shorts/W-pGBCr7o6Y  <- www.youtube.com/shorts/W-pGBCr7o6Y"}
+{"case": "redirect/redirect_shorts OFF stays put", "rep": 5, "status": "PASS", "detail": "https://www.youtube.com/shorts/6x1kM2Kf8gE  <- www.youtube.com/shorts/6x1kM2Kf8gE"}
+{"case": "redirect/redirect_shorts ON rewrites", "rep": 1, "status": "PASS", "detail": "https://www.youtube.com/watch?v=UE6J-XG6I4M settled=True hist=2  <- www.youtube.com/shorts/UE6J-XG"}
+{"case": "redirect/redirect_shorts ON rewrites", "rep": 2, "status": "PASS", "detail": "https://www.youtube.com/watch?v=ZtUSrH9lFlc settled=True hist=2  <- www.youtube.com/shorts/ZtUSrH9"}
+{"case": "redirect/redirect_shorts ON rewrites", "rep": 3, "status": "PASS", "detail": "https://www.youtube.com/watch?v=Ksu3xcjqVPo settled=True hist=2  <- www.youtube.com/shorts/Ksu3xcj"}
+{"case": "redirect/redirect_shorts ON rewrites", "rep": 4, "status": "PASS", "detail": "https://www.youtube.com/watch?v=W-pGBCr7o6Y settled=True hist=2  <- www.youtube.com/shorts/W-pGBCr"}
+{"case": "redirect/redirect_shorts ON rewrites", "rep": 5, "status": "PASS", "detail": "https://www.youtube.com/watch?v=6x1kM2Kf8gE settled=True hist=2  <- www.youtube.com/shorts/6x1kM2K"}
+{"case": "redirect/force_old_reddit OFF stays put", "rep": 1, "status": "PASS", "detail": "https://www.reddit.com/r/programming/  <- www.reddit.com/r/programming/"}
+{"case": "redirect/force_old_reddit OFF stays put", "rep": 2, "status": "PASS", "detail": "https://www.reddit.com/r/science/  <- www.reddit.com/r/science/"}
+{"case": "redirect/force_old_reddit OFF stays put", "rep": 3, "status": "PASS", "detail": "https://www.reddit.com/  <- www.reddit.com/"}
+{"case": "redirect/force_old_reddit OFF stays put", "rep": 4, "status": "PASS", "detail": "https://www.reddit.com/r/books/  <- www.reddit.com/r/books/"}
+{"case": "redirect/force_old_reddit OFF stays put", "rep": 5, "status": "PASS", "detail": "https://www.reddit.com/r/technology/  <- www.reddit.com/r/technology/"}
+{"case": "redirect/force_old_reddit ON rewrites", "rep": 1, "status": "PASS", "detail": "https://old.reddit.com/r/programming/ settled=True hist=2  <- www.reddit.com/r/programming/"}
+{"case": "redirect/force_old_reddit ON rewrites", "rep": 2, "status": "PASS", "detail": "https://old.reddit.com/r/science/ settled=True hist=2  <- www.reddit.com/r/science/"}
+{"case": "redirect/force_old_reddit ON rewrites", "rep": 3, "status": "PASS", "detail": "https://old.reddit.com/ settled=True hist=2  <- www.reddit.com/"}
+{"case": "redirect/force_old_reddit ON rewrites", "rep": 4, "status": "PASS", "detail": "https://old.reddit.com/r/books/ settled=True hist=2  <- www.reddit.com/r/books/"}
+{"case": "redirect/force_old_reddit ON rewrites", "rep": 5, "status": "PASS", "detail": "https://old.reddit.com/r/technology/ settled=True hist=2  <- www.reddit.com/r/technology/"}
+{"case": "redirect/land_on_messaging OFF stays put", "rep": 1, "status": "PASS", "detail": "https://www.linkedin.com/feed/  <- www.linkedin.com/feed/"}
+{"case": "redirect/land_on_messaging OFF stays put", "rep": 2, "status": "PASS", "detail": "https://www.linkedin.com/feed/  <- www.linkedin.com/"}
+{"case": "redirect/land_on_messaging OFF stays put", "rep": 3, "status": "PASS", "detail": "https://www.linkedin.com/feed/  <- www.linkedin.com/feed/foryou/"}
+{"case": "redirect/land_on_messaging OFF stays put", "rep": 4, "status": "PASS", "detail": "https://www.linkedin.com/feed/  <- www.linkedin.com/feed/?nis=true"}
+{"case": "redirect/land_on_messaging OFF stays put", "rep": 5, "status": "PASS", "detail": "https://www.linkedin.com/feed/  <- www.linkedin.com/feed/"}
+{"case": "redirect/land_on_messaging ON rewrites", "rep": 1, "status": "PASS", "detail": "https://www.linkedin.com/messaging/ settled=True hist=2  <- www.linkedin.com/feed/"}
+{"case": "redirect/land_on_messaging ON rewrites", "rep": 2, "status": "PASS", "detail": "https://www.linkedin.com/messaging/ settled=True hist=2  <- www.linkedin.com/"}
+{"case": "redirect/land_on_messaging ON rewrites", "rep": 3, "status": "PASS", "detail": "https://www.linkedin.com/messaging/ settled=True hist=2  <- www.linkedin.com/feed/foryou/"}
+{"case": "redirect/land_on_messaging ON rewrites", "rep": 4, "status": "PASS", "detail": "https://www.linkedin.com/messaging/ settled=True hist=2  <- www.linkedin.com/feed/?nis=tru"}
+{"case": "redirect/land_on_messaging ON rewrites", "rep": 5, "status": "PASS", "detail": "https://www.linkedin.com/messaging/ settled=True hist=2  <- www.linkedin.com/feed/"}
+{"case": "redirect/land_on_dms OFF stays put", "rep": 1, "status": "PASS", "detail": "https://www.instagram.com/  <- www.instagram.com/"}
+{"case": "redirect/land_on_dms OFF stays put", "rep": 2, "status": "PASS", "detail": "https://www.instagram.com/?hl=en  <- www.instagram.com/?hl=en"}
+{"case": "redirect/land_on_dms OFF stays put", "rep": 3, "status": "PASS", "detail": "https://www.instagram.com/?x=1  <- www.instagram.com/?x=1"}
+{"case": "redirect/land_on_dms OFF stays put", "rep": 4, "status": "PASS", "detail": "https://www.instagram.com/?theme=light  <- www.instagram.com/?theme=light"}
+{"case": "redirect/land_on_dms OFF stays put", "rep": 5, "status": "PASS", "detail": "https://www.instagram.com/?v=2  <- www.instagram.com/?v=2"}
+{"case": "redirect/land_on_dms ON rewrites", "rep": 1, "status": "PASS", "detail": "https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/"}
+{"case": "redirect/land_on_dms ON rewrites", "rep": 2, "status": "PASS", "detail": "https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?hl=en"}
+{"case": "redirect/land_on_dms ON rewrites", "rep": 3, "status": "PASS", "detail": "https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?x=1"}
+{"case": "redirect/land_on_dms ON rewrites", "rep": 4, "status": "PASS", "detail": "https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?theme=light"}
+{"case": "redirect/land_on_dms ON rewrites", "rep": 5, "status": "PASS", "detail": "https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?v=2"}

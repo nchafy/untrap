@@ -1,0 +1,23 @@
+# Byte-compiled Python from the measurement tools.
+__pycache__/
+*.py[cod]
+
+# macOS directory metadata.
+.DS_Store
+
+# The extension id is written by tools/launch-with-extension.py and is a
+# property of the local profile, not of the source.
+.uta-ext-id
+
+# Scratch written by a measurement run. The committed evidence lives in
+# extension/tools/uat/results/; anything else a run leaves behind does not.
+extension/tools/uat/ext_id.txt
+extension/tools/uat/READY
+extension/tools/uat/scratch_*.py
+extension/tools/uat/*.log
+
+# test/captures/ IS committed on purpose: test/dom.test.html and the probe
+# verdicts read those files, so the suite does not run without them. They were
+# scanned before the first commit for session material — cookie names appear
+# only inside the sites' own cookie-config metadata, with no values, and there
+# are no bearer or Google auth tokens. Re-scan before adding a new capture.

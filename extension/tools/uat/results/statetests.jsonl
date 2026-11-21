@@ -1,0 +1,25 @@
+{"case": "hide_search_suggestions (typed box)", "rep": 1, "status": "PASS", "detail": "visible 2 -> 0 (of 2 matched) [www.youtube.com/]"}
+{"case": "hide_search_suggestions (typed box)", "rep": 2, "status": "PASS", "detail": "visible 2 -> 0 (of 2 matched) [www.youtube.com/?hl=en]"}
+{"case": "hide_search_suggestions (typed box)", "rep": 3, "status": "PASS", "detail": "visible 2 -> 0 (of 2 matched) [www.youtube.com/?gl=US]"}
+{"case": "hide_search_suggestions (typed box)", "rep": 4, "status": "PASS", "detail": "visible 2 -> 0 (of 2 matched) [www.youtube.com/?app=desktop]"}
+{"case": "hide_search_suggestions (typed box)", "rep": 5, "status": "PASS", "detail": "visible 2 -> 0 (of 2 matched) [www.youtube.com/?persist_gl=1]"}
+{"case": "hide_endscreen (video near its end)", "rep": 1, "status": "PASS", "detail": "visible 1 -> 0 (of 2 matched) [www.youtube.com/watch?v=jNQXAC9IVRw]"}
+{"case": "hide_endscreen (video near its end)", "rep": 2, "status": "PASS", "detail": "visible 1 -> 0 (of 6 matched) [www.youtube.com/watch?v=aircAruvnKk]"}
+{"case": "hide_endscreen (video near its end)", "rep": 3, "status": "PASS", "detail": "visible 1 -> 0 (of 3 matched) [www.youtube.com/watch?v=9bZkp7q19f0]"}
+{"case": "hide_endscreen (video near its end)", "rep": 4, "status": "PASS", "detail": "visible 1 -> 0 (of 5 matched) [www.youtube.com/watch?v=kJQP7kiw5Fk]"}
+{"case": "hide_endscreen (video near its end)", "rep": 5, "status": "PASS", "detail": "visible 1 -> 0 (of 6 matched) [www.youtube.com/watch?v=dQw4w9WgXcQ]"}
+{"case": "hide_carousel (a subreddit with galleries)", "rep": 1, "status": "PASS", "detail": "visible 1 -> 0 (of 1 matched) [www.reddit.com/r/pics/]"}
+{"case": "hide_carousel (a subreddit with galleries)", "rep": 2, "status": "PASS", "detail": "visible 1 -> 0 (of 1 matched) [www.reddit.com/r/aww/]"}
+{"case": "hide_carousel (a subreddit with galleries)", "rep": 3, "status": "PASS", "detail": "visible 1 -> 0 (of 1 matched) [www.reddit.com/r/mildlyinteresting/]"}
+{"case": "hide_carousel (a subreddit with galleries)", "rep": 4, "status": "PASS", "detail": "visible 1 -> 0 (of 1 matched) [www.reddit.com/r/itookapicture/]"}
+{"case": "hide_carousel (a subreddit with galleries)", "rep": 5, "status": "PASS", "detail": "visible 1 -> 0 (of 1 matched) [www.reddit.com/r/food/]"}
+{"case": "hide_recent (old reddit)", "rep": 1, "status": "PASS", "detail": "visible 1 -> 0 (of 1 matched) [old.reddit.com/r/programming/]"}
+{"case": "hide_recent (old reddit)", "rep": 2, "status": "PASS", "detail": "visible 1 -> 0 (of 1 matched) [old.reddit.com/r/science/]"}
+{"case": "hide_recent (old reddit)", "rep": 3, "status": "PASS", "detail": "visible 1 -> 0 (of 1 matched) [old.reddit.com/r/books/]"}
+{"case": "hide_recent (old reddit)", "rep": 4, "status": "PASS", "detail": "visible 1 -> 0 (of 1 matched) [old.reddit.com/r/history/]"}
+{"case": "hide_recent (old reddit)", "rep": 5, "status": "PASS", "detail": "visible 1 -> 0 (of 1 matched) [old.reddit.com/r/technology/]"}
+{"case": "uncount (old reddit)", "rep": 1, "status": "PASS", "detail": "visible 25 -> 0 (of 25 matched) [old.reddit.com/r/programming/]"}
+{"case": "uncount (old reddit)", "rep": 2, "status": "PASS", "detail": "visible 25 -> 0 (of 0 matched) [old.reddit.com/r/science/]"}
+{"case": "uncount (old reddit)", "rep": 3, "status": "PASS", "detail": "visible 23 -> 0 (of 25 matched) [old.reddit.com/r/books/]"}
+{"case": "uncount (old reddit)", "rep": 4, "status": "PASS", "detail": "visible 25 -> 0 (of 25 matched) [old.reddit.com/r/history/]"}
+{"case": "uncount (old reddit)", "rep": 5, "status": "PASS", "detail": "visible 25 -> 0 (of 25 matched) [old.reddit.com/r/technology/]"}

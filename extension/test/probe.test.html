@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Probe verdict test</title>
+</head>
+<body>
+<div id="stage"></div>
+<pre id="out">running</pre>
+
+<script src="../src/shared/engine.js"></script>
+<script src="../src/shared/probe.js"></script>
+<script>
+/**
+ * Proves the validation harness reports honestly.
+ *
+ * The verdicts it produces are what every "does this still work" decision is
+ * made from, so a verdict that cannot distinguish "the surface is not on this
+ * page" from "the selector is dead" is worse than no harness: it launders a
+ * dead rule into a pass. Each case below includes the failing counterpart, so
+ * a verdict that is always green fails here.
+ */
+(() => {
+  const stage = document.getElementById("stage");
+  let pass = 0;
+  const failures = [];
+  const check = (name, cond, detail) => {
+    if (cond) pass++; else failures.push(detail ? `${name} — ${detail}` : name);
+  };
+
+  const run = (controls, html, pathname = "/feed/") => {
+    stage.innerHTML = html;
+    const pack = { app: "test", label: "Test", controls, probes: [] };
+    const rows = globalThis.UTAProbe(pack, pathname).rows;
+    return Object.fromEntries(rows.map((r) => [r.id, r]));
+  };
+
+  /* ---- requires: absent surface vs dead selector ---- */
+
+  const gated = [{
+    id: "gated", label: "Gated", op: "HIDE",
+    requires: "#feed", selectors: [".target"],
+  }];
+
+  check("surface absent is not a failure",
+    run(gated, `<div class="other"></div>`).gated.state === "absent",
+    JSON.stringify(run(gated, `<div class="other"></div>`).gated));
+
+  // The negative control: the same control, same selector, with the surface
+  // present. If `requires` were swallowing failures this would also say absent.
+  check("surface present and selector dead is a failure",
+    run(gated, `<div id="feed"></div>`).gated.state === "no-match",
+    JSON.stringify(run(gated, `<div id="feed"></div>`).gated));
+
+  check("surface present and selector live passes",
+    run(gated, `<div id="feed"><span class="target"></span></div>`).gated.state === "works");
+
+  check("a control with no requires is still judged",
+    run([{ id: "plain", label: "Plain", op: "HIDE", selectors: [".nope"] }],
+        `<div></div>`).plain.state === "no-match");
+
+  /* ---- textHide: containers are not evidence ---- */
+
+  const textRule = [{
+    id: "text", label: "Text", op: "HIDE",
+    textHide: { within: "section", contains: ["you may know"] },
+  }];
+
+  check("a carried label passes",
+    run(textRule, `<section><h3>Alex's connections you may know</h3></section>`)
+      .text.state === "works");
+
+  // Containers but no label: the phrase may be dead, so this must not pass.
+  check("containers without the label do not pass",
+    run(textRule, `<section><h3>Something else entirely</h3></section>`)
+      .text.state === "absent",
+    JSON.stringify(run(textRule, `<section><h3>Something else entirely</h3></section>`).text));
+
+  check("no containers at all is a failure",
+    run(textRule, `<div><h3>Alex's connections you may know</h3></div>`)
+      .text.state === "no-match");
+
+  // A long caption merely using the words must not count as the label.
+  const longCaption =
+    `<section><p>${"filler ".repeat(12)}people you may know are hiring now</p></section>`;
+  check("a long body using the words is not a label",
+    run(textRule, longCaption).text.hits === 0,
+    JSON.stringify(run(textRule, longCaption).text));
+
+  /* ---- the probe must not diverge from the runtime ---- */
+
+  // A climb with no stopIfContains is a refusal in the engine, so the probe
+  // must not report it as working. It previously reported a 61% share.
+  const noStop = [{
+    id: "climb", label: "Climb", op: "HIDE",
+    ancestorHide: { anchor: ".a", maxDepth: 8, root: "#scope" },
+  }];
+  check("a climb with no stopIfContains does not pass",
+    run(noStop, `<div id="scope"><div><span class="a"></span></div></div>`).climb.state
+      !== "works",
+    JSON.stringify(run(noStop, `<div id="scope"><div><span class="a"></span></div></div>`).climb));
+
+  const withStop = [{
+    id: "climb2", label: "Climb", op: "HIDE",
+    ancestorHide: { anchor: ".a", stopIfContains: ".post", maxDepth: 8, root: "#scope" },
+  }];
+  check("a declared climb still passes",
+    run(withStop, `<div id="scope"><div><span class="a"></span></div></div>`).climb2.state
+      === "works");
+
+  // The pattern matcher must not short-circuit the phrase matcher: the runtime
+  // ORs them, so a rule carrying both keys must not read as dead.
+  const both = [{
+    id: "both", label: "Both", op: "HIDE",
+    textHide: { within: "section", pattern: "^\\d+ followers$", contains: ["suggested"] },
+  }];
+  check("a phrase match still counts when a pattern is also declared",
+    run(both, `<section><span>Suggested</span><span>hello</span></section>`).both.state
+      === "works",
+    JSON.stringify(run(both, `<section><span>Suggested</span><span>hello</span></section>`).both));
+
+  check("the pattern alone still counts",
+    run(both, `<section><span>42 followers</span></section>`).both.state === "works");
+
+  check("neither matching is still a non-match",
+    run(both, `<section><span>nothing here</span></section>`).both.state === "absent");
+
+  /* ---- a probe that cannot measure must say so ---- */
+  {
+    // Measuring without the engine would report every row as a dead selector,
+    // which is the worst thing a harness can do.
+    const saved = globalThis.UTAEngine;
+    try {
+      delete globalThis.UTAEngine;
+      stage.innerHTML = `<div id="feed"><span class="target"></span></div>`;
+      const res = globalThis.UTAProbe(
+        { app: "test", label: "Test", probes: [],
+          controls: [{ id: "x", label: "X", op: "HIDE", selectors: [".target"] }] },
+        "/"
+      );
+      check("a missing engine is an error, not a page of failures",
+        !!res.error && res.rows.length === 0, JSON.stringify(res).slice(0, 120));
+    } finally {
+      globalThis.UTAEngine = saved;
+    }
+    // And with the engine back, the same pack measures normally.
+    check("measurement resumes once the engine is present",
+      run([{ id: "x", label: "X", op: "HIDE", selectors: [".target"] }],
+          `<div><span class="target"></span></div>`).x.state === "works");
+  }
+
+  /* ---- the report must distinguish "on" from "matches" ---- */
+
+  const pair = [
+    { id: "hide_x", label: "Hide the sidebar", op: "HIDE",
+      selectors: ["#side"], conflictsWith: ["page_x"] },
+    { id: "page_x", label: "Load more for the sidebar", op: "LIMIT",
+      pagination: { item: "#side .item", anchor: "#side", loader: ["#more"] },
+      conflictsWith: ["hide_x"] },
+  ];
+  const html = `<div id="side"><span class="item"></span></div><div id="more"></div>`;
+
+  const runWith = (controls, markup, enabled, pathname = "/watch") => {
+    stage.innerHTML = markup;
+    const pack = { app: "test", label: "Test", controls, probes: [] };
+    const res = globalThis.UTAProbe(pack, pathname, enabled);
+    return { res, byId: Object.fromEntries(res.rows.map((r) => [r.id, r])) };
+  };
+
+  const bothOn = runWith(pair, html, { hide_x: true, page_x: true });
+  check("a conflicting pair that is both on is reported",
+    bothOn.res.conflicts.length === 1, JSON.stringify(bothOn.res.conflicts));
+  check("the enabled count is reported", bothOn.res.enabledCount === 2);
+  check("a row says it is on", bothOn.byId.hide_x.on === true);
+
+  // Negative control: the same pack with only one on must raise no conflict,
+  // so the warning tracks the configuration rather than the declaration.
+  const oneOn = runWith(pair, html, { hide_x: true });
+  check("one of a pair being on is not a conflict",
+    oneOn.res.conflicts.length === 0, JSON.stringify(oneOn.res.conflicts));
+  check("an off control says it is off", oneOn.byId.page_x.on === false);
+  check("the enabled count follows the map", oneOn.res.enabledCount === 1);
+
+  // A matching selector must not imply the control is on — the confusion this
+  // whole addition exists to remove.
+  check("a control can match while switched off",
+    oneOn.byId.page_x.state === "works" && oneOn.byId.page_x.on === false,
+    JSON.stringify(oneOn.byId.page_x));
+
+  check("no enabled map means nothing reads as on",
+    runWith(pair, html, undefined).res.enabledCount === 0);
+
+  /* ---- paths still gate before anything else ---- */
+
+  check("an off-path control is off-screen, not failing",
+    run([{ id: "scoped", label: "Scoped", op: "HIDE",
+           paths: ["^/mynetwork"], requires: "#feed", selectors: [".target"] }],
+        `<div></div>`, "/feed/").scoped.state === "off-screen");
+
+  document.getElementById("out").textContent =
+    `RESULT ${failures.length === 0 ? "PASS" : "FAIL"} ${pass} passed ${failures.length} failed\n` +
+    failures.map((f) => `  ${f}`).join("\n");
+})();
+</script>
+</body>
+</html>

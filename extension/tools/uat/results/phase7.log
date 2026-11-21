@@ -1,0 +1,267 @@
+########## autoplay, gesture-then-lapse ##########
+
+##### reddit #####
+  autoplay/reddit OFF lets an unasked play run       rep1 PASS paused=False t=1.96 [www.reddit.com/r/programming/]
+  autoplay/reddit ON pauses an unasked play          rep1 PASS paused=True t=0.00 (engaged play ran=True) [www.reddit.com/r/programming/]
+  autoplay/reddit ON still allows a pressed play     rep1 PASS paused=False t=1.97
+  autoplay/reddit OFF lets an unasked play run       rep2 PASS paused=False t=1.96 [www.reddit.com/r/science/]
+  autoplay/reddit ON pauses an unasked play          rep2 PASS paused=True t=0.00 (engaged play ran=True) [www.reddit.com/r/science/]
+  autoplay/reddit ON still allows a pressed play     rep2 PASS paused=False t=1.95
+  autoplay/reddit OFF lets an unasked play run       rep3 PASS paused=False t=1.96 [www.reddit.com/r/books/]
+  autoplay/reddit ON pauses an unasked play          rep3 PASS paused=True t=0.00 (engaged play ran=True) [www.reddit.com/r/books/]
+  autoplay/reddit ON still allows a pressed play     rep3 PASS paused=False t=1.96
+  autoplay/reddit OFF lets an unasked play run       rep4 PASS paused=False t=1.96 [www.reddit.com/r/history/]
+  autoplay/reddit ON pauses an unasked play          rep4 PASS paused=True t=0.00 (engaged play ran=True) [www.reddit.com/r/history/]
+  autoplay/reddit ON still allows a pressed play     rep4 PASS paused=False t=1.96
+  autoplay/reddit OFF lets an unasked play run       rep5 PASS paused=False t=1.95 [www.reddit.com/r/technology/]
+  autoplay/reddit ON pauses an unasked play          rep5 PASS paused=True t=0.00 (engaged play ran=True) [www.reddit.com/r/technology/]
+  autoplay/reddit ON still allows a pressed play     rep5 PASS paused=False t=1.96
+
+##### linkedin #####
+  autoplay/linkedin OFF lets an unasked play run     rep1 PASS paused=False t=1.97 [www.linkedin.com/feed/]
+  autoplay/linkedin ON pauses an unasked play        rep1 PASS paused=True t=0.00 (engaged play ran=True) [www.linkedin.com/feed/]
+  autoplay/linkedin ON still allows a pressed play   rep1 PASS paused=False t=1.95
+  autoplay/linkedin OFF lets an unasked play run     rep2 PASS paused=False t=1.97 [www.linkedin.com/mynetwork/]
+  autoplay/linkedin ON pauses an unasked play        rep2 PASS paused=True t=0.00 (engaged play ran=True) [www.linkedin.com/mynetwork/]
+  autoplay/linkedin ON still allows a pressed play   rep2 PASS paused=False t=1.96
+  autoplay/linkedin OFF lets an unasked play run     rep3 PASS paused=False t=1.97 [www.linkedin.com/feed/?nis=true]
+  autoplay/linkedin ON pauses an unasked play        rep3 PASS paused=True t=0.00 (engaged play ran=True) [www.linkedin.com/feed/?nis=true]
+  autoplay/linkedin ON still allows a pressed play   rep3 PASS paused=False t=1.96
+  autoplay/linkedin OFF lets an unasked play run     rep4 PASS paused=False t=1.97 [www.linkedin.com/jobs/]
+  autoplay/linkedin ON pauses an unasked play        rep4 PASS paused=True t=0.00 (engaged play ran=True) [www.linkedin.com/jobs/]
+  autoplay/linkedin ON still allows a pressed play   rep4 PASS paused=False t=1.96
+  autoplay/linkedin OFF lets an unasked play run     rep5 PASS paused=False t=1.97 [www.linkedin.com/feed/?filter=all]
+  autoplay/linkedin ON pauses an unasked play        rep5 PASS paused=True t=0.00 (engaged play ran=True) [www.linkedin.com/feed/?filter=all]
+  autoplay/linkedin ON still allows a pressed play   rep5 PASS paused=False t=1.96
+
+##### instagram #####
+  autoplay/instagram OFF lets an unasked play run    rep1 PASS paused=False t=1.95 [www.instagram.com/]
+  autoplay/instagram ON pauses an unasked play       rep1 PASS paused=True t=0.00 (engaged play ran=True) [www.instagram.com/]
+  autoplay/instagram ON still allows a pressed play  rep1 PASS paused=False t=1.96
+  autoplay/instagram OFF lets an unasked play run    rep2 PASS paused=False t=1.97 [www.instagram.com/nasa/]
+  autoplay/instagram ON pauses an unasked play       rep2 PASS paused=True t=0.00 (engaged play ran=True) [www.instagram.com/nasa/]
+  autoplay/instagram ON still allows a pressed play  rep2 PASS paused=False t=1.96
+  autoplay/instagram OFF lets an unasked play run    rep3 PASS paused=False t=0.00 [www.instagram.com/explore/]
+  autoplay/instagram ON pauses an unasked play       rep3 PASS paused=True t=0.00 (engaged play ran=True) [www.instagram.com/explore/]
+  autoplay/instagram ON still allows a pressed play  rep3 PASS paused=False t=0.00
+  autoplay/instagram OFF lets an unasked play run    rep4 PASS paused=False t=1.96 [www.instagram.com/natgeo/]
+  autoplay/instagram ON pauses an unasked play       rep4 PASS paused=True t=0.00 (engaged play ran=True) [www.instagram.com/natgeo/]
+  autoplay/instagram ON still allows a pressed play  rep4 PASS paused=False t=1.96
+  autoplay/instagram OFF lets an unasked play run    rep5 PASS paused=False t=1.96 [www.instagram.com/?hl=en]
+  autoplay/instagram ON pauses an unasked play       rep5 PASS paused=True t=0.00 (engaged play ran=True) [www.instagram.com/?hl=en]
+  autoplay/instagram ON still allows a pressed play  rep5 PASS paused=False t=1.95
+
+45 cases, 0 failures
+########## alarm cadence (time log rate) ##########
+the heartbeat as Chrome kept it: [{"name": "uta-heartbeat", "periodInMinutes": 0.25, "persistAcrossSessions": true, "scheduledTime": 1794853498667.018}]
+
+  elapsed  fires
+       20s  1
+       40s  2
+       60s  4
+       80s  5
+      100s  6
+      120s  8
+      140s  9
+      160s  10
+      180s  12
+      200s  13
+      220s  14
+      240s  16
+      260s  17
+      280s  18
+      300s  20
+
+  20 fires in 300s
+  seconds between fires: [15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0, 15.0]
+  average period kept: 15.0s; asked for 15s
+  the log adds 15s per fire, so it records 1.00 seconds per real second
+  => the period is honoured; the arithmetic is right.
+########## follow-up on the inconsistent three ##########
+##### instagram/hide_stories_tray, 10 pages #####
+  ig/hide_stories_tray               rep1  PASS       region marked 1 (story links 0)
+  ig/hide_stories_tray               rep2  NO_TARGET  no story links on this load — nothing to hide
+  ig/hide_stories_tray               rep3  PASS       region marked 1 (story links 0)
+  ig/hide_stories_tray               rep4  PASS       region marked 1 (story links 0)
+  ig/hide_stories_tray               rep5  PASS       region marked 1 (story links 0)
+  ig/hide_stories_tray               rep6  NO_TARGET  no story links on this load — nothing to hide
+  ig/hide_stories_tray               rep7  PASS       region marked 1 (story links 0)
+  ig/hide_stories_tray               rep8  PASS       region marked 1 (story links 0)
+  ig/hide_stories_tray               rep9  PASS       region marked 1 (story links 0)
+  ig/hide_stories_tray               rep10 PASS       region marked 1 (story links 0)
+
+##### linkedin/no_infinite_search, 10 queries #####
+  li/no_infinite_search              rep1  FAIL       q=test      items=3   (page has 126 componentkey rows) no pager
+  li/no_infinite_search              rep2  PASS       q=python    items=69  capped=59  pager=1
+  li/no_infinite_search              rep3  PASS       q=engineer  items=11  capped=1   pager=1
+  li/no_infinite_search              rep4  PASS       q=product   items=31  capped=21  pager=1
+  li/no_infinite_search              rep5  FAIL       q=design    items=4   (page has 129 componentkey rows) no pager
+  li/no_infinite_search              rep6  PASS       q=data      items=17  capped=7   pager=1
+  li/no_infinite_search              rep7  PASS       q=manager   items=25  capped=15  pager=1
+  li/no_infinite_search              rep8  FAIL       q=nurse     items=8   (page has 131 componentkey rows) no pager
+  li/no_infinite_search              rep9  FAIL       q=london    items=3   (page has 127 componentkey rows) no pager
+  li/no_infinite_search              rep10 FAIL       q=sales     items=10  (page has 130 componentkey rows) no pager
+
+##### reddit/hide_more_replies, most-commented post of 5 listings #####
+  rd/hide_more_replies               rep1  PASS       visible 96 -> 0 (6029 comments)
+  rd/hide_more_replies               rep2  PASS       visible 56 -> 0 (1127 comments)
+  rd/hide_more_replies               rep3  PASS       visible 43 -> 0 (767 comments)
+  rd/hide_more_replies               rep4  PASS       visible 65 -> 0 (3240 comments)
+  rd/hide_more_replies               rep5  PASS       visible 81 -> 0 (2069 comments)
+
+ig/hide_stories_tray       PASS 8  FAIL 0  NO_TARGET 2  of 10
+
+li/no_infinite_search      PASS 5  FAIL 5  NO_TARGET 0  of 10
+
+rd/hide_more_replies       PASS 5  FAIL 0  NO_TARGET 0  of 5
+########## stateful surfaces, rerun ##########
+
+== hide_search_suggestions (typed box)
+  hide_search_suggestions (typed box)            rep1 PASS visible 2 -> 0 (of 2 matched) [www.youtube.com/]
+  hide_search_suggestions (typed box)            rep2 PASS visible 2 -> 0 (of 2 matched) [www.youtube.com/?hl=en]
+  hide_search_suggestions (typed box)            rep3 PASS visible 2 -> 0 (of 2 matched) [www.youtube.com/?gl=US]
+  hide_search_suggestions (typed box)            rep4 PASS visible 2 -> 0 (of 2 matched) [www.youtube.com/?app=desktop]
+  hide_search_suggestions (typed box)            rep5 PASS visible 2 -> 0 (of 2 matched) [www.youtube.com/?persist_gl=1]
+
+== hide_endscreen (video near its end)
+  hide_endscreen (video near its end)            rep1 PASS visible 1 -> 0 (of 2 matched) [www.youtube.com/watch?v=jNQXAC9IVRw]
+  hide_endscreen (video near its end)            rep2 PASS visible 1 -> 0 (of 6 matched) [www.youtube.com/watch?v=aircAruvnKk]
+  hide_endscreen (video near its end)            rep3 PASS visible 1 -> 0 (of 3 matched) [www.youtube.com/watch?v=9bZkp7q19f0]
+  hide_endscreen (video near its end)            rep4 PASS visible 1 -> 0 (of 5 matched) [www.youtube.com/watch?v=kJQP7kiw5Fk]
+  hide_endscreen (video near its end)            rep5 PASS visible 1 -> 0 (of 6 matched) [www.youtube.com/watch?v=dQw4w9WgXcQ]
+
+== hide_carousel (a subreddit with galleries)
+  hide_carousel (a subreddit with galleries)     rep1 PASS visible 1 -> 0 (of 1 matched) [www.reddit.com/r/pics/]
+  hide_carousel (a subreddit with galleries)     rep2 PASS visible 1 -> 0 (of 1 matched) [www.reddit.com/r/aww/]
+  hide_carousel (a subreddit with galleries)     rep3 PASS visible 1 -> 0 (of 1 matched) [www.reddit.com/r/mildlyinteresting/]
+  hide_carousel (a subreddit with galleries)     rep4 PASS visible 1 -> 0 (of 1 matched) [www.reddit.com/r/itookapicture/]
+  hide_carousel (a subreddit with galleries)     rep5 PASS visible 1 -> 0 (of 1 matched) [www.reddit.com/r/food/]
+
+== hide_recent (old reddit)
+  hide_recent (old reddit)                       rep1 PASS visible 1 -> 0 (of 1 matched) [old.reddit.com/r/programming/]
+  hide_recent (old reddit)                       rep2 PASS visible 1 -> 0 (of 1 matched) [old.reddit.com/r/science/]
+  hide_recent (old reddit)                       rep3 PASS visible 1 -> 0 (of 1 matched) [old.reddit.com/r/books/]
+  hide_recent (old reddit)                       rep4 PASS visible 1 -> 0 (of 1 matched) [old.reddit.com/r/history/]
+  hide_recent (old reddit)                       rep5 PASS visible 1 -> 0 (of 1 matched) [old.reddit.com/r/technology/]
+
+== uncount (old reddit)
+  uncount (old reddit)                           rep1 PASS visible 25 -> 0 (of 25 matched) [old.reddit.com/r/programming/]
+  uncount (old reddit)                           rep2 PASS visible 25 -> 0 (of 0 matched) [old.reddit.com/r/science/]
+  uncount (old reddit)                           rep3 PASS visible 23 -> 0 (of 25 matched) [old.reddit.com/r/books/]
+  uncount (old reddit)                           rep4 PASS visible 25 -> 0 (of 25 matched) [old.reddit.com/r/history/]
+  uncount (old reddit)                           rep5 PASS visible 25 -> 0 (of 25 matched) [old.reddit.com/r/technology/]
+
+25 cases, 0 failures
+########## redirects + shorts swipe, rerun ##########
+
+##### redirects #####
+  redirect/redirect_shorts OFF stays put     rep1 PASS https://www.youtube.com/shorts/UE6J-XG6I4M  <- www.youtube.com/shorts/UE6J-XG6I4M
+  redirect/redirect_shorts OFF stays put     rep2 PASS https://www.youtube.com/shorts/ZtUSrH9lFlc  <- www.youtube.com/shorts/ZtUSrH9lFlc
+  redirect/redirect_shorts OFF stays put     rep3 PASS https://www.youtube.com/shorts/Ksu3xcjqVPo  <- www.youtube.com/shorts/Ksu3xcjqVPo
+  redirect/redirect_shorts OFF stays put     rep4 PASS https://www.youtube.com/shorts/W-pGBCr7o6Y  <- www.youtube.com/shorts/W-pGBCr7o6Y
+  redirect/redirect_shorts OFF stays put     rep5 PASS https://www.youtube.com/shorts/6x1kM2Kf8gE  <- www.youtube.com/shorts/6x1kM2Kf8gE
+  redirect/redirect_shorts ON rewrites       rep1 PASS https://www.youtube.com/watch?v=UE6J-XG6I4M settled=True hist=2  <- www.youtube.com/shorts/UE6J-XG
+  redirect/redirect_shorts ON rewrites       rep2 PASS https://www.youtube.com/watch?v=ZtUSrH9lFlc settled=True hist=2  <- www.youtube.com/shorts/ZtUSrH9
+  redirect/redirect_shorts ON rewrites       rep3 PASS https://www.youtube.com/watch?v=Ksu3xcjqVPo settled=True hist=2  <- www.youtube.com/shorts/Ksu3xcj
+  redirect/redirect_shorts ON rewrites       rep4 PASS https://www.youtube.com/watch?v=W-pGBCr7o6Y settled=True hist=2  <- www.youtube.com/shorts/W-pGBCr
+  redirect/redirect_shorts ON rewrites       rep5 PASS https://www.youtube.com/watch?v=6x1kM2Kf8gE settled=True hist=2  <- www.youtube.com/shorts/6x1kM2K
+  redirect/force_old_reddit OFF stays put    rep1 PASS https://www.reddit.com/r/programming/  <- www.reddit.com/r/programming/
+  redirect/force_old_reddit OFF stays put    rep2 PASS https://www.reddit.com/r/science/  <- www.reddit.com/r/science/
+  redirect/force_old_reddit OFF stays put    rep3 PASS https://www.reddit.com/  <- www.reddit.com/
+  redirect/force_old_reddit OFF stays put    rep4 PASS https://www.reddit.com/r/books/  <- www.reddit.com/r/books/
+  redirect/force_old_reddit OFF stays put    rep5 PASS https://www.reddit.com/r/technology/  <- www.reddit.com/r/technology/
+  redirect/force_old_reddit ON rewrites      rep1 PASS https://old.reddit.com/r/programming/ settled=True hist=2  <- www.reddit.com/r/programming/
+  redirect/force_old_reddit ON rewrites      rep2 PASS https://old.reddit.com/r/science/ settled=True hist=2  <- www.reddit.com/r/science/
+  redirect/force_old_reddit ON rewrites      rep3 PASS https://old.reddit.com/ settled=True hist=2  <- www.reddit.com/
+  redirect/force_old_reddit ON rewrites      rep4 PASS https://old.reddit.com/r/books/ settled=True hist=2  <- www.reddit.com/r/books/
+  redirect/force_old_reddit ON rewrites      rep5 PASS https://old.reddit.com/r/technology/ settled=True hist=2  <- www.reddit.com/r/technology/
+  redirect/land_on_messaging OFF stays put   rep1 PASS https://www.linkedin.com/feed/  <- www.linkedin.com/feed/
+  redirect/land_on_messaging OFF stays put   rep2 PASS https://www.linkedin.com/feed/  <- www.linkedin.com/
+  redirect/land_on_messaging OFF stays put   rep3 PASS https://www.linkedin.com/feed/  <- www.linkedin.com/feed/foryou/
+  redirect/land_on_messaging OFF stays put   rep4 PASS https://www.linkedin.com/feed/  <- www.linkedin.com/feed/?nis=true
+  redirect/land_on_messaging OFF stays put   rep5 PASS https://www.linkedin.com/feed/  <- www.linkedin.com/feed/
+  redirect/land_on_messaging ON rewrites     rep1 PASS https://www.linkedin.com/messaging/ settled=True hist=2  <- www.linkedin.com/feed/
+  redirect/land_on_messaging ON rewrites     rep2 PASS https://www.linkedin.com/messaging/ settled=True hist=2  <- www.linkedin.com/
+  redirect/land_on_messaging ON rewrites     rep3 PASS https://www.linkedin.com/messaging/ settled=True hist=2  <- www.linkedin.com/feed/foryou/
+  redirect/land_on_messaging ON rewrites     rep4 PASS https://www.linkedin.com/messaging/ settled=True hist=2  <- www.linkedin.com/feed/?nis=tru
+  redirect/land_on_messaging ON rewrites     rep5 PASS https://www.linkedin.com/messaging/ settled=True hist=2  <- www.linkedin.com/feed/
+  redirect/land_on_dms OFF stays put         rep1 PASS https://www.instagram.com/  <- www.instagram.com/
+  redirect/land_on_dms OFF stays put         rep2 PASS https://www.instagram.com/?hl=en  <- www.instagram.com/?hl=en
+  redirect/land_on_dms OFF stays put         rep3 PASS https://www.instagram.com/?x=1  <- www.instagram.com/?x=1
+  redirect/land_on_dms OFF stays put         rep4 PASS https://www.instagram.com/?theme=light  <- www.instagram.com/?theme=light
+  redirect/land_on_dms OFF stays put         rep5 PASS https://www.instagram.com/?v=2  <- www.instagram.com/?v=2
+  redirect/land_on_dms ON rewrites           rep1 PASS https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/
+  redirect/land_on_dms ON rewrites           rep2 PASS https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?hl=en
+  redirect/land_on_dms ON rewrites           rep3 PASS https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?x=1
+  redirect/land_on_dms ON rewrites           rep4 PASS https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?theme=light
+  redirect/land_on_dms ON rewrites           rep5 PASS https://www.instagram.com/direct/inbox/ settled=True hist=2  <- www.instagram.com/?v=2
+
+40 cases, 0 failures
+
+=== youtube / shorts (12 controls) ===
+  rep1 url: https://www.youtube.com/shorts/UE6J-XG6I4M
+  rep1 hide_shorts                PASS      rev=True  visible 1 -> 0 -> 1
+  rep1 no_shorts_swipe            PASS      rev=True  frozen 2 -> 0
+  rep1 hide_endscreen             NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep1 no_hover_preview           NO_TARGET rev=None  selectors match 3 elements but none visible with the control off
+  rep1 hide_comments              NO_TARGET rev=None  selectors match 3 elements but none visible with the control off
+  rep1 hide_live_chat             NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep1 hide_notifications         PASS      rev=True  visible 1 -> 0 -> 1
+  rep1 hide_search_suggestions    NO_TARGET rev=None  selectors match 2 elements but none visible with the control off
+  rep1 blur_media                 PASS      rev=True  filtered 0/4 -> 4/4 -> 0
+  rep1 grey_media                 PASS      rev=True  filtered 0/4 -> 4/4 -> 0
+  rep1 uncount_views              NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep1 uncount_subs               NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep2 url: https://www.youtube.com/shorts/ZtUSrH9lFlc
+  rep2 hide_shorts                PASS      rev=True  visible 1 -> 0 -> 1
+  rep2 no_shorts_swipe            PASS      rev=True  frozen 1 -> 0
+  rep2 hide_endscreen             NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep2 no_hover_preview           NO_TARGET rev=None  selectors match 3 elements but none visible with the control off
+  rep2 hide_comments              NO_TARGET rev=None  selectors match 2 elements but none visible with the control off
+  rep2 hide_live_chat             NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep2 hide_notifications         PASS      rev=True  visible 1 -> 0 -> 1
+  rep2 hide_search_suggestions    NO_TARGET rev=None  selectors match 2 elements but none visible with the control off
+  rep2 blur_media                 PASS      rev=True  filtered 0/2 -> 2/2 -> 0
+  rep2 grey_media                 PASS      rev=True  filtered 0/2 -> 2/2 -> 0
+  rep2 uncount_views              NO_TARGET rev=None  selectors match 0 elements on this page
+  rep2 uncount_subs               NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep3 url: https://www.youtube.com/shorts/Ksu3xcjqVPo
+  rep3 hide_shorts                PASS      rev=True  visible 1 -> 0 -> 1
+  rep3 no_shorts_swipe            PASS      rev=True  frozen 1 -> 0
+  rep3 hide_endscreen             NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep3 no_hover_preview           NO_TARGET rev=None  selectors match 3 elements but none visible with the control off
+  rep3 hide_comments              NO_TARGET rev=None  selectors match 2 elements but none visible with the control off
+  rep3 hide_live_chat             NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep3 hide_notifications         PASS      rev=True  visible 1 -> 0 -> 1
+  rep3 hide_search_suggestions    NO_TARGET rev=None  selectors match 2 elements but none visible with the control off
+  rep3 blur_media                 PASS      rev=True  filtered 0/2 -> 2/2 -> 0
+  rep3 grey_media                 PASS      rev=True  filtered 0/2 -> 2/2 -> 0
+  rep3 uncount_views              NO_TARGET rev=None  selectors match 0 elements on this page
+  rep3 uncount_subs               NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep4 url: https://www.youtube.com/shorts/W-pGBCr7o6Y
+  rep4 hide_shorts                PASS      rev=True  visible 1 -> 0 -> 1
+  rep4 no_shorts_swipe            PASS      rev=True  frozen 1 -> 0
+  rep4 hide_endscreen             NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep4 no_hover_preview           NO_TARGET rev=None  selectors match 3 elements but none visible with the control off
+  rep4 hide_comments              NO_TARGET rev=None  selectors match 2 elements but none visible with the control off
+  rep4 hide_live_chat             NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep4 hide_notifications         PASS      rev=True  visible 1 -> 0 -> 1
+  rep4 hide_search_suggestions    NO_TARGET rev=None  selectors match 2 elements but none visible with the control off
+  rep4 blur_media                 PASS      rev=True  filtered 0/2 -> 2/2 -> 0
+  rep4 grey_media                 PASS      rev=True  filtered 0/2 -> 2/2 -> 0
+  rep4 uncount_views              NO_TARGET rev=None  selectors match 0 elements on this page
+  rep4 uncount_subs               NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep5 url: https://www.youtube.com/shorts/6x1kM2Kf8gE
+  rep5 hide_shorts                PASS      rev=True  visible 1 -> 0 -> 1
+  rep5 no_shorts_swipe            PASS      rev=True  frozen 1 -> 0
+  rep5 hide_endscreen             NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep5 no_hover_preview           NO_TARGET rev=None  selectors match 3 elements but none visible with the control off
+  rep5 hide_comments              NO_TARGET rev=None  selectors match 2 elements but none visible with the control off
+  rep5 hide_live_chat             NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+  rep5 hide_notifications         PASS      rev=True  visible 1 -> 0 -> 1
+  rep5 hide_search_suggestions    NO_TARGET rev=None  selectors match 2 elements but none visible with the control off
+  rep5 blur_media                 PASS      rev=True  filtered 0/2 -> 2/2 -> 0
+  rep5 grey_media                 PASS      rev=True  filtered 0/2 -> 2/2 -> 0
+  rep5 uncount_views              NO_TARGET rev=None  selectors match 0 elements on this page
+  rep5 uncount_subs               NO_TARGET rev=None  selectors match 1 elements but none visible with the control off
+##### PHASE7 DONE #####

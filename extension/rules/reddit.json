@@ -1,0 +1,380 @@
+{
+  "app": "reddit",
+  "label": "Reddit",
+  "matches": [
+    "www.reddit.com",
+    "old.reddit.com",
+    "reddit.com",
+    "sh.reddit.com"
+  ],
+  "controls": [
+    {
+      "id": "force_old_reddit",
+      "op": "REDIRECT",
+      "label": "Use old.reddit.com",
+      "screens": [
+        "home",
+        "post",
+        "subreddit"
+      ],
+      "hostRedirect": {
+        "fromHosts": [
+          "www.reddit.com",
+          "reddit.com",
+          "sh.reddit.com"
+        ],
+        "toHost": "old.reddit.com"
+      },
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_home_feed",
+      "op": "HIDE",
+      "label": "Hide the home feed",
+      "screens": [
+        "home"
+      ],
+      "paths": [
+        "^/$",
+        "^/(new|hot|rising|controversial|top)/?$"
+      ],
+      "selectors": [
+        "shreddit-feed",
+        "#siteTable"
+      ],
+      "sourced": true,
+      "tiers": [
+        "standard",
+        "strict"
+      ],
+      "conflictsWith": [
+        "no_infinite_feed"
+      ]
+    },
+    {
+      "id": "hide_aggregated",
+      "op": "HIDE",
+      "label": "Hide r/popular and r/all",
+      "screens": [
+        "home",
+        "subreddit"
+      ],
+      "selectors": [
+        "a[href^='/r/popular']",
+        "a[href^='/r/all']",
+        "#sr-header-area a[href*='/r/popular']",
+        "#sr-header-area a[href*='/r/all']"
+      ],
+      "sourced": true,
+      "tiers": [
+        "standard",
+        "strict"
+      ],
+      "evidence": "measured on the signed-in site 2026-11-05 via tools/cdp.py: works on old.reddit, whose #sr-header-area still carries the Popular and All links. New Reddit serves no /r/popular or /r/all link anywhere in the document, before or after opening the collapsed navigation, so there is nothing to match there. The selector no longer requires reddit-sidebar-nav ancestry so it matches wherever the links appear"
+    },
+    {
+      "id": "no_infinite_feed",
+      "op": "LIMIT",
+      "label": "Replace infinite scroll with a Load more button",
+      "evidence": "shreddit-async-loader was measured and rejected: it wraps the content it loads, so hiding it would hide loaded posts too.; scoped away from comment pages \u2014 measured there as 1 post, 20 nudges and no growth on 3 of 3 attempts, which is a page with nothing to fetch rather than a broken cap The pagination box is placed against this when the surface has rendered nothing yet: measured 2026-11-10, ytd-comments is present with 0 comment threads and #related with none loaded, so a box can be offered before the first batch exists.; the loader was scoped to the feed 2026-11-11. The bare 'faceplate-loader' is Reddit's generic component loader for the whole page: 58 matches on /r/programming/, named HeaderLarge_*, SearchInputDesktop_*, HeaderActionItemChat_* and PaidUaThirdPartyAdPixel_*, of which only 6 sit inside shreddit-feed. Sealing it hid Reddit's header and search box whenever the cap was in force \u2014 the same shape as YouTube's bare continuation selector, which stopped comments loading.",
+      "screens": [
+        "home",
+        "subreddit"
+      ],
+      "sourced": true,
+      "tiers": [
+        "light"
+      ],
+      "pagination": {
+        "item": "shreddit-post, #siteTable .thing",
+        "loader": [
+          "shreddit-feed faceplate-loader",
+          "shreddit-feed faceplate-partial[loading='lazy']"
+        ],
+        "label": "Load more",
+        "pageSize": 10,
+        "maxPages": 10,
+        "anchor": "shreddit-feed, #siteTable",
+        "container": "shreddit-feed, #siteTable"
+      },
+      "conflictsWith": [
+        "hide_home_feed"
+      ],
+      "usesFeedSetting": true,
+      "paths": [
+        "^/$",
+        "^/r/[^/]+/?$",
+        "^/r/[^/]+/(new|hot|rising|controversial|top)/?$",
+        "^/(new|hot|rising|controversial|top)/?$"
+      ]
+    },
+    {
+      "id": "hide_carousel",
+      "op": "HIDE",
+      "label": "Hide the gallery carousel",
+      "screens": [
+        "home",
+        "subreddit"
+      ],
+      "selectors": [
+        "shreddit-gallery-carousel"
+      ],
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_games_drawer",
+      "op": "HIDE",
+      "label": "Hide the games drawer",
+      "screens": [
+        "home",
+        "subreddit",
+        "post"
+      ],
+      "selectors": [
+        "faceplate-tracker[noun='games_drawer']",
+        "faceplate-tracker[noun='games_drawer'] + hr"
+      ],
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_recent",
+      "op": "HIDE",
+      "label": "Hide Recently viewed",
+      "screens": [
+        "home",
+        "subreddit",
+        "post"
+      ],
+      "selectors": [
+        "recent-posts",
+        "div.spacer:has(div.sidecontentbox)"
+      ],
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_sidebars",
+      "op": "HIDE",
+      "label": "Hide both sidebars",
+      "screens": [
+        "home",
+        "subreddit",
+        "post"
+      ],
+      "selectors": [
+        "reddit-sidebar-nav",
+        "div.side",
+        "#right-sidebar-contents"
+      ],
+      "sourced": true,
+      "tiers": [
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_sort_tabs",
+      "op": "HIDE",
+      "label": "Hide the sort controls",
+      "evidence": "New Reddit ships this as shreddit-sort-dropdown; old.reddit uses ul.tabmenu.",
+      "screens": [
+        "home",
+        "subreddit"
+      ],
+      "selectors": [
+        "shreddit-sort-dropdown",
+        "ul.tabmenu",
+        "#sr-header-area"
+      ],
+      "sourced": true,
+      "tiers": [
+        "strict"
+      ]
+    },
+    {
+      "id": "collapse_comments",
+      "op": "HIDE",
+      "label": "Collapse comments",
+      "evidence": "The comment tree measured 81.",
+      "screens": [
+        "post"
+      ],
+      "paths": [
+        "/comments/"
+      ],
+      "selectors": [
+        "shreddit-comment-tree",
+        ".commentarea > .nestedlisting"
+      ],
+      "sourced": true,
+      "tiers": [
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_more_replies",
+      "op": "HIDE",
+      "label": "Hide More replies",
+      "screens": [
+        "post"
+      ],
+      "selectors": [
+        "faceplate-partial[loading='action'][method='post'][slot='children']",
+        ".morecomments"
+      ],
+      "sourced": true,
+      "tiers": [
+        "strict"
+      ],
+      "paths": [
+        "/comments/"
+      ],
+      "requires": "shreddit-comment-tree, .commentarea",
+      "evidence": "measured on the signed-in site 2026-11-05 via tools/cdp.py eval; 26 matches on a comment page, every one reading 'N more replies'; the old src*='more-comments' form is gone. Scoped to comment pages because the same partial shape is used for other actions elsewhere"
+    },
+    {
+      "id": "no_autoplay",
+      "op": "DISABLE",
+      "label": "Turn off media autoplay",
+      "screens": [
+        "home",
+        "subreddit",
+        "post"
+      ],
+      "stopAutoplay": true,
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "blur_media",
+      "op": "DEGRADE",
+      "degrade": [
+        "blur"
+      ],
+      "label": "Blur images and video",
+      "screens": [
+        "home",
+        "subreddit",
+        "post"
+      ],
+      "selectors": [
+        "shreddit-post img",
+        "a.thumbnail img",
+        "shreddit-aspect-ratio img",
+        "img[alt]:not([alt=''])",
+        "shreddit-media-lightbox-listener img",
+        "video"
+      ],
+      "sourced": true,
+      "tiers": [
+        "strict"
+      ]
+    },
+    {
+      "id": "grey_media",
+      "op": "DEGRADE",
+      "degrade": [
+        "grey"
+      ],
+      "label": "Grey out images and video",
+      "screens": [
+        "home",
+        "subreddit",
+        "post"
+      ],
+      "selectors": [
+        "shreddit-post img",
+        "a.thumbnail img",
+        "shreddit-aspect-ratio img",
+        "img[alt]:not([alt=''])",
+        "shreddit-media-lightbox-listener img",
+        "video"
+      ],
+      "sourced": true,
+      "tiers": [
+        "strict"
+      ]
+    },
+    {
+      "id": "uncount",
+      "op": "UNCOUNT",
+      "label": "Hide scores and karma",
+      "evidence": "Scores render as faceplate-number elements in the light DOM for posts. Comment scores could not be reached: the number is absent from the served markup (the value exists only as a score=\"...\" attribute) and is drawn client-side after hydration, so a static capture cannot validate it and page CSS may not be able to reach it at all.",
+      "screens": [
+        "home",
+        "subreddit",
+        "post"
+      ],
+      "selectors": [
+        "shreddit-post faceplate-number",
+        "shreddit-post [slot='vote-button-group'] faceplate-number",
+        ".score.unvoted",
+        "span.karma"
+      ],
+      "sourced": true,
+      "tiers": [
+        "strict"
+      ]
+    }
+  ],
+  "validateUrls": [
+    "https://www.reddit.com/",
+    "https://www.reddit.com/r/programming/",
+    "https://www.reddit.com/r/programming/comments/1xft3w2/why_is_it_so_expensive_to_send_an_email/",
+    "https://old.reddit.com/r/programming/comments/1xft3w2/why_is_it_so_expensive_to_send_an_email/",
+    "https://old.reddit.com/r/programming/",
+    "https://www.reddit.com/new/",
+    "https://www.reddit.com/r/programming/new/"
+  ],
+  "probes": [
+    "shreddit-feed",
+    "shreddit-post",
+    "#siteTable",
+    ".thing",
+    "shreddit-comment",
+    "faceplate-number",
+    "faceplate-loader",
+    "shreddit-async-loader",
+    "reddit-sidebar-nav",
+    "div.side",
+    "shreddit-sort-dropdown",
+    "main",
+    "article"
+  ],
+  "discover": [
+    {
+      "from": "https://www.reddit.com/",
+      "pick": "a[href*='/comments/']",
+      "count": 3
+    },
+    {
+      "from": "https://www.reddit.com/r/all/",
+      "pick": "a[href*='/r/'][href*='/comments/']",
+      "count": 2
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>redirect destination test</title>
+</head>
+<body>
+<pre id="out">running</pre>
+
+<script src="../src/shared/engine.js"></script>
+<script src="fixtures/content-harness.js"></script>
+<script>
+/**
+ * A REDIRECT whose destination is a query, driven by navigating this page.
+ *
+ * Nothing short of a real navigation can check this. The engine decides where
+ * to go; whether that decision terminates depends on what the content script
+ * passes it and on what the url looks like once the browser has been there. A
+ * target resolved against the pathname alone is still resolved on arrival, so
+ * every arrival redirects again — and an infinite reload is invisible to a
+ * suite that calls resolveRedirect directly.
+ *
+ * The failure shows as this page never reporting, or reporting FAIL from the
+ * load that finds itself off the expected sequence.
+ */
+globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
+  { id: "land_on_following", op: "REDIRECT", label: "Land on the chronological feed",
+    sourced: false, tiers: [],
+    redirect: { from: globalThis.UTAHarness.HERE, to: location.pathname + "?variant=following" } },
+]);
+</script>
+<script src="../src/content/apply.js"></script>
+<script>
+(async () => {
+  const enable = globalThis.UTA_ENABLE;
+  const sleep = globalThis.UTAHarness.sleep;
+  const out = document.getElementById("out");
+
+  let pass = 0;
+  const failures = [];
+  const check = (name, cond, detail) => {
+    if (cond) pass++; else failures.push(detail ? `${name} — ${detail}` : name);
+  };
+  const report = () => {
+    const verdict = failures.length === 0 ? "PASS" : "FAIL";
+    out.textContent =
+      `RESULT ${verdict} ${pass} passed ${failures.length} failed\n` +
+      failures.map((f) => `FAILURE ${f}`).join("\n");
+  };
+  const fail = (note) => {
+    failures.push(note);
+    report();
+  };
+
+  const loads = Number(sessionStorage.getItem("uta.loads") || "0") + 1;
+  sessionStorage.setItem("uta.loads", String(loads));
+  const afterSpaNav = sessionStorage.getItem("uta.spa") === "1";
+
+  // A loop stops here rather than running until the time budget expires, so the
+  // failure is reported instead of looking like a page that never finished.
+  if (loads > 3) {
+    fail(`the page has loaded ${loads} times: the redirect is reloading in a loop`);
+    return;
+  }
+
+  if (loads === 1) {
+    await enable(["land_on_following"], 900);
+    fail("the redirect to a query destination never fired");
+    return;
+  }
+
+  if (!afterSpaNav) {
+    // The destination. Turning the control on again here must be a no-op: the
+    // url already is the target, and location.replace on the same url reloads.
+    await enable(["land_on_following"], 700);
+    sessionStorage.setItem("uta.spa", "1");
+    /* The site's own navigation back to Home drops the parameter — after
+     * Instagram's `history.pushState({}, '', '/')` the url is a bare `/` — so
+     * the redirect has to act on an in-app navigation and not only on a load. */
+    history.pushState({}, "", location.pathname);
+    await sleep(900);
+    fail("the redirect did not re-fire after an in-app navigation dropped the query");
+    return;
+  }
+
+  check("the redirect reaches a query destination", location.search === "?variant=following",
+    `landed on ${location.search || "(no query)"}`);
+  check("arriving at the destination does not redirect again", loads === 3,
+    `the destination loaded ${loads} times, so it redirected itself`);
+  check("the redirect re-fires when an in-app navigation drops the parameter",
+    location.search === "?variant=following", "the reader was left on the algorithmic feed");
+  check("the engine agrees the target is reached",
+    globalThis.UTAEngine.resolveRedirect(
+      [{ from: globalThis.UTAHarness.HERE, to: location.pathname + "?variant=following" }],
+      location.pathname + location.search
+    ) === null, "resolveRedirect still wants to move a page that is already there");
+  report();
+})();
+</script>
+</body>
+</html>

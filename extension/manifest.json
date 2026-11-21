@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "UnTrap for All",
+  "version": "0.13.0",
+  "description": "Put friction back into YouTube, Reddit, LinkedIn and Instagram. Adds steps, never refuses you.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "webNavigation",
+    "alarms",
+    "scripting"
+  ],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.reddit.com/*",
+    "*://*.linkedin.com/*",
+    "*://*.instagram.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background/sw.js"
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "UnTrap for All",
+    "default_popup": "src/popup/popup.html"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "rules/*.json"
+      ],
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.reddit.com/*",
+        "*://*.linkedin.com/*",
+        "*://*.instagram.com/*"
+      ]
+    }
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.youtube.com/*",
+        "*://*.reddit.com/*",
+        "*://*.linkedin.com/*",
+        "*://*.instagram.com/*"
+      ],
+      "js": [
+        "rules/bundle.js",
+        "src/shared/engine.js",
+        "src/shared/store.js",
+        "src/content/apply.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}

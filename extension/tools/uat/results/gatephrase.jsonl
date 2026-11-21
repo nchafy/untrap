@@ -1,0 +1,15 @@
+{"case": "gate/phrase is the one the reader wrote", "rep": 1, "status": "PASS", "detail": "heading='You wrote this for yourself' ask='\u201cwhat are you here for?\u201d'"}
+{"case": "gate/phrase takes any real answer", "rep": 1, "status": "PASS", "detail": "2 chars disabled=True, real answer disabled=False"}
+{"case": "gate/phrase lets through", "rep": 1, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate"}
+{"case": "gate/phrase is the one the reader wrote", "rep": 2, "status": "PASS", "detail": "heading='You wrote this for yourself' ask='\u201cwhat are you here for?\u201d'"}
+{"case": "gate/phrase takes any real answer", "rep": 2, "status": "PASS", "detail": "2 chars disabled=True, real answer disabled=False"}
+{"case": "gate/phrase lets through", "rep": 2, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate"}
+{"case": "gate/phrase is the one the reader wrote", "rep": 3, "status": "PASS", "detail": "heading='You wrote this for yourself' ask='\u201cwhat are you here for?\u201d'"}
+{"case": "gate/phrase takes any real answer", "rep": 3, "status": "PASS", "detail": "2 chars disabled=True, real answer disabled=False"}
+{"case": "gate/phrase lets through", "rep": 3, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate"}
+{"case": "gate/phrase is the one the reader wrote", "rep": 4, "status": "PASS", "detail": "heading='You wrote this for yourself' ask='\u201cwhat are you here for?\u201d'"}
+{"case": "gate/phrase takes any real answer", "rep": 4, "status": "PASS", "detail": "2 chars disabled=True, real answer disabled=False"}
+{"case": "gate/phrase lets through", "rep": 4, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate"}
+{"case": "gate/phrase is the one the reader wrote", "rep": 5, "status": "PASS", "detail": "heading='You wrote this for yourself' ask='\u201cwhat are you here for?\u201d'"}
+{"case": "gate/phrase takes any real answer", "rep": 5, "status": "PASS", "detail": "2 chars disabled=True, real answer disabled=False"}
+{"case": "gate/phrase lets through", "rep": 5, "status": "PASS", "detail": "chrome-extension://pahdhpiefgdlmefegncgblmjmnleclik/src/gate"}

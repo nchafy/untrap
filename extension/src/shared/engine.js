@@ -1,0 +1,974 @@
+/**
+ * The operator engine. Knows nothing app-specific — everything comes from rules/<app>.json.
+ *
+ * Most operators compile to CSS so they can be injected before first paint: a shortcut
+ * visible for 200ms is a shortcut that fired. Only REDIRECT and parts of DISABLE need JS.
+ */
+
+const OPS = ["HIDE", "LIMIT", "DEGRADE", "UNCOUNT", "DISABLE", "REDIRECT"];
+
+/** Operators that are pure CSS, and therefore safe to apply at document_start. */
+const CSS_OPS = new Set(["HIDE", "LIMIT", "DEGRADE", "UNCOUNT"]);
+
+/**
+ * A control applies to a page when it is enabled, its operator is the one asked for,
+ * and either it declares no paths or one of them matches. Path regexes are matched
+ * against pathname only, so query strings never change whether a control fires.
+ */
+function controlApplies(control, pathname) {
+  if (!control.paths || control.paths.length === 0) return true;
+  return control.paths.some((p) => {
+    try {
+      return new RegExp(p).test(pathname);
+    } catch {
+      return false; // a malformed rule must never break the page
+    }
+  });
+}
+
+function declarationsFor(op) {
+  switch (op) {
+    case "HIDE":
+    case "LIMIT":
+    case "UNCOUNT":
+      return "display:none !important";
+    default:
+      return null; // DEGRADE is handled separately — see degradeBlocks
+  }
+}
+
+/**
+ * DEGRADE needs merging rather than appending. Blur and grey are separate controls,
+ * but CSS `filter` is a single property: two rules on the same selector would not
+ * combine, the later one would simply win. So every enabled degrade control is
+ * collected per selector list and emitted as one declaration.
+ */
+function degradeBlocks(pack, enabled, pathname, settings) {
+  const groups = new Map(); // joined selectors -> { blur, grey, ids[] }
+
+  for (const control of pack.controls) {
+    if (control.op !== "DEGRADE") continue;
+    if (!enabled[control.id]) continue;
+    if (!controlApplies(control, pathname)) continue;
+    if (!Array.isArray(control.selectors) || !control.selectors.length) continue;
+
+    const key = control.selectors.join(",\n");
+    const group = groups.get(key) || { blur: false, grey: false, ids: [] };
+    const effects = control.degrade || ["blur", "grey"]; // older packs meant both
+    if (effects.includes("blur")) group.blur = true;
+    if (effects.includes("grey")) group.grey = true;
+    group.ids.push(control.id);
+    groups.set(key, group);
+  }
+
+  const blurPx = Number.isFinite(settings?.blurPx) ? settings.blurPx : 6;
+  const opacity = Number.isFinite(settings?.degradeOpacity) ? settings.degradeOpacity : 0.55;
+  const out = [];
+
+  for (const [selectors, group] of groups) {
+    const filters = [];
+    if (group.grey) filters.push("grayscale(1)");
+    if (group.blur) filters.push(`blur(${blurPx}px)`);
+    if (!filters.length) continue;
+
+    const decls = [`filter:${filters.join(" ")} !important`];
+    // Opacity rides with blur: both are about obscuring. Grey alone only desaturates.
+    if (group.blur) decls.push(`opacity:${opacity} !important`);
+    out.push(`/* ${group.ids.join(" + ")} */\n${selectors} { ${decls.join(";")} }`);
+  }
+  return out;
+}
+
+/**
+ * Compile the enabled controls of one rule pack into a single stylesheet.
+ * Returns "" when nothing applies, so callers can skip injection entirely.
+ */
+function compileCss(pack, enabled, pathname, settings = {}) {
+  if (!pack || !Array.isArray(pack.controls)) return "";
+  const blocks = [];
+
+  for (const control of pack.controls) {
+    if (!enabled[control.id]) continue;
+    if (!CSS_OPS.has(control.op)) continue;
+    if (!controlApplies(control, pathname)) continue;
+
+    const decl = declarationsFor(control.op);
+
+    if (decl && Array.isArray(control.selectors) && control.selectors.length) {
+      blocks.push(`/* ${control.id} */\n${control.selectors.join(",\n")} { ${decl} }`);
+    }
+
+    // A count cap is also CSS: hide everything past the Nth sibling. No counters needed.
+    //
+    // :nth-of-type is the default rather than :nth-child because feeds interleave
+    // kinds of child — a shelf, an ad, a row — and :nth-child counts every sibling,
+    // so one non-matching element above the list shifts the whole cap. Pass
+    // "type":"child" to opt into sibling counting where that is genuinely wanted.
+    for (const cap of [].concat(control.nth || [])) {
+      if (!cap || !cap.selector || !Number.isFinite(cap.after)) continue;
+      const fn = cap.type === "child" ? "nth-child" : "nth-of-type";
+      blocks.push(
+        `/* ${control.id} cap */\n${cap.selector}:${fn}(n+${cap.after + 1}) { display:none !important }`
+      );
+    }
+  }
+
+  blocks.push(...degradeBlocks(pack, enabled, pathname, settings));
+
+  return blocks.join("\n\n");
+}
+
+/**
+ * Some surfaces can only be identified by their wording. Instagram's in-feed
+ * suggested posts are ordinary articles carrying no distinguishing attribute or
+ * link — the only thing marking them is the phrase "Suggested for you" in the
+ * header. CSS has no text selector, so these are matched here instead.
+ *
+ * Only the opening slice of the element's text is considered, so a post whose
+ * caption happens to use the phrase is not swept up with the labels.
+ */
+
+/**
+ * Find the region an element belongs to, without knowing what it is called.
+ *
+ * Instagram's stories tray is a case where a selector cannot work: the markup is
+ * generated classes that change, and every structural guess has been wrong. But the
+ * tray is knowable by what it does not contain. Starting from a story link, climb
+ * while each parent still holds no excluded element — a feed post — and the highest
+ * such ancestor is the tray. It cannot be the feed wrapper, because that holds posts.
+ *
+ * Returns the element to hide, or null when the climb cannot start safely.
+ */
+function ancestorToHide(anchor, excludeSelector, maxDepth = 8, root = document.body) {
+  if (!anchor || !excludeSelector) return null;
+  let node = anchor;
+  let best = null;
+  for (let depth = 0; depth < maxDepth; depth++) {
+    const parent = node.parentElement;
+    if (!parent || parent === root || parent === document.documentElement) break;
+    let excluded = false;
+    try {
+      // `matches` as well as `querySelector`: an element is not its own descendant,
+      // so without the first check a link inside a post would hide that post.
+      excluded = parent.matches(excludeSelector) || !!parent.querySelector(excludeSelector);
+    } catch {
+      break;
+    }
+    if (excluded) break; // one step too far: this is the feed, not the tray
+    best = parent;
+    node = parent;
+  }
+  return best;
+}
+
+/**
+ * Some surfaces can only be identified by their wording. Instagram's in-feed
+ * suggested posts are ordinary articles carrying no distinguishing attribute or
+ * link — the only thing marking them is the phrase "Suggested for you" in the
+ * header. CSS has no text selector, so these are matched here instead.
+ *
+ * Only the opening slice of the element's text is considered, so a post whose
+ * caption happens to use the phrase is not swept up with the labels.
+ */
+function matchesText(text, phrases, headChars = 220) {
+  if (!text || !Array.isArray(phrases)) return false;
+  const head = text.slice(0, headChars).toLowerCase();
+  return phrases.some((p) => p && head.includes(String(p).toLowerCase()));
+}
+
+/**
+ * Find the label as its own element, wherever it sits.
+ *
+ * Reading the first N characters of a post assumes the label appears near the
+ * top, and on LinkedIn it does not — it is a short element that can sit below a
+ * long actor headline, or head a run of suggested posts. Looking for a short
+ * element whose whole text is the label finds it by position-independent means,
+ * and the length ceiling keeps a long caption that merely uses the word out of it.
+ */
+function hasLabelElement(root, phrases, maxLabelChars = 48) {
+  if (!root || !Array.isArray(phrases) || !phrases.length) return false;
+  const wanted = phrases.filter(Boolean).map((p) => String(p).toLowerCase());
+  let nodes;
+  try {
+    nodes = root.querySelectorAll("span, div, p, h1, h2, h3, h4, a, strong, b, button");
+  } catch {
+    return false;
+  }
+  // root included: sometimes the container *is* the label. LinkedIn's
+  // collapse_posts matches `main button` whose own text is "… more", which a
+  // descendant-only search misses the moment that text is not wrapped.
+  for (const node of [root, ...nodes]) {
+    const text = (node.textContent || "").trim();
+    if (!text || text.length > maxLabelChars) continue;
+    const lower = text.toLowerCase();
+    if (wanted.some((p) => lower === p || lower.startsWith(p) || lower.endsWith(p))) return true;
+  }
+  return false;
+}
+
+/**
+ * Find a short element whose whole text matches a pattern.
+ *
+ * A count cannot be addressed by phrase alone. Instagram's profile header holds
+ * "686M followers" and a Follow button reading "Following": matching the word
+ * takes the button's label with it. Requiring the digits distinguishes the
+ * count from the control that shares its wording.
+ *
+ * The same length ceiling as hasLabelElement applies, so a caption containing a
+ * number and the word is not mistaken for the count.
+ */
+function hasPatternElement(root, pattern, maxLabelChars = 48) {
+  if (!root || !pattern) return false;
+  let re;
+  try {
+    re = new RegExp(pattern, "i");
+  } catch {
+    return false; // a malformed rule must never break the page
+  }
+  let nodes;
+  try {
+    nodes = root.querySelectorAll("span, div, p, h1, h2, h3, h4, a, strong, b, button");
+  } catch {
+    return false;
+  }
+  const candidates = [root, ...nodes];
+  for (const node of candidates) {
+    const text = (node.textContent || "").trim();
+    if (!text || text.length > maxLabelChars) continue;
+    if (re.test(text)) return true;
+  }
+  return false;
+}
+
+/**
+ * Find a band of content by position and composition, with no link to start from.
+ *
+ * The stories tray has defeated every selector and also the link-anchored climb,
+ * because its avatars are buttons that open a modal rather than anchors with an
+ * href. But the tray is still the one band that sits above the first post, holds
+ * several images, and holds no post. That describes it without naming anything.
+ *
+ * Returns the outermost element satisfying all three, or null.
+ */
+function regionBefore(scope, opts = {}) {
+  if (!scope) return null;
+  const stop = opts.before || "article";
+  const contains = opts.contains || "img, canvas";
+  const minCount = Number.isFinite(opts.minCount) ? opts.minCount : 3;
+
+  let first;
+  try {
+    first = scope.querySelector(stop);
+  } catch {
+    return null;
+  }
+  if (!first) return null;
+
+  const matches = [];
+  for (const el of scope.querySelectorAll("*")) {
+    // Must sit entirely before the first post.
+    if (!(first.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING)) continue;
+    let holdsStop = false;
+    let count = 0;
+    try {
+      holdsStop = el.matches(stop) || !!el.querySelector(stop);
+      count = el.querySelectorAll(contains).length;
+    } catch {
+      continue;
+    }
+    if (holdsStop || count < minCount) continue;
+    matches.push(el);
+  }
+  if (!matches.length) return null;
+
+  // Outermost: the one no other match contains.
+  return matches.find((el) => !matches.some((other) => other !== el && other.contains(el))) || matches[0];
+}
+
+/**
+ * Find a divider, and everything the feed puts after it.
+ *
+ * Instagram does not label individual suggested posts — it puts one "Suggested
+ * for you" heading in the feed, and everything below is suggested. A per-post
+ * matcher cannot see that: the heading sits outside any post, and the posts under
+ * it carry no label of their own.
+ *
+ * Returns the label element and the feed-level elements at or after it.
+ */
+function elementsFromLabel(scope, phrases, itemSelector, maxLabelChars = 48) {
+  if (!scope || !Array.isArray(phrases) || !phrases.length) return null;
+  const wanted = phrases.filter(Boolean).map((p) => String(p).toLowerCase());
+
+  let label = null;
+  let nodes;
+  try {
+    nodes = scope.querySelectorAll("span, div, p, h1, h2, h3, h4, strong, b");
+  } catch {
+    return null;
+  }
+  for (const node of nodes) {
+    const text = (node.textContent || "").trim();
+    if (!text || text.length > maxLabelChars) continue;
+    const lower = text.toLowerCase();
+    if (wanted.some((ph) => lower === ph || lower.startsWith(ph) || lower.endsWith(ph))) {
+      label = node;
+      break; // the first one is the boundary; later ones are below it anyway
+    }
+  }
+  if (!label) return null;
+
+  let items = [];
+  try {
+    items = [...scope.querySelectorAll(itemSelector)];
+  } catch {}
+
+  // Everything the feed renders at or after the divider, in document order.
+  const after = items.filter(
+    (el) =>
+      el === label ||
+      el.contains(label) === false &&
+        (label.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  );
+  return { label, after };
+}
+
+/**
+ * Keep only the outermost of a set of matched elements.
+ *
+ * An item selector that lists several generations of a name matches both a
+ * wrapper and its child: 20 YouTube comments measured as 40 items, so a cap of
+ * ten showed five. Keeping the outermost gives one node per logical item, and
+ * hiding it takes the whole item rather than leaving a shell.
+ */
+function outermost(elements) {
+  const list = [...elements];
+  return list.filter((el) => !list.some((other) => other !== el && other.contains(el)));
+}
+
+/**
+ * Keep only the tightest matches: those containing no other match.
+ *
+ * A container matched by the text inside it is matched at every level above it
+ * too. On LinkedIn's /mynetwork/, three `main section` elements carry "you may
+ * know", and the outermost one wraps the whole page — hiding that takes the
+ * page with it. The module is the innermost section carrying the label.
+ */
+function innermost(elements) {
+  const list = [...elements];
+  return list.filter((el) => !list.some((other) => other !== el && el.contains(other)));
+}
+
+/**
+ * Which containers a text rule should hide, given every candidate.
+ *
+ * One definition for the runtime and the validation probe, because the two
+ * diverging is how a dead rule reads as a pass.
+ *
+ * `alreadyHidden` gates the hide, never the selection. Filtering hidden
+ * elements out before choosing would drop the inner module from the set on the
+ * second pass, leaving an outer section as the only match — and `display:none`
+ * does not change `textContent`, so the label is still found on it. The
+ * wrapper would then be hidden on the next pass, taking the page with it.
+ */
+function textHideTargets(candidates, rule, alreadyHidden = () => false) {
+  if (!rule) return [];
+  const matched = [];
+  for (const el of candidates) {
+    const labelled =
+      (rule.pattern ? hasPatternElement(el, rule.pattern, rule.maxLabelChars) : false) ||
+      hasLabelElement(el, rule.contains, rule.maxLabelChars) ||
+      (rule.headChars
+        ? matchesText(el.textContent || "", rule.contains, rule.headChars)
+        : false);
+    if (labelled) matched.push(el);
+  }
+  return innermost(matched).filter((el) => !alreadyHidden(el));
+}
+
+/**
+ * May the site's loader be sealed for this surface yet?
+ *
+ * Sealing is how "stop fetching more" is implemented, but on a surface whose
+ * *first* batch arrives through that same loader it has to wait. YouTube's
+ * comments are not in the page at load: the continuation element is what
+ * fetches them. Sealing it before any comment exists means none ever arrive,
+ * and the Load more button is left paging an empty list — measured as 0 comment
+ * threads against 20 on the same video with the control off.
+ *
+ * Waiting until a page's worth exists keeps the intent (no endless
+ * auto-loading) without suppressing the content itself.
+ */
+function shouldSealLoader(itemCount, limit) {
+  /* An empty surface is never sealed, whatever the limit says. Its first batch
+   * arrives through this very loader, so sealing it there does not stop an
+   * endless feed — it guarantees the surface stays empty for good. An earlier
+   * version returned true for an unusable limit even at zero items, and that
+   * is a permanent blank comment section waiting for one bad page size. */
+  if (!(itemCount > 0)) return false;
+  if (!Number.isFinite(limit) || limit <= 0) return true;
+  return itemCount >= limit;
+}
+
+/**
+ * The element that actually scrolls around this one.
+ *
+ * Not every site scrolls the document. LinkedIn scrolls `main#workspace`:
+ * measured at scrollHeight 24110 against a document height of 1200, so driving
+ * `document.scrollingElement` there moves nothing at all. Anything that reads
+ * or writes a scroll position has to find the real one first.
+ */
+function scrollerFor(el, doc = undefined) {
+  const d = doc || (typeof document !== "undefined" ? document : null);
+  if (!d) return null;
+  let node = el;
+  while (node && node !== d.body && node !== d.documentElement) {
+    let cs;
+    try {
+      cs = getComputedStyle(node);
+    } catch {
+      break;
+    }
+    const scrolls = node.scrollHeight > node.clientHeight + 4;
+    if (scrolls && /auto|scroll/.test(cs.overflowY)) return node;
+    if (cs.scrollSnapType && cs.scrollSnapType !== "none") return node;
+    node = node.parentElement;
+  }
+  return d.scrollingElement || d.documentElement;
+}
+
+/**
+ * Hold the reader's place against an element while the page changes under them.
+ *
+ * Saving and restoring `scrollTop` does not do this. Between a Load more press
+ * and the end of the fetch the page is a different height — items under the cap
+ * are revealed, the cap re-applies, a virtualised feed unmounts what scrolled
+ * past — so the same offset lands somewhere else. Measured on a live watch
+ * page with 280px of content removed above the reader: restoring the pixel
+ * moved them 312px, anchoring on an element moved them 0.
+ *
+ * Returns a function that puts the anchor back where it was and reports how far
+ * it had drifted. The correction is bounded by the scroll container: if more
+ * was removed above than there is room to scroll back into, it goes as far as
+ * the top and no further.
+ */
+function holdPosition(anchor, scroller = undefined) {
+  if (!anchor || typeof anchor.getBoundingClientRect !== "function") return () => 0;
+  const was = anchor.getBoundingClientRect().top;
+  return () => {
+    if (anchor.isConnected === false) return 0;
+    const drift = anchor.getBoundingClientRect().top - was;
+    if (!drift) return 0;
+    // The real scroller around the anchor, not the document's: on LinkedIn
+    // those are different elements and writing the document's does nothing.
+    const sc = scroller || scrollerFor(anchor);
+    if (sc) sc.scrollTop += drift;
+    return drift;
+  };
+}
+
+/**
+ * Should this media element be paused by the autoplay controls in force?
+ *
+ * A scope of null means the whole document, which is what Instagram, LinkedIn
+ * and Reddit want. YouTube needs a scoped entry: its hover preview must be
+ * stopped without pausing the player the reader deliberately opened, and
+ * hiding the preview container does not stop it — playback is governed by the
+ * play/pause algorithms, not by CSS rendering
+ * (https://html.spec.whatwg.org/multipage/media.html#playing-the-media-resource).
+ */
+function mediaInScope(node, scopes) {
+  if (!node || !Array.isArray(scopes) || !scopes.length) return false;
+  return scopes.some((s) => {
+    if (!s || !s.within) return true;
+    try {
+      return typeof node.closest === "function" ? !!node.closest(s.within) : false;
+    } catch {
+      return false; // a malformed selector must never break the page
+    }
+  });
+}
+
+//: How long a gesture vouches for a play, and how far from the media the
+//: gesture may have landed. 500ms is an order of magnitude outside YouTube's
+//: 32ms hover delay and still wide enough not to punish a deliberate press on a
+//: slow machine. A depth of 5 reaches a player's own chrome from the <video>
+//: and stops short of the page: unbounded, the climb reaches the body, which
+//: contains everything, and claims every gesture.
+const GESTURE_WINDOW_MS = 500;
+const GESTURE_MAX_DEPTH = 5;
+//: How long the behaviour layer waits for the SITE to act on a press before it
+//: plays the media itself. Must stay inside GESTURE_WINDOW_MS: the repair's own
+//: play event is a play like any other, and past the window no gesture vouches
+//: for it. Measured on instagram.com/reels/ with tools/uat/scratch_press.py: the
+//: site's own play() lands 9-14ms after a pointerdown it acts on, so this is an
+//: order of magnitude of slack and still under a fifth of a second.
+const PLAY_REPAIR_MS = 150;
+
+/**
+ * May this event stamp the reader's gesture?
+ *
+ * Only a trusted one. Pages dispatch pointer events of their own — YouTube's
+ * hover machinery does — and Instagram, LinkedIn and Reddit all scope
+ * no_autoplay document-wide, where the question below is merely "was there a
+ * recent gesture". Without this guard one synthetic pointerdown from the site
+ * claims every play for the next GESTURE_WINDOW_MS and the control silently
+ * does nothing at all.
+ */
+function isReaderGesture(e) {
+  return !!e && e.isTrusted === true;
+}
+
+/**
+ * Did this press land on the media itself?
+ *
+ * The repair this answers for must not invent playback: a press on a feed's
+ * like button is not a press on the video beside it. Geometry is the test the
+ * reader would recognise — they pressed the picture — and it is the only one
+ * available, because the site's own play overlay is not in the media's ancestor
+ * chain, which is why `playRequested` asks the permissive question document-wide
+ * in the first place. A zero-sized box claims nothing: Instagram's "Press to
+ * play" overlay measures 0x0 until the reader has pressed once, and a <video>
+ * the site has not laid out is under nobody's finger.
+ */
+function pointInMedia(media, x, y) {
+  if (!media || typeof media.getBoundingClientRect !== "function") return false;
+  if (typeof x !== "number" || typeof y !== "number") return false;
+  let r;
+  try {
+    r = media.getBoundingClientRect();
+  } catch {
+    return false;
+  }
+  if (!r || !(r.width > 0) || !(r.height > 0)) return false;
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+/** Was there any gesture at all, recently? */
+function gestureRecent(gesture, nowMs, windowMs = GESTURE_WINDOW_MS) {
+  if (!gesture || !gesture.at) return false;
+  return nowMs - gesture.at < windowMs;
+}
+
+/**
+ * Did the reader ask for THIS media to play?
+ *
+ * A timestamp alone cannot answer that, and reading it as if it could is what
+ * let previews through. YouTube's own hover-to-play delays are
+ * `kevlar_lockup_hover_delay":32` and `web_imp_hover_delay_ms":100`
+ * (test/captures/yt-watch.html), an order of magnitude inside any window wide
+ * enough not to punish a deliberate play on a slow machine. So a click on a
+ * "Related" chip stamped the clock and the preview that started 32ms into the
+ * reader's next hover counted as requested, whatever the scope said.
+ *
+ * What ties a gesture to a target is the element it landed on. A deliberate play
+ * lands inside the box holding the media — YouTube's big play button sits two
+ * levels above the <video>, inside #movie_player — while an unrelated chip
+ * shares only an ancestor far above it. Hence the bounded climb: unbounded it
+ * reaches the body, which contains everything, and claims every gesture again.
+ *
+ * The climb crosses shadow boundaries, because a press inside a player that
+ * keeps its markup in a shadow root is retargeted to the host, and the host is
+ * not in the media's parentElement chain.
+ *
+ * This is the question a SCOPED control asks. `playRequested` is what the
+ * behaviour layer calls, because which question to ask is a property of the
+ * scope.
+ */
+function gestureClaims(media, gesture, nowMs, windowMs = GESTURE_WINDOW_MS,
+                       maxDepth = GESTURE_MAX_DEPTH) {
+  if (!media || !gesture || !gesture.at || !gesture.target) return false;
+  if (!(nowMs - gesture.at < windowMs)) return false;
+  const target = gesture.target;
+  let node = media;
+  for (let depth = 0; depth <= maxDepth && node; depth++) {
+    if (node === target) return true;
+    try {
+      if (typeof node.contains === "function" && node.contains(target)) return true;
+    } catch {
+      return false; // a detached or exotic node must never break playback
+    }
+    node = node.parentElement || (node.parentNode && node.parentNode.host) || null;
+  }
+  return false;
+}
+
+/**
+ * Did the reader ask for this media, under the autoplay scopes in force?
+ *
+ * How strict the question is belongs to the scope, not to the engine. A SCOPED
+ * entry exists to tell one piece of media from another — YouTube's hover
+ * preview from the player the reader opened — so it must know the gesture
+ * landed on this media, and `gestureClaims` is what makes it about this media.
+ *
+ * A DOCUMENT-WIDE entry draws no such distinction: every media element is in
+ * its scope, so there is no preview-versus-player question to answer, and
+ * demanding the gesture land within `GESTURE_MAX_DEPTH` of the <video> refuses
+ * the site's own play button. Instagram's "Press to play" overlay —
+ * div[role="button"][aria-label="Press to play"] — is not an ancestor of the
+ * <video> and does not contain it, so under the strict rule the reader's press
+ * was never claimed, the reel was paused again on every press, and a control
+ * reading "turn off video autoplay" refused playback outright. This product
+ * costs the reader a keystroke; it never refuses.
+ *
+ * A document-wide entry wins a union, which is the fail-open direction: the
+ * worst a permissive claim leaves is media the reader did not ask for playing
+ * for a moment, while the strict rule leaves media that cannot be played at
+ * all. YouTube ships no document-wide entry, and
+ * test/engine.test.js keeps it that way.
+ */
+function playRequested(media, gesture, nowMs, scopes, windowMs = GESTURE_WINDOW_MS,
+                       maxDepth = GESTURE_MAX_DEPTH) {
+  const documentWide = Array.isArray(scopes) && scopes.some((s) => s && !s.within);
+  if (documentWide) return gestureRecent(gesture, nowMs, windowMs);
+  return gestureClaims(media, gesture, nowMs, windowMs, maxDepth);
+}
+
+/**
+ * Is this element reserved space rather than a piece of furniture?
+ *
+ * Feeds reserve height inline for content they have not rendered, and that
+ * reserved space is what a hidden item leaves behind. An icon wrapper also
+ * carries an inline height, and stripping that one breaks the page's chrome, so
+ * size is the discriminator: reserved space is hundreds of pixels tall.
+ */
+function isReservedSpace(el, minPx) {
+  if (!el || typeof el.getBoundingClientRect !== "function") return false;
+  const floor = Number.isFinite(minPx) ? minPx : 120;
+  let box;
+  try {
+    box = el.getBoundingClientRect();
+  } catch {
+    return false;
+  }
+  if (box.height >= floor) return true;
+  // A collapsed-but-declared height counts: the reservation may be in the
+  // inline style while the box is currently zero.
+  const declared = parseFloat((el.style && (el.style.height || el.style.minHeight)) || "");
+  return Number.isFinite(declared) && declared >= floor;
+}
+
+/**
+ * Which items a cap should show, and which it should hide.
+ *
+ * The invariant that matters: a cap never leaves a surface with nothing
+ * visible. If every candidate for the first page is already hidden by
+ * something else — another control, or markup the site has not finished
+ * rendering — then capping on top of that produces a blank page, which is
+ * never what the reader asked for. In that case the cap stands down and shows
+ * what it has.
+ *
+ * `laidOut` decides whether an item currently occupies space; it is passed in
+ * so this can be checked without a browser.
+ */
+function capTargets(all, limit, laidOut) {
+  const items = [...(all || [])];
+  const max = Number.isFinite(limit) && limit > 0 ? limit : items.length;
+  const visible = (el) => (typeof laidOut === "function" ? !!laidOut(el) : true);
+
+  const show = items.slice(0, max);
+  const hide = items.slice(max);
+  if (!items.length) return { show: [], hide: [], stoodDown: false };
+
+  // Would the reader see anything? If not, hide nothing this pass.
+  if (!show.some(visible)) {
+    return { show: items, hide: [], stoodDown: true };
+  }
+  return { show, hide, stoodDown: false };
+}
+
+/**
+ * Which items a divider cut hides, and which it must leave alone.
+ *
+ * The boundary has to be remembered rather than re-derived. Instagram's
+ * "Suggested Posts" heading unmounts once it is scrolled past — measured present
+ * at scroll steps 0 and 1 and absent from step 2 on, while the feed went on
+ * growing — so a cutter that looks the label up every pass stops cutting at
+ * exactly the point where everything arriving is a suggestion.
+ *
+ * Remembering a position would not survive either: the feed is virtualised, so
+ * the fifth `main article` is a different post on every pass. Identity does
+ * survive, so each item is recorded as above or below the boundary when it is
+ * first classified, and a later arrival is placed against the remembered items
+ * still mounted. "Above a remembered cut item" is tried before "below a
+ * remembered kept one" so that a followed post remounting as the reader scrolls
+ * back up is not swept in.
+ *
+ * `memory` is `{ seen, kept, cut }` and is written as well as read: the
+ * remembering is the operator, and holding it here is what stops a second
+ * caller disagreeing about where the boundary was.
+ */
+function cutTargets(items, label, memory = {}) {
+  const list = [...(items || [])];
+  if (!memory.kept) memory.kept = new WeakSet();
+  if (!memory.cut) memory.cut = new WeakSet();
+
+  const live = label && label.isConnected !== false ? label : null;
+  if (live) memory.seen = true;
+  if (!memory.seen) return { keep: list, cut: [], boundary: false };
+
+  const before = (a, b) => {
+    try {
+      return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    } catch {
+      return false;
+    }
+  };
+  const knownCut = list.filter((el) => memory.cut.has(el));
+  const knownKept = list.filter((el) => memory.kept.has(el));
+  const firstCut = knownCut[0] || null;
+  const lastKept = knownKept[knownKept.length - 1] || null;
+
+  const out = { keep: [], cut: [], boundary: true };
+  for (const el of list) {
+    let cut;
+    if (memory.kept.has(el)) cut = false;
+    else if (memory.cut.has(el)) cut = true;
+    else if (live) cut = el === live || el.contains?.(live) === true || !before(el, live);
+    else if (firstCut && before(el, firstCut)) cut = false;
+    else if (lastKept && before(lastKept, el)) cut = true;
+    // Nothing remembered is mounted, so the reader is past the boundary and the
+    // only thing that appends there is more of what follows it.
+    else cut = !firstCut && !lastKept;
+    (cut ? memory.cut : memory.kept).add(el);
+    (cut ? out.cut : out.keep).push(el);
+  }
+  return out;
+}
+
+/**
+ * How many distinct items a surface has shown the reader, not how many of them
+ * are mounted.
+ *
+ * A virtualised feed's item selector is a sliding window, not a running total:
+ * measured on Instagram's home feed, `main article` fell from 13 matches (3,301
+ * nodes) to 9 (2,611) as posts above the viewport unmounted while the feed kept
+ * growing. Counting live matches, a page size of ten is never reached — the
+ * surface never reads as full, the loader is never sealed, and "stop fetching
+ * more" stops nothing.
+ *
+ * `memory` is `{ seen, count }` and is written: an item that has unmounted still
+ * counts, because the reader was still given it.
+ */
+function countSeen(items, memory = {}) {
+  if (!memory.seen) memory.seen = new WeakSet();
+  if (!Number.isFinite(memory.count)) memory.count = 0;
+  for (const el of items || []) {
+    if (!el || memory.seen.has(el)) continue;
+    memory.seen.add(el);
+    memory.count++;
+  }
+  return memory.count;
+}
+
+/** A control's text rules, as a list whether it declares one or several. */
+function textHideRules(control) {
+  if (!control || !control.textHide) return [];
+  return Array.isArray(control.textHide) ? control.textHide : [control.textHide];
+}
+
+/**
+ * Where a pagination box goes, in order of preference.
+ *
+ * The box must appear whenever its control is on and the surface is not
+ * exhausted — including when the surface has rendered nothing. The first three
+ * candidates all need content to exist, so a surface with no items yet produced
+ * a box that was built and never attached: no content and no box, and therefore
+ * no way to ask for the first batch. The last two do not depend on an item.
+ *
+ * Returns `{ el, how, mode }`, where `mode` is "after" or "append", or null only
+ * when there is no document to attach to at all.
+ */
+function placementTarget(rule, visible = [], doc = undefined) {
+  const d = doc || (typeof document !== "undefined" ? document : null);
+  if (!d || !rule) return null;
+  const q = (sel) => {
+    try {
+      return sel ? d.querySelector(sel) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const anchor = q(rule.anchor);
+  if (anchor) return { el: anchor, how: "anchor", mode: "after" };
+
+  const last = visible && visible.length ? visible[visible.length - 1] : null;
+  if (last && last.parentElement) return { el: last, how: "lastVisible", mode: "after" };
+
+  const item = q(rule.item);
+  if (item && item.parentElement) {
+    return { el: item.parentElement, how: "itemParent", mode: "after" };
+  }
+
+  // The surface's own box, which exists before it holds anything.
+  const container = q(rule.container);
+  if (container) return { el: container, how: "container", mode: "after" };
+
+  // Last resort, so there is always a box to press. Not `main`: YouTube has none.
+  const host = d.body || d.documentElement;
+  return host ? { el: host, how: "body", mode: "append" } : null;
+}
+
+/** Controls needing JavaScript on this page, grouped by what the behaviour layer must do. */
+function behavioursFor(pack, enabled, pathname) {
+  const out = { redirects: [], hostRedirects: [], blockScroll: [], stopAutoplay: [],
+                stopAutoplayNext: false, textHides: [], paginations: [], ancestorHides: [],
+                labelCuts: [] };
+  if (!pack || !Array.isArray(pack.controls)) return out;
+
+  for (const control of pack.controls) {
+    if (!enabled[control.id]) continue;
+    if (!controlApplies(control, pathname)) continue;
+
+    if (control.redirect) out.redirects.push(control.redirect);
+    /* A control may declare several text rules. One surface can need two
+     * different scopes: Instagram's suggested posts are articles carrying a
+     * Follow button, while the "Suggested Posts" heading above them is a bare
+     * span outside every article. A single scope cannot express both — widening
+     * `within` to spans would let the Follow pattern match the button's own
+     * label and hide that instead of the post. */
+    for (const rule of textHideRules(control)) {
+      out.textHides.push({ id: control.id, ...rule });
+    }
+    if (control.pagination) {
+      /* `usesFeedSetting` sits on the control, not inside `pagination`, and the
+       * paginator reads it off the rule it is handed — so it was always
+       * undefined and the Feed length and Feed pages settings did nothing at
+       * all. Carried across explicitly. */
+      out.paginations.push({
+        id: control.id,
+        usesFeedSetting: !!control.usesFeedSetting,
+        ...control.pagination,
+      });
+    }
+    if (control.ancestorHide) out.ancestorHides.push({ id: control.id, ...control.ancestorHide });
+    if (control.labelCut) out.labelCuts.push({ id: control.id, ...control.labelCut });
+    if (control.hostRedirect) out.hostRedirects.push(control.hostRedirect);
+    /* The scopes, not a flag. The swipe guard swallows keys, and the keys it
+     * swallows now include the space bar, which advances Reels; a listener that
+     * outlives the screen it was wired for would eat space on whatever the
+     * reader opened next. Carrying each control's own `paths` lets the guard
+     * re-check the screen at the moment the key arrives, rather than trusting
+     * the navigation that rebuilt it to have landed first. */
+    if (control.blockScroll) out.blockScroll.push({ id: control.id, paths: control.paths });
+    /* A list of scopes, not a flag. Pausing every media element on the page is
+     * right for Instagram, LinkedIn and Reddit, but YouTube needs a scoped
+     * version: its hover preview must be stopped without touching the player
+     * the reader deliberately opened. `true` means the whole document. */
+    if (control.stopAutoplay) {
+      /* Document-wide requires the literal `true`. `within || null` read a
+       * missing, empty or misspelled key as "the whole document", so one
+       * mistyped character in a rule file paused the video the reader opened on
+       * purpose — the outcome the scoping exists to prevent, and one no
+       * validator or check could see. Dropping an unusable scope fails open:
+       * the worst it leaves is the bug it was meant to fix. */
+      const sa = control.stopAutoplay;
+      const within =
+        sa === true
+          ? null
+          : typeof sa.within === "string" && sa.within.trim()
+            ? sa.within
+            : undefined;
+      if (within !== undefined && !out.stopAutoplay.some((x) => x.within === within)) {
+        out.stopAutoplay.push({ id: control.id, within });
+      }
+    }
+    if (control.stopAutoplayNext) out.stopAutoplayNext = true;
+  }
+  return out;
+}
+
+/**
+ * Resolve a same-origin redirect for this url, or null.
+ * `$1`..`$9` in `to` are filled from the `from` match.
+ *
+ * The url — path and query — rather than the pathname alone. Instagram's
+ * chronological feed is `/?variant=following`, so a pathname-only match could
+ * not express the destination and a pathname-only input could not tell it apart
+ * from the algorithmic `/`.
+ *
+ * `from` is tried against the url and then against the path alone, because a
+ * rule anchored at the end of a path — `^/$` is the Instagram home feed — would
+ * otherwise stop firing the moment the site hangs `?hl=en` off it.
+ *
+ * The target is always compared against the whole url, and that is what stops a
+ * reload loop. The redirect is performed with location.replace, and Instagram's
+ * own navigation back to Home drops the parameter (after its
+ * `history.pushState({}, '', '/')` the url is a bare `/`), so this re-fires on
+ * every in-app return. Comparing against the path instead would find `/`
+ * unequal to `/?variant=following` for ever, and each arrival would reload.
+ */
+function resolveRedirect(redirects, url) {
+  const full = String(url);
+  const path = full.split(/[?#]/)[0];
+  for (const rule of redirects || []) {
+    let re;
+    try {
+      re = new RegExp(rule.from);
+    } catch {
+      continue;
+    }
+    const m = full.match(re) || (path === full ? null : path.match(re));
+    if (!m) continue;
+    const to = rule.to.replace(/\$(\d)/g, (_, d) => m[Number(d)] ?? "");
+    if (to && to !== full) return to;
+  }
+  return null;
+}
+
+/** Which app a hostname belongs to, or null. */
+function appForHost(packs, hostname) {
+  for (const pack of packs) {
+    if (pack.matches.some((h) => hostname === h || hostname.endsWith("." + h))) return pack;
+  }
+  return null;
+}
+
+/** Defaults: every control off, then whatever the named preset turns on. */
+function presetState(pack, tier) {
+  const state = {};
+  for (const control of pack.controls) {
+    state[control.id] = tier && tier !== "none" ? (control.tiers || []).includes(tier) : false;
+  }
+  return state;
+}
+
+// Classic script, not an ES module: MV3 content scripts do not support modules.
+// The service worker reaches this via importScripts, pages via a <script> tag.
+const UTAEngine = {
+  OPS,
+  controlApplies,
+  compileCss,
+  matchesText,
+  hasPatternElement,
+  hasLabelElement,
+  elementsFromLabel,
+  ancestorToHide,
+  regionBefore,
+  outermost,
+  innermost,
+  textHideTargets,
+  shouldSealLoader,
+  placementTarget,
+  textHideRules,
+  holdPosition,
+  scrollerFor,
+  mediaInScope,
+  isReaderGesture,
+  pointInMedia,
+  gestureRecent,
+  gestureClaims,
+  playRequested,
+  GESTURE_WINDOW_MS,
+  GESTURE_MAX_DEPTH,
+  PLAY_REPAIR_MS,
+  isReservedSpace,
+  capTargets,
+  cutTargets,
+  countSeen,
+  behavioursFor,
+  resolveRedirect,
+  appForHost,
+  presetState,
+};
+if (typeof globalThis !== "undefined") globalThis.UTAEngine = UTAEngine;

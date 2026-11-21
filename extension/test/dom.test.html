@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DOM operator test</title>
+</head>
+<body>
+<div id="stage"></div>
+<pre id="out">running</pre>
+
+<script src="../src/shared/engine.js"></script>
+<script src="fixtures/rules.generated.js"></script>
+<script>
+/**
+ * Proves the compiled stylesheet does what the operator claims, in a real engine,
+ * against elements built from the selectors the rule packs actually ship.
+ *
+ * It cannot prove those selectors still match the live sites — only that if they
+ * match, the operator behaves.
+ */
+(() => {
+  const E = globalThis.UTAEngine;
+  const packs = globalThis.TEST_PACKS;
+  const byApp = Object.fromEntries(packs.map(p => [p.app, p]));
+  const stage = document.getElementById("stage");
+
+  let pass = 0;
+  const failures = [];
+  function check(name, cond, detail) {
+    if (cond) pass++; else failures.push(detail ? `${name} — ${detail}` : name);
+  }
+
+  const styleEl = document.createElement("style");
+  document.head.appendChild(styleEl);
+
+  function apply(app, enabled, pathname, display) {
+    styleEl.textContent = E.compileCss(byApp[app], enabled, pathname, display || {});
+  }
+  const hidden = (el) => getComputedStyle(el).display === "none";
+  const node = (html) => { stage.innerHTML = html; return stage.firstElementChild; };
+
+  /* ---- HIDE removes the element ---- */
+  let el = node("<ytd-comments><p>comments</p></ytd-comments>");
+  apply("youtube", {}, "/watch");
+  check("HIDE off: element visible", !hidden(el));
+  apply("youtube", { hide_comments: true }, "/watch");
+  check("HIDE on: element hidden", hidden(el));
+
+  /* ---- path scoping ---- */
+  el = node("<ytd-watch-next-secondary-results-renderer>related</ytd-watch-next-secondary-results-renderer>");
+  apply("youtube", { hide_related: true }, "/");
+  check("off-path: related still visible on home", !hidden(el));
+  apply("youtube", { hide_related: true }, "/watch");
+  check("on-path: related hidden on watch", hidden(el));
+
+  /* ---- LIMIT kills the continuation sentinel ---- */
+
+  /* ---- DEGRADE dulls rather than removes ---- */
+  stage.innerHTML = `<ytd-thumbnail><img src="data:," alt=""></ytd-thumbnail>`;
+  const img = stage.querySelector("img");
+  apply("youtube", { blur_media: true }, "/", { blurPx: 8, degradeOpacity: 0.4 });
+  let cs = getComputedStyle(img);
+  check("blur only: still displayed", cs.display !== "none");
+  check("blur only: blurred", /blur\(8px\)/.test(cs.filter), cs.filter);
+  check("blur only: not desaturated", !/grayscale/.test(cs.filter), cs.filter);
+  check("blur only: faded", Math.abs(parseFloat(cs.opacity) - 0.4) < 0.01, cs.opacity);
+
+  apply("youtube", { grey_media: true }, "/", { blurPx: 8, degradeOpacity: 0.4 });
+  cs = getComputedStyle(img);
+  check("grey only: desaturated", /grayscale\(1\)/.test(cs.filter), cs.filter);
+  check("grey only: not blurred", !/blur\(/.test(cs.filter), cs.filter);
+  check("grey only: not faded", Math.abs(parseFloat(cs.opacity) - 1) < 0.01, cs.opacity);
+
+  // Both on must merge: two filter rules on one selector would otherwise override.
+  apply("youtube", { blur_media: true, grey_media: true }, "/", { blurPx: 3 });
+  cs = getComputedStyle(img);
+  check("both: grey and blur in one filter", /grayscale\(1\)/.test(cs.filter) && /blur\(3px\)/.test(cs.filter), cs.filter);
+
+  /* ---- UNCOUNT removes only the counter ---- */
+  stage.innerHTML = `<div id="owner"><a id="chan">Channel</a><span id="owner-sub-count">1.2M subscribers</span></div>`;
+  apply("youtube", { uncount_subs: true }, "/watch");
+  check("UNCOUNT: counter hidden", hidden(document.getElementById("owner-sub-count")));
+  check("UNCOUNT: the thing it sat on is kept", !hidden(document.getElementById("chan")));
+
+  /* ---- Reddit ---- */
+  stage.innerHTML = `<shreddit-gallery-carousel>carousel</shreddit-gallery-carousel>
+    <shreddit-feed>feed</shreddit-feed><recent-posts>recent</recent-posts>`;
+  const carousel = stage.querySelector("shreddit-gallery-carousel");
+  const feed = stage.querySelector("shreddit-feed");
+  const recent = stage.querySelector("recent-posts");
+  apply("reddit", { hide_carousel: true, hide_recent: true }, "/");
+  check("reddit: carousel hidden", hidden(carousel));
+  check("reddit: recently viewed hidden", hidden(recent));
+  check("reddit: feed untouched when its control is off", !hidden(feed));
+  apply("reddit", { hide_home_feed: true }, "/");
+  check("reddit: feed hidden on the home path", hidden(feed));
+  apply("reddit", { hide_home_feed: true }, "/r/some_subreddit/");
+  check("reddit: feed control does not fire inside a subreddit", !hidden(feed));
+
+  /* ---- LinkedIn ---- */
+  stage.innerHTML = `<main><div class="relative"><div class="scaffold-finite-scroll">feed</div></div>
+    <div id="feed-news-module">news</div></main>`;
+  const liFeed = stage.querySelector(".scaffold-finite-scroll");
+  const liNews = stage.querySelector("#feed-news-module");
+  apply("linkedin", { hide_feed: true, hide_news_rail: true }, "/feed/foryou/");
+  check("linkedin: feed hidden", hidden(liFeed));
+  check("linkedin: news rail hidden", hidden(liNews));
+  apply("linkedin", { hide_feed: true }, "/messaging/");
+  check("linkedin: feed control does not fire on messaging", !hidden(liFeed));
+
+  /* ---- Instagram: the suggested block is a LIMIT ---- */
+  stage.innerHTML = `<main><div id="sugg"><div><a href="/explore/people/">See all</a></div></div></main>`;
+  const sugg = document.getElementById("sugg");
+  apply("instagram", {}, "/");
+  check("instagram: suggested visible by default", !hidden(sugg));
+  apply("instagram", { remove_suggested_module: true }, "/");
+  check("instagram: the suggested sidebar module is removed", hidden(sugg));
+
+  /* ---- text-matched hiding ----
+     Instagram's in-feed suggested posts carry no link or attribute that marks
+     them; only the wording in the header does. This proves the mechanism and,
+     importantly, that a post merely mentioning the phrase later on survives. */
+  stage.innerHTML = `
+    <main>
+      <article id="labelled"><header>Suggested for you</header><p>a post you did not follow</p></article>
+      <article id="ordinary"><header>someone you follow</header><p>an ordinary post</p></article>
+      <article id="mentions"><header>someone you follow</header><p>${"filler ".repeat(60)}suggested for you</p></article>
+    </main>`;
+  const markSheet = document.createElement("style");
+  markSheet.textContent = "[data-uta-text-hidden]{display:none !important}";
+  document.head.appendChild(markSheet);
+  const phrases = ["suggested for you"];
+  for (const art of stage.querySelectorAll("main article")) {
+    if (E.matchesText(art.textContent || "", phrases, 220)) art.setAttribute("data-uta-text-hidden", "1");
+  }
+  check("text hide: the labelled post is hidden", hidden(document.getElementById("labelled")));
+  check("text hide: an ordinary post is kept", !hidden(document.getElementById("ordinary")));
+  check("text hide: a late mention in a caption is kept", !hidden(document.getElementById("mentions")));
+  markSheet.remove();
+  styleEl.textContent = "";
+
+  /* ---- structural region finding ----
+     The stories tray defeated three selector attempts because Instagram's class
+     names are generated. The guarantee here is structural: the tray holds story
+     links and no posts, the feed wrapper holds posts, so a climb that stops at
+     the first ancestor containing an article can only ever land on the tray. */
+  stage.innerHTML = `
+    <main>
+      <div id="feedwrap">
+        <div id="tray"><div><ul>
+          <li><a href="/stories/alice/">alice</a></li>
+          <li><a href="/stories/bob/">bob</a></li>
+        </ul></div></div>
+        <article id="post1"><a href="/p/aaa/">a post</a></article>
+        <article id="post2"><a href="/p/bbb/">another</a></article>
+      </div>
+    </main>`;
+  let anchor = stage.querySelector("a[href^='/stories/']");
+  let target = E.ancestorToHide(anchor, "article", 8, stage.querySelector("main"));
+  check("region: lands on the tray", target === document.getElementById("tray"),
+    target ? target.id || target.tagName : "null");
+  check("region: never the feed wrapper", target !== document.getElementById("feedwrap"));
+
+  /* A tray nested deeper, with the posts as siblings of an outer wrapper. */
+  stage.innerHTML = `
+    <main><div id="outer">
+      <section id="band"><div><div><a href="/stories/x/">x</a></div></div></section>
+      <article id="p"><span>post</span></article>
+    </div></main>`;
+  anchor = stage.querySelector("a[href^='/stories/']");
+  target = E.ancestorToHide(anchor, "article", 8, stage.querySelector("main"));
+  check("region: climbs to the band, not past it", target === document.getElementById("band"),
+    target ? target.id || target.tagName : "null");
+
+  /* If the anchor sits inside the posts region, the climb must refuse to start. */
+  stage.innerHTML = `<main><article id="only"><a href="/stories/y/">y</a></article></main>`;
+  anchor = stage.querySelector("a[href^='/stories/']");
+  target = E.ancestorToHide(anchor, "article", 8, stage.querySelector("main"));
+  check("region: refuses when the anchor is inside a post", target === null,
+    target ? target.id || target.tagName : "null");
+
+  check("region: tolerates a bad exclude selector",
+    E.ancestorToHide(stage.querySelector("a"), "((", 8, stage) === null);
+  check("region: tolerates a missing anchor", E.ancestorToHide(null, "article") === null);
+
+  /* ---- reserved space ----
+     A virtualised feed sizes its container for the posts it expects, so hiding
+     posts leaves that height behind as empty scroll. Replicates the shape from
+     the reported screenshot: a tall container, one surviving post, a spacer. */
+  stage.innerHTML = `
+    <main id="mainScope">
+      <div id="col" style="height:4000px">
+        <article id="kept"><img src="data:," alt=""></article>
+        <article id="gone" style="display:none"></article>
+        <div id="spacer" style="height:2600px"></div>
+      </div>
+    </main>`;
+  const col = document.getElementById("col");
+  const spacer = document.getElementById("spacer");
+  check("space: container starts tall", col.style.height === "4000px");
+
+  // The same two passes the content script runs.
+  const scope = document.getElementById("mainScope");
+  for (const anchor of scope.querySelectorAll("article")) {
+    let n = anchor.parentElement;
+    for (let d = 0; n && n !== scope.parentElement && d < 10; d++) {
+      if (n.style && (n.style.height || n.style.minHeight)) {
+        n.style.setProperty("height", "auto", "important");
+        n.style.setProperty("min-height", "0", "important");
+      }
+      n = n.parentElement;
+    }
+  }
+  for (const el of scope.querySelectorAll('[style*="height"]')) {
+    if (el.querySelector("article, img, video, canvas")) continue;
+    if ((el.textContent || "").trim().length > 0) continue;
+    el.style.setProperty("height", "auto", "important");
+    el.style.setProperty("min-height", "0", "important");
+  }
+  check("space: the container no longer reserves height",
+    getComputedStyle(col).height !== "4000px", getComputedStyle(col).height);
+  check("space: the empty spacer collapses",
+    getComputedStyle(spacer).height === "0px", getComputedStyle(spacer).height);
+  check("space: the surviving post is untouched", !hidden(document.getElementById("kept")));
+
+  /* A container holding real media must keep its height. */
+  stage.innerHTML = `<main id="s2"><div id="media" style="height:600px"><img src="data:," alt=""></div></main>`;
+  const media = document.getElementById("media");
+  for (const el of document.getElementById("s2").querySelectorAll('[style*="height"]')) {
+    if (el.querySelector("article, img, video, canvas")) continue;
+    el.style.setProperty("height", "auto", "important");
+  }
+  check("space: a media container keeps its height", media.style.height === "600px", media.style.height);
+
+  /* ---- the pager must be idempotent ----
+     Reported as three stacked Load more buttons. These feeds re-render by cloning
+     subtrees, so a button tracked in a JS array gets duplicated and the clones go
+     untracked. Deduping from the DOM is what makes repeated syncs safe. */
+  stage.innerHTML = `<main><div id="pagerfeed">
+    <article>one</article><article>two</article>
+  </div></main>`;
+  const pagerFeed = document.getElementById("pagerfeed");
+
+  const pagerSync = () => {
+    const existing = [...document.querySelectorAll('[data-uta-pager="p"]')];
+    let el = existing[0];
+    for (const extra of existing.slice(1)) extra.remove();
+    if (!el) {
+      el = document.createElement("button");
+      el.dataset.utaPager = "p";
+      el.dataset.utaWired = "1";
+      el.textContent = "Load more";
+    }
+    const items = document.querySelectorAll("main article");
+    const last = items[items.length - 1];
+    if (!el.isConnected || el.nextElementSibling) last.parentElement.appendChild(el);
+  };
+
+  pagerSync();
+  check("pager: one button after the first sync",
+    document.querySelectorAll('[data-uta-pager="p"]').length === 1);
+  pagerSync(); pagerSync(); pagerSync();
+  check("pager: still one after repeated syncs",
+    document.querySelectorAll('[data-uta-pager="p"]').length === 1,
+    String(document.querySelectorAll('[data-uta-pager="p"]').length));
+
+  // Simulate the re-render that caused this: clone the feed's markup back in.
+  pagerFeed.innerHTML = pagerFeed.innerHTML;
+  check("pager: a re-render leaves a clone behind",
+    document.querySelectorAll('[data-uta-pager="p"]').length === 1);
+  pagerSync();
+  check("pager: sync collapses clones back to one",
+    document.querySelectorAll('[data-uta-pager="p"]').length === 1,
+    String(document.querySelectorAll('[data-uta-pager="p"]').length));
+  check("pager: the surviving button sits last in the feed",
+    pagerFeed.lastElementChild.dataset.utaPager === "p", pagerFeed.lastElementChild.tagName);
+
+  /* ---- the link-free tray finder ----
+     The real tray avatars are buttons opening a modal, not anchors, so there is
+     no href to climb from. This finds the band above the first post that holds
+     several images and no post — which describes the tray without naming it. */
+  stage.innerHTML = `
+    <main id="rb">
+      <div id="band"><div>
+        <button><img src="data:," alt=""><span>a</span></button>
+        <button><img src="data:," alt=""><span>b</span></button>
+        <button><img src="data:," alt=""><span>c</span></button>
+      </div></div>
+      <article id="firstpost"><img src="data:," alt=""><p>post</p></article>
+      <article id="secondpost"><img src="data:," alt=""></article>
+    </main>`;
+  let bandScope = document.getElementById("rb");
+  let band = E.regionBefore(bandScope, { before: "article", contains: "img, canvas", minCount: 3 });
+  check("region: finds the band above the first post",
+    band === document.getElementById("band"), band ? band.id || band.tagName : "null");
+  check("region: never a post", band !== document.getElementById("firstpost"));
+
+  /* Too few images to be a tray. */
+  stage.innerHTML = `
+    <main id="rb2">
+      <div id="thin"><img src="data:," alt=""></div>
+      <article><img src="data:," alt=""></article>
+    </main>`;
+  check("region: ignores a band with too few images",
+    E.regionBefore(document.getElementById("rb2"), { minCount: 3 }) === null);
+
+  /* No posts at all: nothing to be above, so refuse. */
+  stage.innerHTML = `<main id="rb3"><div><img src="data:," alt=""><img src="data:," alt=""><img src="data:," alt=""></div></main>`;
+  check("region: refuses when there is no post to sit above",
+    E.regionBefore(document.getElementById("rb3"), { minCount: 3 }) === null);
+
+  /* Picks the outermost wrapper, not an inner one. */
+  stage.innerHTML = `
+    <main id="rb4">
+      <div id="outerband"><div id="innerband">
+        <img src="data:," alt=""><img src="data:," alt=""><img src="data:," alt="">
+      </div></div>
+      <article>p</article>
+    </main>`;
+  band = E.regionBefore(document.getElementById("rb4"), { minCount: 3 });
+  check("region: picks the outermost wrapper",
+    band === document.getElementById("outerband"), band ? band.id : "null");
+
+  check("region: tolerates a missing scope", E.regionBefore(null) === null);
+
+  /* ---- the per-visit ceiling ----
+     Reaching it is the point: the feed ends for this visit rather than offering
+     another page indefinitely, so the button has to disappear. */
+  const capSim = (allCount, size, ceiling, page) => {
+    const limit = size * page;
+    const atCeiling = page >= ceiling;
+    return { shown: Math.min(allCount, limit), button: !(allCount <= limit || atCeiling) };
+  };
+  check("ceiling: a button on the first page of a long feed",
+    capSim(500, 10, 10, 1).button === true);
+  check("ceiling: ten posts shown on the first page", capSim(500, 10, 10, 1).shown === 10);
+  check("ceiling: still a button one short of the ceiling",
+    capSim(500, 10, 10, 9).button === true);
+  check("ceiling: no button at the ceiling", capSim(500, 10, 10, 10).button === false);
+  check("ceiling: a hundred posts shown at the ceiling",
+    capSim(500, 10, 10, 10).shown === 100);
+  check("ceiling: no button when the feed runs out first",
+    capSim(14, 10, 10, 2).button === false);
+
+  /* ---- the crop must not eat real content ----
+     Reported as comments vanishing without the comments control enabled: the
+     button landed after a section renderer on a watch page and an indiscriminate
+     crop hid every later sibling. Only a declared loader or an empty element may
+     go. */
+  stage.innerHTML = `
+    <div id="watch">
+      <div id="anchorbox">feed</div>
+      <button data-uta-pager="p">Load more</button>
+      <div id="spinner" class="loader"></div>
+      <div id="blank"></div>
+      <div id="comments"><p>a real comment</p></div>
+      <div id="media"><img src="data:," alt=""></div>
+    </div>`;
+  const cropSim = (loaderSel, start) => {
+    let sib = start.nextElementSibling;
+    while (sib) {
+      const next = sib.nextElementSibling;
+      if (!sib.hasAttribute("data-uta-pager")) {
+        let isLoader = false;
+        try { isLoader = !!loaderSel && (sib.matches(loaderSel) || !!sib.querySelector(loaderSel)); } catch {}
+        const isEmpty = !(sib.textContent || "").trim() &&
+          !sib.querySelector("img, video, canvas, article, iframe");
+        if (isLoader || isEmpty) sib.style.setProperty("display", "none", "important");
+      }
+      sib = next;
+    }
+  };
+  cropSim(".loader", document.querySelector('[data-uta-pager="p"]'));
+  check("crop: the loader goes", hidden(document.getElementById("spinner")));
+  check("crop: an empty element goes", hidden(document.getElementById("blank")));
+  check("crop: comments survive", !hidden(document.getElementById("comments")));
+  check("crop: a media block survives", !hidden(document.getElementById("media")));
+
+  /* ---- button placement ----
+     Reported as the button rendering in a side column: appending to the last
+     item's parent landed it in a flex sibling of the feed. Inserting directly
+     after the last item keeps it in the posts' own flow. */
+  stage.innerHTML = `
+    <main><div id="row" style="display:flex">
+      <div id="feedcol">
+        <article id="a1">one</article><article id="a2">two</article>
+      </div>
+      <div id="siderail">suggestions</div>
+    </div></main>`;
+  const btn = document.createElement("button");
+  btn.dataset.utaPager = "p";
+  const lastItem = document.getElementById("a2");
+  lastItem.insertAdjacentElement("afterend", btn);
+  check("placement: the button is inside the feed column",
+    document.getElementById("feedcol").contains(btn));
+  check("placement: not a sibling of the side rail",
+    btn.parentElement !== document.getElementById("row"));
+  check("placement: it follows the last post",
+    lastItem.nextElementSibling === btn);
+
+  /* ---- two mechanisms, one element ----
+     Reported as suggested posts appearing after a second Load more press. A post
+     can be hidden both for being past the page cap and for carrying a Suggested
+     label; releasing one reason must not clear the other. */
+  const MARKS = ["data-uta-text-hidden", "data-uta-region-hidden", "data-uta-capped"];
+  const release = (el, mine) => {
+    el.removeAttribute(mine);
+    if (MARKS.some((m) => m !== mine && el.hasAttribute(m))) return;
+    el.style.removeProperty("display");
+  };
+
+  stage.innerHTML = `<main>
+    <div id="plain">an ordinary post</div>
+    <div id="both">a suggested post past the cap</div>
+    <div id="labelonly">a suggested post in range</div>
+  </main>`;
+  const plain = document.getElementById("plain");
+  const both = document.getElementById("both");
+  const labelOnly = document.getElementById("labelonly");
+
+  // Capped by the paginator, and labelled by the text matcher.
+  for (const el of [plain, both]) {
+    el.setAttribute("data-uta-capped", "1");
+    el.style.setProperty("display", "none", "important");
+  }
+  for (const el of [both, labelOnly]) {
+    el.setAttribute("data-uta-text-hidden", "1");
+    el.style.setProperty("display", "none", "important");
+  }
+  check("two marks: all three start hidden",
+    hidden(plain) && hidden(both) && hidden(labelOnly));
+
+  // Raising the cap releases only the cap.
+  release(plain, "data-uta-capped");
+  release(both, "data-uta-capped");
+  check("two marks: the ordinary post comes back", !hidden(plain));
+  check("two marks: the labelled post stays hidden", hidden(both),
+    "releasing the cap must not clear the label");
+  check("two marks: the label mark survives", both.hasAttribute("data-uta-text-hidden"));
+  check("two marks: an in-range labelled post stays hidden", hidden(labelOnly));
+
+  // Releasing the label as well finally reveals it.
+  release(both, "data-uta-text-hidden");
+  check("two marks: clearing both reasons reveals it", !hidden(both));
+
+  /* ---- the label as its own element ----
+     A head-slice assumes the label sits near the top of a post. On LinkedIn it is
+     a short element that can sit below a long actor headline, which is why
+     suggested posts kept surviving. */
+  stage.innerHTML = `
+    <main>
+      <div id="belowheadline">
+        <div>${"Senior Staff Engineer at a company with a very long headline ".repeat(9)}</div>
+        <span>Suggested for you</span>
+        <p>the post body</p>
+      </div>
+      <div id="captionmention">
+        <span>Someone You Follow</span>
+        <p>${"text ".repeat(50)} I have a suggested reading list for you</p>
+      </div>
+      <div id="promoted"><span>Promoted</span><p>an ad</p></div>
+      <div id="ordinary"><span>Someone</span><p>an ordinary post</p></div>
+    </main>`;
+  const labelPhrases = ["suggested for you", "promoted"];
+  check("label: found below a long headline",
+    E.hasLabelElement(document.getElementById("belowheadline"), labelPhrases));
+  check("label: a long caption that merely says it is not a label",
+    !E.hasLabelElement(document.getElementById("captionmention"), labelPhrases),
+    "a caption mentioning the word must not count");
+  check("label: Promoted is found", E.hasLabelElement(document.getElementById("promoted"), labelPhrases));
+  check("label: an ordinary post is untouched",
+    !E.hasLabelElement(document.getElementById("ordinary"), labelPhrases));
+  check("label: the head-slice would have missed the headline case",
+    !E.matchesText(document.getElementById("belowheadline").textContent, labelPhrases, 220),
+    "this is why the previous approach failed");
+  check("label: tolerates rubbish input",
+    !E.hasLabelElement(null, labelPhrases) && !E.hasLabelElement(document.body, null));
+
+  /* ---- cutting the feed at a divider ----
+     Instagram puts one "Suggested for you" heading in the feed and everything
+     below is suggested; there is no per-post label to match. */
+  stage.innerHTML = `
+    <main id="cut">
+      <article id="real1">a followed post</article>
+      <article id="real2">another followed post</article>
+      <div id="divider"><span>Suggested for you</span></div>
+      <article id="sugg1">a suggested post</article>
+      <article id="sugg2">another suggested post</article>
+    </main>`;
+  const cutScope = document.getElementById("cut");
+  const cut = E.elementsFromLabel(cutScope, ["suggested for you"], "main article");
+  check("divider: the heading is found", !!cut && !!cut.label);
+  check("divider: two posts fall after it", cut && cut.after.length === 2,
+    cut ? String(cut.after.length) : "null");
+  check("divider: the followed posts are not in the cut",
+    cut && !cut.after.includes(document.getElementById("real1")) &&
+      !cut.after.includes(document.getElementById("real2")));
+  check("divider: the suggested posts are in the cut",
+    cut && cut.after.includes(document.getElementById("sugg1")) &&
+      cut.after.includes(document.getElementById("sugg2")));
+  check("divider: no heading means no cut",
+    E.elementsFromLabel(cutScope, ["nothing like this"], "main article") === null);
+
+  /* ---- a boundary the site unmounts ----
+     Measured on Instagram: the "Suggested Posts" heading is present at scroll
+     steps 0 and 1 and gone from step 2 on, while the feed keeps growing. A cut
+     that looks its boundary up each pass therefore stops cutting at exactly the
+     point where everything arriving is a suggestion. */
+  {
+    stage.innerHTML = `
+      <main id="vfeed">
+        <article id="f1">followed</article>
+        <article id="f2">followed</article>
+        <div id="vdivider"><h3>Suggested Posts</h3></div>
+        <article id="s1">suggested</article>
+      </main>`;
+    const scope = document.getElementById("vfeed");
+    const memory = { seen: false };
+    const mounted = () => E.outermost(scope.querySelectorAll("main article"));
+    const label = () => {
+      const found = E.elementsFromLabel(scope, ["suggested posts"], "main article");
+      return found ? found.label : null;
+    };
+    const ids = (list) => list.map((el) => el.id).join(",");
+
+    const firstLabel = label();
+    const first = E.cutTargets(mounted(), firstLabel, memory);
+    check("cut: the first pass cuts below the label",
+      ids(first.cut) === "s1" && ids(first.keep) === "f1,f2",
+      JSON.stringify({ cut: ids(first.cut), keep: ids(first.keep) }));
+    check("cut: the boundary is remembered", memory.seen === true);
+
+    // The label unmounts and two more suggestions arrive.
+    document.getElementById("vdivider").remove();
+    scope.insertAdjacentHTML("beforeend",
+      `<article id="s2">suggested</article><article id="s3">suggested</article>`);
+    check("cut: the label really is gone", label() === null);
+    const after = E.cutTargets(mounted(), label(), memory);
+    check("cut: the cut survives the label unmounting", ids(after.cut) === "s1,s2,s3",
+      JSON.stringify({ cut: ids(after.cut), keep: ids(after.keep) }));
+    check("cut: followed posts are still kept", ids(after.keep) === "f1,f2");
+    // A detached label is no better than no label, and must not be trusted as
+    // a position either.
+    const detached = E.cutTargets(mounted(), firstLabel, memory);
+    check("cut: a detached label does not move the boundary", ids(detached.cut) === "s1,s2,s3");
+
+    /* The reader scrolls back up: the followed posts were unmounted and return
+       as new elements, above a suggestion that is still mounted. Placing them
+       against the remembered cut is what keeps them visible. */
+    document.getElementById("f1").remove();
+    document.getElementById("f2").remove();
+    scope.insertAdjacentHTML("afterbegin", `<article id="f1b">followed</article>`);
+    const up = E.cutTargets(mounted(), null, memory);
+    check("cut: a post remounting above the cut is not swept in",
+      ids(up.keep) === "f1b" && ids(up.cut) === "s1,s2,s3",
+      JSON.stringify({ cut: ids(up.cut), keep: ids(up.keep) }));
+
+    // The negative control: a boundary never seen cuts nothing at all.
+    const fresh = { seen: false };
+    const none = E.cutTargets(mounted(), null, fresh);
+    check("cut: a boundary never seen cuts nothing",
+      none.cut.length === 0 && none.boundary === false && !fresh.seen);
+
+    // Past the boundary with nothing remembered mounted, an arrival is below it.
+    const pastBoundary = { seen: true };
+    const onlyNew = E.cutTargets(mounted(), null, pastBoundary);
+    check("cut: with nothing remembered mounted, arrivals are below the boundary",
+      onlyNew.cut.length === mounted().length && onlyNew.keep.length === 0);
+
+    // A label inside an item puts that item at the boundary, not above it.
+    stage.innerHTML = `
+      <main id="vfeed2">
+        <article id="g1">followed</article>
+        <article id="g2"><h3>Suggested Posts</h3>a suggestion</article>
+        <article id="g3">suggested</article>
+      </main>`;
+    const scope2 = document.getElementById("vfeed2");
+    const inItem = E.elementsFromLabel(scope2, ["suggested posts"], "main article");
+    const held = E.cutTargets(E.outermost(scope2.querySelectorAll("main article")),
+      inItem && inItem.label, { seen: false });
+    check("cut: an item carrying the label is cut with it",
+      held.cut.map((el) => el.id).join(",") === "g2,g3",
+      JSON.stringify(held.cut.map((el) => el.id)));
+  }
+
+  /* ---- one node per item ----
+     Measured on a live watch page: 20 comments counted as 40 items, because the
+     selector list named both a thread wrapper and the view model inside it. A
+     cap of ten then showed five comments. */
+  stage.innerHTML = `
+    <main>
+      <thread-wrap id="t1"><view-model>one</view-model></thread-wrap>
+      <thread-wrap id="t2"><view-model>two</view-model></thread-wrap>
+      <thread-wrap id="t3"><view-model>three</view-model></thread-wrap>
+    </main>`;
+  const raw = stage.querySelectorAll("thread-wrap, view-model");
+  check("items: the raw union double-counts", raw.length === 6, String(raw.length));
+  const once = E.outermost(raw);
+  check("items: outermost gives one per item", once.length === 3, String(once.length));
+  check("items: the wrapper is kept, not the inner node",
+    once.every((el) => el.tagName.toLowerCase() === "thread-wrap"));
+  check("items: order is preserved", once[0].id === "t1" && once[2].id === "t3");
+  check("items: a flat set is unchanged",
+    E.outermost(stage.querySelectorAll("thread-wrap")).length === 3);
+  check("items: an empty set is fine", E.outermost([]).length === 0);
+
+  /* ---- Instagram's anchors, in a real selector engine ----
+     Every arm the pack now ships for Instagram is a hand-written :has() or
+     attribute form against a site whose class names are generated. A mistyped
+     one throws inside querySelectorAll, the engine fails open, and the control
+     silently does nothing — which looks identical to a selector that simply
+     stopped matching. These build the markup each arm claims and assert both
+     halves: the intended node matches, and the neighbour it must not take does
+     not. The selectors are read off the pack, so an edit there is what moves
+     these checks. */
+  {
+    const ig = byApp.instagram;
+    const sel = (id) => ig.controls.find((c) => c.id === id).selectors.join(",");
+    const ids = (s) => [...stage.querySelectorAll(s)].map((el) => el.id).sort().join(",");
+
+    //: The promo arms demand a container, because an unanchored href form hid a
+    //: threads.com link a reader had been sent. The threads promo sits in the
+    //: footer and not in the nav: measured over test/captures/ig-home.html,
+    //: ig-explore.html, ig-post.html and ig-profile.html, where
+    //: footer[role='contentinfo'] a[href*='threads.com'] matches 1 on each and
+    //: the nav forms match 0 on all four.
+    stage.innerHTML = `
+      <nav id="nav" aria-label="Primary">
+        <a id="search" href="/explore/?hl=en"><svg aria-label="Search"></svg><span>Search</span></a>
+        <a id="reels" href="/reels/?hl=en"><svg aria-label="Reels"></svg><span>Reels</span></a>
+        <a id="notif" href="#"><svg aria-label="Notifications"></svg><span>Notifications</span></a>
+        <a id="meta" href="#"><svg aria-label="Also from Meta"></svg><span>Also from Meta</span></a>
+        <a id="home" href="/?hl=en"><svg aria-label="Home"></svg><span>Home</span></a>
+        <a id="audio" href="/reels/audio/17912/">original audio</a>
+      </nav>
+      <footer role="contentinfo"><section><div><div><div><div>
+        <a id="threads" href="https://www.threads.com/">Threads</a>
+      </div></div></div></div></section></footer>`;
+    // Every href here carries ?hl=en, which is what defeated the href forms.
+    check("ig nav: the search entry is taken by its icon", ids(sel("hide_explore")) === "search");
+    check("ig nav: the Reels entry is taken, and not the audio credit",
+      ids(sel("hide_reels_tab")) === "reels");
+    check("ig nav: the notifications entry is taken",
+      ids(sel("hide_notifications_entry")) === "notif");
+    check("ig: both Meta promos are taken, the nav menu and the footer link",
+      ids(sel("hide_meta_promos")) === "meta,threads", ids(sel("hide_meta_promos")));
+    check("ig nav: Home survives all four", !["hide_explore", "hide_reels_tab",
+      "hide_notifications_entry", "hide_meta_promos"]
+      .some((id) => [...stage.querySelectorAll(sel(id))].includes(document.getElementById("home"))));
+
+    stage.innerHTML = `
+      <main>
+        <article id="ad"><header>a brand</header>
+          <a href="/brand/?enable_persistent_cta=true">Shop now</a></article>
+        <article id="post"><header>a friend</header><time datetime="2026-11-18">15h</time>
+          <a href="/p/abc/">permalink</a></article>
+      </main>`;
+    check("ig feed: the sponsored post is taken by its CTA href",
+      ids(sel("hide_feed_ads")) === "ad");
+
+    stage.innerHTML = `
+      <div data-pagelet="story_tray" id="tray"><button><img></button></div>
+      <div data-pagelet="feed" id="pagefeed"><article>a post</article></div>`;
+    check("ig tray: the pagelet is taken and the feed pagelet is not",
+      ids(sel("hide_stories_tray")) === "tray");
+
+    stage.innerHTML = `
+      <div id="bar" role="toolbar" aria-label="Reels navigation controls"></div>
+      <div id="player" role="toolbar" aria-label="Media controls"></div>`;
+    check("ig reels: only the navigation toolbar is taken",
+      ids(sel("hide_reels_toolbar")) === "bar");
+
+    stage.innerHTML = `<main><div><div id="grid">
+      <a href="/p/abc/"><img></a><a href="/p/def/"><img></a></div></div></main>`;
+    check("ig explore: the grid box is taken", ids(sel("hide_explore_grid")) === "grid");
+
+    /* The measured defect this fixes: bare `main img` matched 41 elements and
+       blurred the reader's own DM thumbnails along with the feed. */
+    stage.innerHTML = `
+      <main>
+        <article id="post"><img id="postimg"><video id="postvid"></video></article>
+        <div id="inbox"><img id="dmimg"></div>
+        <div id="pgrid"><a href="/p/abc/"><img id="thumb"></a></div>
+      </main>`;
+    check("ig media: post media and a post thumbnail are taken",
+      ids(sel("blur_media")) === "postimg,postvid,thumb");
+    check("ig media: blur and grey name the same elements",
+      ids(sel("blur_media")) === ids(sel("grey_media")));
+    apply("instagram", { blur_media: true }, "/", { blurPx: 5 });
+    check("ig media: the post image is blurred",
+      /blur\(5px\)/.test(getComputedStyle(document.getElementById("postimg")).filter));
+    check("ig media: the DM thumbnail is left sharp",
+      getComputedStyle(document.getElementById("dmimg")).filter === "none",
+      getComputedStyle(document.getElementById("dmimg")).filter);
+    styleEl.textContent = "";
+
+    /* The liked_by arm is dropped: it covered under half the posts and ?hl=en
+       rewrites the href away. The count span is what remains, so the link
+       staying visible is the shipped trade rather than an oversight. */
+    stage.innerHTML = `<main><section>
+      <span id="likes" role="button">1,234 likes</span>
+      <a id="likedby" href="/p/abc/liked_by/">liked by</a></section></main>`;
+    apply("instagram", { uncount_likes: true }, "/", {});
+    check("ig counts: the like count is hidden", hidden(document.getElementById("likes")));
+    check("ig counts: the liked_by link is left alone",
+      !hidden(document.getElementById("likedby")));
+    styleEl.textContent = "";
+
+    /* The divider cut, driven by the shipped rule rather than a built one: this
+       is the pack's first use of labelCut, and the run below the heading is
+       what carries no label of its own. */
+    stage.innerHTML = `
+      <main>
+        <article id="p1">a followed post</article>
+        <article id="p2">another followed post</article>
+        <h3 id="divider">Suggested posts</h3>
+        <article id="s1">a suggestion</article>
+        <article id="s2">another suggestion</article>
+      </main>`;
+    const cutRule = ig.controls.find((c) => c.id === "limit_post_divider").labelCut;
+    const cutScope = document.querySelector(cutRule.scope);
+    const found = E.elementsFromLabel(cutScope, cutRule.contains, cutRule.item,
+      cutRule.maxLabelChars);
+    check("ig divider: the heading is found", !!found && found.label.id === "divider",
+      JSON.stringify(found && found.label.id));
+    const verdict = E.cutTargets(E.outermost(cutScope.querySelectorAll(cutRule.item)),
+      found && found.label, { seen: false });
+    check("ig divider: everything below it is cut",
+      verdict.cut.map((el) => el.id).join() === "s1,s2", JSON.stringify(verdict.cut.map((el) => el.id)));
+    check("ig divider: the followed posts are kept",
+      verdict.keep.map((el) => el.id).join() === "p1,p2", JSON.stringify(verdict.keep.map((el) => el.id)));
+    // A caption ending in the phrase must not become the boundary: the cap is
+    // what holds, and 24 characters is under the shortest real caption.
+    stage.innerHTML = `
+      <main>
+        <article id="c1"><p>a long caption that ends with suggested posts</p></article>
+        <article id="c2">a followed post</article>
+      </main>`;
+    const capScope = document.querySelector(cutRule.scope);
+    check("ig divider: a caption does not become the boundary",
+      E.elementsFromLabel(capScope, cutRule.contains, cutRule.item, cutRule.maxLabelChars) === null);
+  }
+
+  /* ---- fail open ---- */
+  stage.innerHTML = `<ytd-comments>c</ytd-comments>`;
+  const c2 = stage.firstElementChild;
+  styleEl.textContent = E.compileCss(null, { hide_comments: true }, "/watch", {});
+  check("fail open: a missing rule pack leaves the page alone", !hidden(c2));
+  styleEl.textContent = E.compileCss({ app: "x", controls: "not an array" }, { a: true }, "/", {});
+  check("fail open: a malformed pack leaves the page alone", !hidden(c2));
+
+  /* The comments loader must be the one at the end of the comment list, not the
+   * "show more replies" expanders inside individual comments. Measured on a
+   * live watch page: the old `ytd-comments ytd-continuation-item-renderer`
+   * matched 25 elements, 23 of them reply expanders. Sealing those hid every
+   * reply control, and the fetch window released one buried in comment #1. */
+  {
+    const yt = byApp.youtube;
+    const rule = yt.controls.find((c) => c.id === "no_infinite_comments").pagination;
+    const sel = rule.loader.join(",");
+    stage.innerHTML = `
+      <ytd-comments id="comments">
+        <ytd-item-section-renderer id="sections">
+          <div id="contents">
+            <ytd-comment-thread-renderer>
+              <ytd-comment-replies-renderer>
+                <div id="expanded-threads"><yt-sub-thread><div>
+                  <ytd-continuation-item-renderer class="reply-loader"></ytd-continuation-item-renderer>
+                </div></yt-sub-thread></div>
+              </ytd-comment-replies-renderer>
+            </ytd-comment-thread-renderer>
+            <ytd-continuation-item-renderer class="list-loader"></ytd-continuation-item-renderer>
+          </div>
+        </ytd-item-section-renderer>
+      </ytd-comments>`;
+    const hit = [...stage.querySelectorAll(sel)];
+    check("the comments loader matches the list continuation",
+      hit.length === 1 && hit[0].classList.contains("list-loader"),
+      hit.map((h) => h.className).join(","));
+    check("the comments loader does not match a reply expander",
+      !hit.some((h) => h.classList.contains("reply-loader")));
+    // Negative control: the old broad form would have taken both, so this
+    // fixture is capable of failing.
+    check("the fixture does contain both kinds",
+      stage.querySelectorAll("ytd-comments ytd-continuation-item-renderer").length === 2);
+  }
+
+  /* A pagination box must appear even when the surface has rendered nothing.
+   * Every earlier fallback needed content, so an empty surface got a box that
+   * was built and never attached — no content and no box, and so no way to ask
+   * for the first batch. */
+  {
+    const rule = {
+      item: ".thing",
+      anchor: "#never-there",
+      container: "#surface",
+    };
+
+    // Empty surface, container present: the box goes against the container.
+    stage.innerHTML = `<div id="surface"></div>`;
+    let t = E.placementTarget(rule, [], document);
+    check("an empty surface still gets a placement",
+      t && t.how === "container" && t.mode === "after", JSON.stringify(t && t.how));
+
+    // Negative control: without the container step this returns body, never
+    // nothing — the box is always placeable.
+    stage.innerHTML = `<div id="nothing-useful"></div>`;
+    t = E.placementTarget({ item: ".thing", anchor: "#never-there" }, [], document);
+    check("with no container at all it still places, on body",
+      t && t.how === "body" && t.mode === "append", JSON.stringify(t && t.how));
+
+    // The preferred routes still win when they exist.
+    stage.innerHTML = `<div id="surface"><div id="anchored"></div><span class="thing"></span></div>`;
+    t = E.placementTarget({ item: ".thing", anchor: "#anchored", container: "#surface" }, [], document);
+    check("an anchor wins when present", t && t.how === "anchor");
+
+    const item = stage.querySelector(".thing");
+    t = E.placementTarget(rule, [item], document);
+    check("the last visible item wins over the container",
+      t && t.how === "lastVisible" && t.el === item, JSON.stringify(t && t.how));
+
+    // And the real packs all declare a container, so no surface can fall
+    // through to body in practice.
+    const missing = [];
+    for (const pack of packs) {
+      for (const c of pack.controls) {
+        if (c.pagination && !c.pagination.container) missing.push(pack.app + "/" + c.id);
+      }
+    }
+    check("every paginated control declares a container", missing.length === 0, missing.join(", "));
+  }
+
+  /* No pagination loader may match a continuation inside the comment section.
+   * YouTube's home loader was a bare `ytd-continuation-item-renderer`, which
+   * matched the comments one too; sealing it stopped comments loading
+   * altogether — measured as 20 threads frozen through scrolling, then 40 the
+   * moment it was released. */
+  {
+    stage.innerHTML = `
+      <ytd-rich-grid-renderer>
+        <ytd-continuation-item-renderer class="feed-loader"></ytd-continuation-item-renderer>
+      </ytd-rich-grid-renderer>
+      <ytd-comments id="comments">
+        <ytd-item-section-renderer id="sections"><div id="contents">
+          <ytd-continuation-item-renderer class="comment-loader"></ytd-continuation-item-renderer>
+        </div></ytd-item-section-renderer>
+      </ytd-comments>`;
+
+    const offenders = [];
+    for (const pack of packs) {
+      for (const c of pack.controls) {
+        const loader = c.pagination && c.pagination.loader;
+        if (!loader) continue;
+        const sel = loader.join(",");
+        let hit = [];
+        try { hit = [...stage.querySelectorAll(sel)]; } catch { continue; }
+        // Only the comments control may address the comment continuation.
+        const takesComments = hit.some((h) => h.classList.contains("comment-loader"));
+        if (takesComments && c.id !== "no_infinite_comments") {
+          offenders.push(pack.app + "/" + c.id);
+        }
+      }
+    }
+    check("no feed loader reaches the comment continuation",
+      offenders.length === 0, offenders.join(", "));
+
+    // Negative control: the fixture really does contain a comment continuation
+    // that a bare selector would take.
+    check("a bare continuation selector would have taken it",
+      stage.querySelectorAll("ytd-continuation-item-renderer").length === 2);
+  }
+
+  /* holdPosition keeps the reader in place while the page changes above them.
+   *
+   * The fixture sets `overflow-anchor: none`. Chrome's own scroll anchoring
+   * otherwise compensates for the removal and the drift reads as zero, which
+   * would make this check pass without exercising anything. The browser's
+   * anchoring is not a substitute on the real pages: a live watch page still
+   * drifted 312px, because it cannot follow these feeds' re-rendering.
+   * Restoring a saved scrollTop does not: measured on a live watch page with
+   * 280px removed above the reader, the pixel restore moved them 312px. */
+  {
+    stage.innerHTML = `
+      <div id="scrollbox" style="height:200px;overflow:auto;overflow-anchor:none">
+        <div class="row" style="height:100px">1</div>
+        <div class="row" style="height:100px">2</div>
+        <div class="row" style="height:100px">3</div>
+        <div id="anchor" style="height:100px">anchor</div>
+        <div class="row" style="height:400px">tail</div>
+      </div>`;
+    const box = document.getElementById("scrollbox");
+    const anchor = document.getElementById("anchor");
+    box.scrollTop = 250; // room above for the correction to apply fully
+    const before = anchor.getBoundingClientRect().top;
+
+    const restore = E.holdPosition(anchor, box);
+    // Remove 200px from above the anchor, as the cap or virtualisation would.
+    [...stage.querySelectorAll(".row")].slice(0, 2)
+      .forEach((r) => r.style.setProperty("display", "none"));
+    const drifted = Math.round(anchor.getBoundingClientRect().top - before);
+    const corrected = restore();
+    const after = Math.round(anchor.getBoundingClientRect().top - before);
+
+    // Negative control: without the correction the anchor really had moved, so
+    // this fixture can fail.
+    check("removing content above moves the reader", drifted !== 0, String(drifted));
+    check("holdPosition puts the anchor back", after === 0, String(after));
+    check("holdPosition reports the drift it corrected",
+      Math.round(corrected) === drifted, `${corrected} vs ${drifted}`);
+    // Clamped case: when more is removed above than there is room to scroll
+    // back into, the correction can only go as far as the top. It must still
+    // move, and must not throw.
+    box.scrollTop = 50;
+    const a2Before = anchor.getBoundingClientRect().top;
+    const restore2 = E.holdPosition(anchor, box);
+    [...stage.querySelectorAll(".row")].slice(2)
+      .forEach((r) => r.style.setProperty("display", "none"));
+    restore2();
+    check("a correction larger than the available scroll clamps without throwing",
+      box.scrollTop === 0 &&
+      Number.isFinite(anchor.getBoundingClientRect().top - a2Before));
+
+    check("holdPosition tolerates a detached anchor",
+      E.holdPosition(document.createElement("div"), box)() === 0);
+    check("holdPosition tolerates rubbish input", E.holdPosition(null)() === 0);
+  }
+
+  /* isReservedSpace: an inline height is only reserved space when it is big.
+   * Without the size floor the relaxer stripped icon chrome — a watch page
+   * carries hundreds of 24px wrappers with an inline height, no text and no
+   * image, which matched every other condition. */
+  {
+    stage.innerHTML = `
+      <div id="spacer" style="height:800px"></div>
+      <span id="icon" style="height:24px;width:24px"></span>
+      <div id="collapsed" style="min-height:600px;display:none"></div>`;
+    const spacer = document.getElementById("spacer");
+    const icon = document.getElementById("icon");
+    const collapsed = document.getElementById("collapsed");
+
+    check("a tall spacer is reserved space", E.isReservedSpace(spacer, 120));
+    // The negative control: the icon meets every other condition the relaxer
+    // tests, so only the size floor keeps it safe.
+    check("an icon-sized box is not reserved space", !E.isReservedSpace(icon, 120));
+    check("a declared height counts even when the box is collapsed",
+      E.isReservedSpace(collapsed, 120));
+    check("the floor is honoured", !E.isReservedSpace(spacer, 2000));
+    check("rubbish input is refused", !E.isReservedSpace(null, 120));
+  }
+
+  /* capTargets: a cap must never leave the surface blank. On a single-page
+   * navigation the paginator is rebuilt while the site is still swapping the
+   * DOM, and capping a set that is momentarily all hidden produced an empty
+   * page that nothing later recovered. */
+  {
+    stage.innerHTML = `
+      <div class="it" style="height:40px">1</div>
+      <div class="it" style="height:40px">2</div>
+      <div class="it" style="height:40px">3</div>
+      <div class="it" style="height:40px">4</div>`;
+    const items = [...stage.querySelectorAll(".it")];
+    const laidOut = (el) => el.getClientRects().length > 0;
+
+    const normal = E.capTargets(items, 2, laidOut);
+    check("a cap shows the first page and hides the rest",
+      normal.show.length === 2 && normal.hide.length === 2 && !normal.stoodDown);
+
+    // Every first-page candidate hidden by something else: the cap must stand
+    // down, or the reader gets a blank surface.
+    items.slice(0, 2).forEach((el) => el.style.setProperty("display", "none"));
+    const blank = E.capTargets(items, 2, laidOut);
+    check("a cap stands down rather than blanking the surface",
+      blank.stoodDown && blank.hide.length === 0 && blank.show.length === 4,
+      JSON.stringify({ stood: blank.stoodDown, hide: blank.hide.length }));
+
+    // The negative control: with one of the two visible it caps normally, so
+    // standing down is a response to the page and not the default.
+    items[0].style.removeProperty("display");
+    const partial = E.capTargets(items, 2, laidOut);
+    check("one visible item is enough to cap normally",
+      !partial.stoodDown && partial.hide.length === 2);
+
+    check("an empty surface asks for nothing",
+      E.capTargets([], 2, laidOut).hide.length === 0);
+    check("a limit beyond the set hides nothing",
+      E.capTargets(items, 99, laidOut).hide.length === 0);
+  }
+
+  /* scrollerFor: not every site scrolls the document. LinkedIn scrolls
+   * main#workspace — measured at scrollHeight 24110 against a document height
+   * of 1200 — so anything that reads or writes a scroll position has to find
+   * the real one. holdPosition was writing the document's and moving nothing. */
+  {
+    stage.innerHTML = `
+      <div id="outer" style="height:100px;overflow-y:auto;overflow-anchor:none">
+        <div id="spacer" style="height:600px"></div>
+        <div id="deep" style="height:40px">anchor</div>
+        <div style="height:600px"></div>
+      </div>
+      <div id="plain"><span id="loose">x</span></div>`;
+    const outer = document.getElementById("outer");
+    const found = E.scrollerFor(document.getElementById("deep"), document);
+    check("the nearest scrollable ancestor is found", found === outer,
+      found ? found.id || found.tagName : "null");
+
+    // The negative control: with nothing scrollable above it, it falls back to
+    // the document rather than returning a non-scrolling parent.
+    const fallback = E.scrollerFor(document.getElementById("loose"), document);
+    check("with no scrollable ancestor it falls back to the document",
+      fallback === (document.scrollingElement || document.documentElement),
+      fallback ? fallback.tagName : "null");
+
+    // And holdPosition uses it without being told.
+    outer.scrollTop = 500;
+    const deep = document.getElementById("deep");
+    const was = deep.getBoundingClientRect().top;
+    const restore = E.holdPosition(deep);
+    // Content above the anchor shrinks, which is what moves the reader.
+    document.getElementById("spacer").style.height = "300px";
+    const drifted = Math.round(deep.getBoundingClientRect().top - was);
+    restore();
+    check("holdPosition finds the scroller on its own",
+      drifted !== 0 && Math.abs(deep.getBoundingClientRect().top - was) < Math.abs(drifted),
+      `drift ${drifted}`);
+  }
+
+  /* mediaInScope against a real closest(), on the measured ancestor chains.
+   * engine.test.js stubs closest() by string equality, so it passes for any
+   * scope string at all — including one that matches nothing a browser would
+   * build, which is how this control shipped with a scope nobody had run. The
+   * discriminator under test is container identity: the video the reader opened
+   * is the one inside #movie_player, and every preview sits in a separate
+   * player instance. */
+  {
+    const opened = `
+      <div id="container"><ytd-player id="ytd-player"><div id="movie_player">
+        <div class="html5-video-container"><video id="opened"></video></div>
+      </div></ytd-player></div>`;
+    //: The chain measured on three preview firings across home and search.
+    const preview = (shell) => `
+      <${shell}><div class="ytdVideoPreviewVideoPreviewContainer">
+        <div class="ytdVideoPreviewMediaContainer"><a class="ytdVideoPreviewMediaContainerLink">
+          <div class="ytdVideoPreviewPlayerContainerWrapper"><div class="ytdVideoPreviewPlayerContainer">
+            <ytd-player><div id="container"><div id="inline-preview-player">
+              <div class="html5-video-container"><video id="preview"></video></div>
+            </div></div></ytd-player>
+          </div></div>
+        </a></div>
+      </div></${shell}>`;
+
+    const scopes = E.behavioursFor(byApp.youtube, { no_hover_preview: true }, "/watch").stopAutoplay;
+    check("the hover control ships exactly one scope", scopes.length === 1,
+      JSON.stringify(scopes));
+
+    stage.innerHTML = opened + preview("ytd-video-preview");
+    check("the hover scope claims the preview player",
+      E.mediaInScope(stage.querySelector("#preview"), scopes));
+    // The negative control: add #movie_player to the scope and this one fails.
+    check("the hover scope leaves the player the reader opened alone",
+      !E.mediaInScope(stage.querySelector("#opened"), scopes));
+
+    /* The same preview under a renamed outer shell. YouTube is mid-migration —
+     * the measured chain already has a Polymer ytd-video-preview wrapping
+     * wiz-era ytdVideoPreview* classes — and the day the shell is renamed, a
+     * scope naming only the shell loses the preview while the inline player's
+     * own id still holds. Unmeasured on a live page; this is why the scope does
+     * not rest on the shell's name alone. */
+    stage.innerHTML = opened + preview("video-preview-view-model");
+    check("the hover scope still claims a preview under a renamed shell",
+      E.mediaInScope(stage.querySelector("#preview"), scopes));
+    check("a renamed shell does not widen the scope onto the opened player",
+      !E.mediaInScope(stage.querySelector("#opened"), scopes));
+
+    // A moving thumbnail has no media element at all, so the overlay half of
+    // the scope can only ever earn its place in the stylesheet.
+    stage.innerHTML = `<div id="mouseover-overlay"><ytd-moving-thumbnail-renderer>
+      <img src="data:," alt=""></ytd-moving-thumbnail-renderer></div>`;
+    check("the overlay carries no media to pause",
+      stage.querySelectorAll("video, audio").length === 0);
+  }
+
+  /* The Meta promo hide, against every thing a threads.com link can be.
+   *
+   * Two defects, pulling opposite ways. First, hide_meta_promos shipped
+   * "a[href*='threads.com']" with no container above it and no paths, in the
+   * light preset, so it hid a threads.com link a reader had been SENT on
+   * /direct/inbox/ as readily as the promo. Then the fix anchored both arms to
+   * a navigation container, where the promo is not: nav a[href*='threads.com']
+   * and div[role='navigation'] a[href*='threads.com'] match 0 elements on all
+   * four Instagram captures that carry the promo, and the control became a
+   * no-op while the link stayed on screen.
+   *
+   * The promo is in the site footer. Measured over test/captures/ig-home.html,
+   * ig-explore.html, ig-post.html and ig-profile.html:
+   * footer[role='contentinfo'] a[href*='threads.com'] matches 1 element on
+   * each, four DIVs below the footer, which is why the arm is a descendant and
+   * not a child. A footer is site chrome; the links other people send arrive
+   * inside `main`, where every reader-facing selector in this pack is anchored.
+   * So the markup below holds the promo and three links that must survive it,
+   * and the arms are read off the pack. */
+  {
+    stage.innerHTML = `
+      <nav aria-label="Primary">
+        <a id="nav-threads" href="https://www.threads.com/">Threads</a>
+        <a id="afm" href="#"><svg aria-label="Also from Meta"></svg></a>
+      </nav>
+      <main>
+        <div class="thread">
+          <a id="sent" href="https://www.threads.com/@someone/post/abc">a link someone sent</a>
+        </div>
+        <article><a id="in-post" href="https://www.threads.com/@someone">in a post</a></article>
+      </main>
+      <footer role="contentinfo"><section><div><div><div><div>
+        <a id="promo" href="https://www.threads.com/">Threads</a>
+        <a id="about" href="/about/">About</a>
+      </div></div></div></div></section></footer>`;
+    const el = (id) => document.getElementById(id);
+    const arms = byApp.instagram.controls
+      .find((c) => c.id === "hide_meta_promos").selectors;
+
+    apply("instagram", {}, "/");
+    check("promos off: the footer promo is visible", !hidden(el("promo")));
+
+    apply("instagram", { hide_meta_promos: true }, "/");
+    check("the footer promo is hidden", hidden(el("promo")),
+      "the control is scoped to a container the promo is not in, so it does nothing");
+    check("the Also-from-Meta entry is hidden", hidden(el("afm")));
+    /* No dead arms. This is the regression the nav anchoring left behind: both
+     * threads arms were live CSS that matched nothing anywhere, which reads
+     * exactly like a working control. */
+    for (const arm of arms) {
+      check(`the arm ${arm} matches something on the markup it was measured against`,
+        stage.querySelectorAll(arm).length > 0);
+    }
+    // The three the reader did not ask to lose.
+    check("a threads.com link a reader was sent is left alone", !hidden(el("sent")),
+      "hiding it censors other people's links, which no control was asked to do");
+    check("a threads.com link inside a post is left alone", !hidden(el("in-post")));
+    check("a threads.com link outside the footer is left alone", !hidden(el("nav-threads")),
+      "the promo was measured in the footer on all four captures; anything " +
+      "elsewhere is somebody's link until a measurement says otherwise");
+    check("the rest of the footer is left alone", !hidden(el("about")));
+
+    // And off the screens it was measured on, the control does not fire at all.
+    apply("instagram", { hide_meta_promos: true }, "/direct/inbox/");
+    check("the promo hide stays off the inbox", !hidden(el("promo")) && !hidden(el("sent")));
+    apply("instagram", { hide_meta_promos: true }, "/reels/");
+    check("the promo hide still fires on reels", hidden(el("promo")));
+  }
+
+  document.getElementById("out").textContent =
+    `RESULT ${failures.length === 0 ? "PASS" : "FAIL"} ${pass} passed ${failures.length} failed\n` +
+    failures.map(f => `FAILURE ${f}`).join("\n");
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{"case": "ig/hide_stories_tray", "rep": 1, "status": "PASS", "detail": "region marked 1 (story links 0)"}
+{"case": "ig/hide_stories_tray", "rep": 2, "status": "NO_TARGET", "detail": "no story links on this load \u2014 nothing to hide"}
+{"case": "ig/hide_stories_tray", "rep": 3, "status": "PASS", "detail": "region marked 1 (story links 0)"}
+{"case": "ig/hide_stories_tray", "rep": 4, "status": "PASS", "detail": "region marked 1 (story links 0)"}
+{"case": "ig/hide_stories_tray", "rep": 5, "status": "PASS", "detail": "region marked 1 (story links 0)"}
+{"case": "ig/hide_stories_tray", "rep": 6, "status": "NO_TARGET", "detail": "no story links on this load \u2014 nothing to hide"}
+{"case": "ig/hide_stories_tray", "rep": 7, "status": "PASS", "detail": "region marked 1 (story links 0)"}
+{"case": "ig/hide_stories_tray", "rep": 8, "status": "PASS", "detail": "region marked 1 (story links 0)"}
+{"case": "ig/hide_stories_tray", "rep": 9, "status": "PASS", "detail": "region marked 1 (story links 0)"}
+{"case": "ig/hide_stories_tray", "rep": 10, "status": "PASS", "detail": "region marked 1 (story links 0)"}
+{"case": "li/no_infinite_search", "rep": 1, "status": "FAIL", "detail": "q=test      items=3   (page has 126 componentkey rows) no pager"}
+{"case": "li/no_infinite_search", "rep": 2, "status": "PASS", "detail": "q=python    items=69  capped=59  pager=1"}
+{"case": "li/no_infinite_search", "rep": 3, "status": "PASS", "detail": "q=engineer  items=11  capped=1   pager=1"}
+{"case": "li/no_infinite_search", "rep": 4, "status": "PASS", "detail": "q=product   items=31  capped=21  pager=1"}
+{"case": "li/no_infinite_search", "rep": 5, "status": "FAIL", "detail": "q=design    items=4   (page has 129 componentkey rows) no pager"}
+{"case": "li/no_infinite_search", "rep": 6, "status": "PASS", "detail": "q=data      items=17  capped=7   pager=1"}
+{"case": "li/no_infinite_search", "rep": 7, "status": "PASS", "detail": "q=manager   items=25  capped=15  pager=1"}
+{"case": "li/no_infinite_search", "rep": 8, "status": "FAIL", "detail": "q=nurse     items=8   (page has 131 componentkey rows) no pager"}
+{"case": "li/no_infinite_search", "rep": 9, "status": "FAIL", "detail": "q=london    items=3   (page has 127 componentkey rows) no pager"}
+{"case": "li/no_infinite_search", "rep": 10, "status": "FAIL", "detail": "q=sales     items=10  (page has 130 componentkey rows) no pager"}
+{"case": "rd/hide_more_replies", "rep": 1, "status": "PASS", "detail": "visible 96 -> 0 (6029 comments)"}
+{"case": "rd/hide_more_replies", "rep": 2, "status": "PASS", "detail": "visible 56 -> 0 (1127 comments)"}
+{"case": "rd/hide_more_replies", "rep": 3, "status": "PASS", "detail": "visible 43 -> 0 (767 comments)"}
+{"case": "rd/hide_more_replies", "rep": 4, "status": "PASS", "detail": "visible 65 -> 0 (3240 comments)"}
+{"case": "rd/hide_more_replies", "rep": 5, "status": "PASS", "detail": "visible 81 -> 0 (2069 comments)"}

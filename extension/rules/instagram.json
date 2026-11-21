@@ -1,0 +1,518 @@
+{
+  "app": "instagram",
+  "label": "Instagram",
+  "matches": [
+    "www.instagram.com",
+    "instagram.com"
+  ],
+  "note": "Instagram is the weakest target of the four. Its class names are generated, so selectors here rot fastest, and the mobile app — where most use happens — is unreachable by any extension. Validation is also partial: www.instagram.com/ serves a login wall to anonymous visitors, so every home-feed control is unmeasured. Public profile, post permalink, /explore/ and /reels/ do render and were used instead. No control covers the counts on a reel: no anchor for the like, comment and view figures on /reels/ survived measurement, so Hide like and view counts does not reach them.",
+  "controls": [
+    {
+      "id": "remove_suggested_module",
+      "op": "HIDE",
+      "label": "Hide the Suggested for you sidebar",
+      "evidence": "Unvalidated: the home sidebar needs a session, and / is a login wall. a[href='/explore/people/'] matched 0 on all four pages that do render. The nearest proxy is the profile's own suggested-accounts module, same shape with its own See-all href: main div:has(> div > div > a[href='/instagram/related_profiles/']) matched 1 element covering 26.6% of the page — over the 25% guard. So the two div:has() forms here may be dropped at runtime and the aside form is the one likely to survive. The href is matched by prefix, so a See-all link carrying a query or a further segment is still reached; the prefix form itself is unmeasured, which is what holds sourced at false. Needs a logged-in home capture.",
+      "screens": [
+        "home"
+      ],
+      "paths": [
+        "^/$"
+      ],
+      "selectors": [
+        "main div:has(> div > a[href^='/explore/people/'])",
+        "div:has(> div > div > a[href^='/explore/people/'])",
+        "aside:has(a[href^='/explore/people/'])"
+      ],
+      "sourced": false,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "remove_suggested_posts",
+      "op": "LIMIT",
+      "label": "Hide suggested posts in the feed",
+      "evidence": "measured on the signed-in feed 2026-11-10 via tools/cdp.py eval: Instagram has dropped the 'Suggested for you' label entirely — across two loads, 0 of 4 and 0 of 10 articles carried the phrase anywhere. What remains is the Follow button in the post header, which is present exactly when the reader does not follow the account. Matched as a node whose whole text is 'Follow' rather than as a phrase, because a caption saying 'follow me' would otherwise take a followed friend's post. Measured 3 of 5 articles matched, leaving the followed post and the ad alone; on a second load, 9 articles with 7 carrying a Follow button. The old phrases are kept as a fallback should the label return; textHideTargets ORs the pattern with them. Sponsored posts carry 'Ad' and 'Shop now' instead — hide_feed_ads covers those. Arm 2 is the run's own heading, which measured as a bare span outside every article (inArticle false), so an article-scoped rule can never reach it and the label would be left dangling once the posts went. It needs its own scope rather than a wider one: widening arm 1's `within` to spans would let the ^follow$ pattern match the button's own label span and hide that instead of the post. Arm 2 names every heading form as well as spans, which is reasoned from that one measured span and not itself measured — that is what holds sourced at false. The posts below the heading carry no label at all, so no text rule reaches them; limit_post_divider cuts them at the divider.",
+      "screens": [
+        "home"
+      ],
+      "paths": [
+        "^/$"
+      ],
+      "sourced": false,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ],
+      "textHide": [
+        {
+          "within": "main article",
+          "pattern": "^follow$",
+          "contains": [
+            "suggested for you",
+            "suggested posts",
+            "suggested post"
+          ],
+          "maxLabelChars": 48
+        },
+        {
+          "within": "main span, main h1, main h2, main h3, main h4, main [role='heading']",
+          "contains": [
+            "suggested for you",
+            "suggested posts"
+          ],
+          "maxLabelChars": 24
+        }
+      ]
+    },
+    {
+      "id": "limit_post_divider",
+      "op": "LIMIT",
+      "label": "Stop the feed at the Suggested posts divider",
+      "evidence": "The posts below the divider carry no label of their own — measured across two loads, 0 of 4 and 0 of 10 articles held 'Suggested for you' anywhere — so a per-post text match cannot reach them. The one heading above the run is the only anchor, and it measured as a bare span outside every article. The boundary is remembered by item identity rather than re-derived, because the heading unmounts from scroll step 2 on while the feed keeps growing. The label is capped at 24 characters, so a caption ending in the phrase cannot move the boundary. Where no heading is found nothing is cut and the control says so in the console. This is the first shipped use of labelCut and it is unmeasured in this configuration, so sourced is false.",
+      "screens": [
+        "home"
+      ],
+      "paths": [
+        "^/$"
+      ],
+      "labelCut": {
+        "scope": "main",
+        "contains": [
+          "suggested posts"
+        ],
+        "item": "article",
+        "maxLabelChars": 24
+      },
+      "sourced": false,
+      "tiers": [
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "no_infinite_feed",
+      "op": "LIMIT",
+      "label": "Replace infinite scroll with a Load more button",
+      "evidence": "Validated on a post permalink, where the same loader renders under the comment list: all three selectors matched 1 element each, at 1.4%, 1.3% and 1.4% of the page. A fourth selector, main > div > div:last-child:has(> svg[aria-label='Loading...']), matched 0 on every page and was dropped. The pagination box is placed against this when the surface has rendered nothing yet: measured 2026-11-10, ytd-comments is present with 0 comment threads and #related with none loaded, so a box can be offered before the first batch exists.; item hiding was turned off 2026-11-12. Instagram rebuilds its feed as you scroll rather than keeping it: three article nodes were tagged, the feed scrolled, and none survived — all nine articles afterwards were new elements, with 0 nodes reused. Hiding by index against a set that is destroyed and recreated puts the decision on different posts every pass, which the reader sees as posts swapping places and the layout jumping. Sealing the loader is what makes the feed finite, and it needs no item hidden at all. The count is cumulative: `main article` is a sliding window rather than a running total — measured falling from 13 matches (3,301 nodes) to 9 (2,611) while the feed went on growing — so a live count never reaches a page size of ten, the loader is never sealed, and the feed stays endless. Counting the distinct items ever seen is what makes the seal fire; the cap still works on what is mounted.",
+      "screens": [
+        "home"
+      ],
+      "paths": [
+        "^/$"
+      ],
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard"
+      ],
+      "pagination": {
+        "item": "main article",
+        "loader": [
+          "main [data-visualcompletion='loading-state']",
+          "main svg[aria-label='Loading...']",
+          "main [role='progressbar']"
+        ],
+        "label": "Load more",
+        "pageSize": 10,
+        "maxPages": 10,
+        "container": "main",
+        "capItems": false,
+        "cumulative": true
+      },
+      "conflictsWith": [
+        "hide_feed"
+      ],
+      "usesFeedSetting": true
+    },
+    {
+      "id": "hide_feed_ads",
+      "op": "HIDE",
+      "label": "Hide sponsored posts",
+      "evidence": "An ad post carries a CTA link whose href holds enable_persistent_cta=true, and the article wrapping it is the whole post. Ads also lack time[datetime], and that second form is deliberately not shipped: a real post whose timestamp has not rendered yet would be hidden by it. Unmeasured as a selector, so sourced is false.",
+      "screens": [
+        "home"
+      ],
+      "paths": [
+        "^/$"
+      ],
+      "selectors": [
+        "main article:has(a[href*='enable_persistent_cta=true'])"
+      ],
+      "sourced": false,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_stories_tray",
+      "op": "HIDE",
+      "label": "Hide the Stories tray",
+      "evidence": "div[data-pagelet='story_tray'] is the tray's own pagelet name. The climb this replaces had a dead anchor branch: the tray avatars are buttons opening a modal, not anchors, so a[href^='/stories/'] matched 0 on both feeds. Its region fallback did fire — 8 of 10 loads marked 1 band, recorded in tools/uat/results/followup.jsonl — but it finds a band by shape, so it can take any band of three images above the first post. Stories stay reachable at /stories/<username>/ with no tray to click. The pagelet attribute is unmeasured on the signed-in feed, so sourced is false.",
+      "screens": [
+        "home"
+      ],
+      "paths": [
+        "^/$"
+      ],
+      "sourced": false,
+      "tiers": [
+        "standard",
+        "strict"
+      ],
+      "selectors": [
+        "div[data-pagelet='story_tray']"
+      ]
+    },
+    {
+      "id": "hide_explore",
+      "op": "HIDE",
+      "label": "Hide the Explore and search entry",
+      "evidence": "The nav entry carrying the magnifier, matched on the icon's aria-label rather than the href: ?hl=en rewrites every internal href, so a[href='/explore/'] stops matching on a localised session. The prefix form of the href also caught /explore/locations/, and nav scoping matched nothing — Instagram served no nav or aside element on the pages measured. This entry is the site's only search route, so hiding it costs search as well as Explore: that is why it is out of the Light preset, and why hide_explore_grid is anchored to /explore/ exactly and leaves keyword results alone. Search stays reachable by url. aria-label holds for an English session only — a translated session renames it — and the selector is unmeasured, so sourced is false.",
+      "screens": [
+        "home",
+        "explore"
+      ],
+      "selectors": [
+        "a:has(svg[aria-label='Search'])"
+      ],
+      "sourced": false,
+      "tiers": [
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_explore_grid",
+      "op": "HIDE",
+      "label": "Hide the Explore grid",
+      "evidence": "The path is anchored exactly — ^/explore/$ — so a deliberate keyword search under /explore/search/keyword/ is not blanked: a grid-shaped rule would otherwise cover the results the reader asked for, which is the one thing Explore is useful for. The gate is load-bearing in the other direction too: on a post permalink a[href^='/p/'] matches 11 comment permalinks, and this control never runs there. /explore/ serves anonymous visitors a Popular page whose tiles link to /popular/<term>/, so the real grid cannot be measured without a session and this selector is unmeasured — sourced is false. A second selector, main article:has(a[href^='/p/']), was dropped: no article element is served on any of the four pages that render. It is the only control that can quiet Explore, and it removes no utility, so it carries the Light preset's Explore work.",
+      "screens": [
+        "explore"
+      ],
+      "paths": [
+        "^/explore/$"
+      ],
+      "selectors": [
+        "main > div > div:has(a[href^='/p/'])"
+      ],
+      "sourced": false,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_reels_tab",
+      "op": "HIDE",
+      "label": "Hide the Reels link",
+      "evidence": "The nav entry, matched on the icon's aria-label rather than the href: ?hl=en rewrites every internal href, so a[href='/reels/'] stops matching on a localised session. Measured: 4 anchors matched the suffix form of the href and 0 the exact form, and the suffix form is what wrongly took /reels/audio/<id>/, the original-audio credit on a post. An audio credit is a bare link with no nav icon, so the icon form cannot take it either. aria-label holds for an English session only, and this selector is unmeasured, so sourced is false.",
+      "screens": [
+        "home",
+        "reels"
+      ],
+      "selectors": [
+        "a:has(svg[aria-label='Reels'])"
+      ],
+      "sourced": false,
+      "tiers": [
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_reels_toolbar",
+      "op": "HIDE",
+      "label": "Hide the Reels control column",
+      "evidence": "The reel's own control column, anchored on its role and aria-label rather than a class. Stacked with the swipe guard it leaves no in-page route to the next reel, which is why it sits in Strict alone; any reel stays reachable by its own url. aria-label holds for an English session only, and the selector is unmeasured, so sourced is false.",
+      "screens": [
+        "reels"
+      ],
+      "paths": [
+        "^/reels?/"
+      ],
+      "selectors": [
+        "div[role='toolbar'][aria-label='Reels navigation controls']"
+      ],
+      "sourced": false,
+      "tiers": [
+        "strict"
+      ]
+    },
+    {
+      "id": "no_reels_swipe",
+      "op": "DISABLE",
+      "label": "Stop swiping to the next Reel",
+      "evidence": "Unvalidated: behaviour-only, no selectors, so the offline validator reports NOSEL by design and nothing here can be measured as a match count. The guard freezes the element that actually scrolls around the player and swallows the keys that advance it — ArrowUp/Down, PageUp/Down, j/k, and the space bar, which on Reels moves to the next unit rather than pausing. It re-checks ^/reels?/ at the moment the key arrives, so it cannot follow the reader onto the next screen, and it stands down inside an input, a textarea or a contenteditable so a comment box keeps its space bar. Any reel stays reachable by its own url.",
+      "screens": [
+        "reels"
+      ],
+      "paths": [
+        "^/reels?/"
+      ],
+      "blockScroll": true,
+      "sourced": false,
+      "tiers": [
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_feed",
+      "op": "HIDE",
+      "label": "Hide the feed",
+      "evidence": "main > :nth-child(1) > div[style] is the feed column. The second arm, `main nav`, is the navigation row inside main; it is reasoned from the audit rather than measured, which is what holds sourced at false. If Instagram's primary navigation turns out to sit inside main, this arm takes that with it, and the reader loses the Home and Messages routes on the feed — the second reason to measure it before trusting it. Conflicts with the Load more button by design: there is no feed left to page.",
+      "screens": [
+        "home"
+      ],
+      "paths": [
+        "^/$"
+      ],
+      "selectors": [
+        "main > :nth-child(1) > div[style]",
+        "main nav"
+      ],
+      "sourced": false,
+      "tiers": [
+        "strict"
+      ],
+      "conflictsWith": [
+        "no_infinite_feed"
+      ]
+    },
+    {
+      "id": "land_on_following",
+      "op": "REDIRECT",
+      "label": "Land on the Following feed",
+      "evidence": "Measured on the signed-in feed 2026-11-18, controls off, counting `main article` elements whose first 300 characters match /suggested for you|suggested posts/i after six 1400px scrolls: https://www.instagram.com/?variant=following held 0 suggested of 9 posts, against 4 of 11 on https://www.instagram.com/, where the suggested share GREW while scrolling (2 then 4). Instagram's own variant stops the recommender at source rather than hiding its output after the fact. Two costs, both measured and both deliberate. The page renders NO stories tray — the engine's own regionBefore definition finds no band above the first post holding three images, and the tray payload is absent from the document (`reels_tray` and `xdt_api__v1__feed__reels_tray` present on / , both absent here) — so a reader who wants the tray goes to / for it. And Instagram's in-app navigation drops the parameter: after history.pushState({}, '', '/') the url is plain /, so this re-fires through apply.js's pushState patch, which costs a reload on every in-app return to Home. Nothing is refused: the default feed stays one keystroke away. Standard only, not strict: strict already ships land_on_dms, which rewrites the same `^/$` and would make whichever resolved second dead. Standard lands the reader on a feed with no recommender; strict skips the feed for messages.",
+      "screens": [
+        "home"
+      ],
+      "redirect": {
+        "from": "^/$",
+        "to": "/?variant=following"
+      },
+      "sourced": true,
+      "tiers": [
+        "standard"
+      ],
+      "conflictsWith": [
+        "land_on_dms"
+      ]
+    },
+    {
+      "id": "land_on_dms",
+      "op": "REDIRECT",
+      "label": "Open Messages instead of the feed",
+      "evidence": "Messages are the utility; the feed is the capture. Unvalidated: a redirect has no selectors, so the validator reports NOSEL by design.",
+      "screens": [
+        "home"
+      ],
+      "redirect": {
+        "from": "^/$",
+        "to": "/direct/inbox/"
+      },
+      "sourced": false,
+      "tiers": [
+        "strict"
+      ],
+      "conflictsWith": [
+        "land_on_following"
+      ]
+    },
+    {
+      "id": "no_autoplay",
+      "op": "DISABLE",
+      "label": "Turn off video autoplay",
+      "evidence": "Unvalidated: behaviour-only, no selectors, so the validator reports NOSEL by design.",
+      "screens": [
+        "home",
+        "explore",
+        "reels"
+      ],
+      "stopAutoplay": true,
+      "sourced": false,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_notifications_entry",
+      "op": "HIDE",
+      "label": "Hide the Notifications entry",
+      "evidence": "The nav entry, matched on its icon's aria-label. The badge alone has no shippable anchor: both badge selectors measured 0 on two loads and svg[aria-label='Activity Feed'] measured 0 as well, so the entry is all there is to hide. That removes the route and not just the pull, which is a heavier trade than the badge hides in the other packs — hence out of the Light preset. aria-label holds for an English session only, and the selector is unmeasured, so sourced is false.",
+      "screens": [
+        "home",
+        "explore",
+        "reels"
+      ],
+      "selectors": [
+        "a:has(svg[aria-label='Notifications'])"
+      ],
+      "sourced": false,
+      "tiers": [
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "hide_meta_promos",
+      "op": "HIDE",
+      "label": "Hide the links to other Meta apps",
+      "evidence": "The off-site Meta promos. A nav-mapping run clicked one and landed on edits.instagram.com/app/effects/?utm_source=ig_web_nav&utm_campaign=afm, and the utm_source proves the entry was reached from the web nav rather than typed (tools/uat/results/instagram-overhaul-decisions.md). The Also-from-Meta entry opens a menu rather than navigating, so it is anchored on href='#' plus its icon label. The threads.com promo is in the site footer, not in the nav: measured over test/captures/ig-home.html, ig-explore.html, ig-post.html and ig-profile.html, footer[role='contentinfo'] a[href*='threads.com'] matches 1 element on each, while the arms shipped before it — nav a[href*='threads.com'] and div[role='navigation'] a[href*='threads.com'] — match 0 on all four and on the harness captures beside them, which left the control a no-op with the promo still on screen. test/captures/ig-reels.html carries no threads link at all, so that surface is absent rather than missed. Unanchored and unpathed, a[href*='threads.com'] hid a threads.com link a reader had been SENT on /direct/inbox/: the instruction was to hide the promo, not to censor the links other people send. The footer anchor holds that side too — a footer is site chrome, while a link in a post or a DM sits inside main, where every reader-facing selector in this pack is anchored, and test/dom.test.html checks both directions. The paths cost coverage — off those three screens the promo is left showing — which is the cheaper side of the trade: /direct/inbox/ is where the harm was measured. Only the link is hidden — edits.instagram.com is not a surface this pack supports, and `matches` does not cover that subdomain. Measured against captures rather than the live site, so sourced stays false.",
+      "screens": [
+        "home",
+        "explore",
+        "reels"
+      ],
+      "paths": [
+        "^/$",
+        "^/explore/",
+        "^/reels?/"
+      ],
+      "selectors": [
+        "a[href='#']:has(svg[aria-label='Also from Meta'])",
+        "footer[role='contentinfo'] a[href*='threads.com']"
+      ],
+      "sourced": false,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "blur_media",
+      "op": "DEGRADE",
+      "degrade": [
+        "blur"
+      ],
+      "label": "Blur photos and video",
+      "evidence": "Scoped to post media. Bare `main img` matched 41 elements on the signed-in site and took the DM inbox thumbnails and the profile grid with it — a blur over the reader's own correspondence. The arms here name an article's own image and video and a post thumbnail's image. The bare forms measured: main img 31 at 3.1% on a profile, 26 at 2.5% on a post, 8 at 1.4% on /reels/; video 1 at 0.1% on a post and 4 at 0.7% on /reels/. The scoped arms are unmeasured, so sourced is false, and media outside an article — a reel on /reels/ — is no longer reached.",
+      "screens": [
+        "home",
+        "explore",
+        "reels"
+      ],
+      "selectors": [
+        "main article img",
+        "main article video",
+        "main a[href^='/p/'] img"
+      ],
+      "sourced": false,
+      "tiers": [
+        "strict"
+      ]
+    },
+    {
+      "id": "grey_media",
+      "op": "DEGRADE",
+      "degrade": [
+        "grey"
+      ],
+      "label": "Grey out photos and video",
+      "evidence": "Same selectors and the same measurements as Blur photos and video, and they must stay character-identical: the engine merges blur and grey into one filter declaration by grouping on the joined selector list.",
+      "screens": [
+        "home",
+        "explore",
+        "reels"
+      ],
+      "selectors": [
+        "main article img",
+        "main article video",
+        "main a[href^='/p/'] img"
+      ],
+      "sourced": false,
+      "tiers": [
+        "strict"
+      ]
+    },
+    {
+      "id": "uncount_likes",
+      "op": "UNCOUNT",
+      "label": "Hide like and view counts",
+      "evidence": "main section span[role='button'] matched 2 elements at 0.2% on a post permalink — the like count and the comment count. section a[href$='/liked_by/'] is dropped: it covers under half the posts, and ?hl=en rewrites the href so it breaks entirely on a localised session. It had replaced article section span:has(> span), which matched 0 and was a wrapper-shaped guess. Nothing here reaches the counts on a reel; see the pack note.",
+      "screens": [
+        "home",
+        "explore",
+        "reels"
+      ],
+      "selectors": [
+        "main section span[role='button']"
+      ],
+      "sourced": true,
+      "tiers": [
+        "light",
+        "standard",
+        "strict"
+      ]
+    },
+    {
+      "id": "uncount_followers",
+      "op": "UNCOUNT",
+      "label": "Hide follower counts",
+      "evidence": "measured on the signed-in site 2026-11-05 via tools/cdp.py eval on a profile page: the counts are span[dir='auto'] reading '686M followers' and '166 following', and the /followers/ href form is gone. Matched on the digits because a phrase match would also take the Follow button's 'Following' label",
+      "screens": [
+        "profile"
+      ],
+      "sourced": true,
+      "tiers": [
+        "standard",
+        "strict"
+      ],
+      "textHide": {
+        "within": "span[dir='auto']",
+        "pattern": "^[\\d,.]+\\s*[KMB]?\\s+(followers|following)$"
+      },
+      "paths": [
+        "^/[^/]+/?$"
+      ]
+    }
+  ],
+  "probes": [
+    "main article",
+    "article",
+    "main > div > div",
+    "main section",
+    "a[href^='/stories/']",
+    "a[href^='/p/']",
+    "main img",
+    "main canvas",
+    "main ul",
+    "main ul li",
+    "[role='menu']",
+    "[role='button']",
+    "svg[aria-label]",
+    "div[data-pagelet='story_tray']",
+    "main article time[datetime]",
+    "main article a[href*='enable_persistent_cta=true']",
+    "div[role='toolbar']"
+  ],
+  "validateUrls": [
+    "https://www.instagram.com/",
+    "https://www.instagram.com/instagram/",
+    "https://www.instagram.com/explore/",
+    "https://www.instagram.com/reels/",
+    "https://www.instagram.com/?variant=following"
+  ],
+  "discover": [
+    {
+      "from": "https://www.instagram.com/",
+      "pick": "a[href^='/p/']",
+      "count": 2
+    },
+    {
+      "from": "https://www.instagram.com/explore/",
+      "pick": "a[href^='/p/']",
+      "count": 2
+    }
+  ]
+}
