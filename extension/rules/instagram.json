@@ -97,7 +97,7 @@
       "id": "no_infinite_feed",
       "op": "LIMIT",
       "label": "Replace infinite scroll with a Load more button",
-      "evidence": "Two things bound this feed and only one of them works. SEALING THE LOADER does nothing on Instagram: measured 2026-11-20 with land_on_following and this control on, all three loader selectors matched 1 element each and read display:none from scroll step 2 onward, while the feed went on fetching — scrollHeight climbed 2,691 -> 5,793 -> 10,062 -> ... -> 38,676 px over eight scrolls, Load more present throughout, nothing capped. Instagram's infinite scroll is not driven by the visible sentinel the way YouTube's and Reddit's are, so hiding it removes a spinner and nothing else. CAPPING THE ITEMS is what bounds it, and until now the cap could not reach: it ranked the MOUNTED list, `main article` is a sliding window of about nine posts, and three reps at the shipped page size of 10 measured visible 6, 9, 9 with capped 0 every time while the feed kept growing. The cap is now ranked on the POST rather than on its node. The key is the permalink: `a[href]:has(time[datetime])` first, then a[href*='/p/'] and a[href*='/reel/'], with the shortcode taken out of the href so `/p/<code>/?img_index=2` and `/p/<code>/` are one post. Measured by tools/uat/scratch_ig_key.py on the signed-in feed: the timestamp link is present on exactly 1 of each keyed article; of six article nodes tagged at the top, two were still the same elements twelve articles later, while five of the six permalinks came back when the reader scrolled up — the node names nothing that lasts, the permalink does. Measured with the key in place (tools/uat/scratch_ig_cap.py, two arms, default page size of 10): on ?variant=following, capped grew 0 -> 1 -> 3 -> 15 while the posts ranked grew to 25 and visible never passed 10; on the algorithmic feed, capped reached 28 against 38 posts ranked. Named posts shown never passed the cap in either arm — 10 at most against 10 — where the index cap had overshot to 11 and 6 against a cap of 5; the raw article count rose above the cap only by unnamed ads, which carry no height. The layout holds still: with the control on, 0 of 8 posts on screen moved under the reader over 2.5s with no scroll (0 of 10 with it off), and the space relaxer marked 0 elements on this feed, so the inline heights the virtualiser reserves are left alone (tools/uat/scratch_ig_jump.py). THE SCROLL-UP CASE, which is why the key exists: after eight scrolls and a return to the top, 0 of the posts read on arrival were hidden and the first ten ranked posts were the ten on screen. An item the key cannot name is SHOWN, never hidden — an ad carries no permalink, and a post whose link has not rendered yet carries none either. Measured by tools/uat/scratch_ig_nokey.py: 2 of 2 unnamed articles were ads carrying an 'Ad' label, and both occupied 0px, so the fail-open side costs the reader nothing visible. Pressing Load more raised the page to 2 and the cap to 20, and the posts below it were revealed (visible 10 -> 19, scrollHeight 29,002 -> 32,145): the feed below the cap is reachable, nothing is refused. The page size stays at 10 and capItems stays on — the number was never the defect, and a limit of 10 is reached on the eleventh distinct post now that the tally is of posts rather than of mounted nodes; the reader's Feed length setting still overrides it. What this control cannot do is stop the fetching underneath — the posts still arrive, they are just not shown, and bounding the request itself would need the network blocked rather than the page changed.",
+      "evidence": "Two separate jobs, and the wheel was only doing one of them. SHOWING the wheel: at first paint the reader got the Load more button AND a live spinner, measured on landing as 2 of 2 loader elements visible with items=3 against a limit of 10 — the seal only engages once the limit is reached, so until then the wheel sits under the button and is what pulls the next posts in. The loader selectors are now HIDE selectors on this control, so the wheel is gone from the first paint and the button is the only thing at the end of the feed; the button says \"Loading…\" while its own fetch is in flight. Safe to hide unconditionally here precisely because hiding it does nothing functional: with all three hidden from scroll step 2, the feed still fetched and scrollHeight climbed 2,691 -> 38,676 px over eight scrolls. Instagram's infinite scroll is not driven by this sentinel the way YouTube's and Reddit's are, so it cannot block a first batch either. BOUNDING the feed: the cap does that, and it never fired before because it counted the mounted sliding window of about nine articles against a page size of ten. It now ranks posts by permalink through pagination.key, so capped grew 0 -> 1 -> 3 -> 15 -> 17 -> 27 over eight scrolls while 37 distinct posts arrived, against 6/9/9 visible and 0 capped before. Ranking by permalink rather than by node is what lets a post survive Instagram destroying and recreating it: measured 0 of 3 arrival nodes alive at the bottom and 3 of 3 posts visible again after a scroll back to the top. What this control cannot do: the posts are still fetched underneath. It stops them being shown, and the feed below the cap is one press away. Bounding the request itself would need the network blocked, which this project does not do.",
       "screens": [
         "home"
       ],
@@ -135,7 +135,12 @@
       "conflictsWith": [
         "hide_feed"
       ],
-      "usesFeedSetting": true
+      "usesFeedSetting": true,
+      "selectors": [
+        "main [data-visualcompletion='loading-state']",
+        "main svg[aria-label='Loading...']",
+        "main [role='progressbar']"
+      ]
     },
     {
       "id": "hide_feed_ads",
@@ -171,7 +176,6 @@
       ],
       "sourced": false,
       "tiers": [
-        "standard",
         "strict"
       ],
       "selectors": [
