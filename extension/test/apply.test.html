@@ -21,6 +21,9 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
     blockScroll: true, paths: [HERE + "$"] },
   { id: "swipe_elsewhere", op: "DISABLE", label: "Stop the swipe elsewhere", sourced: false,
     tiers: [], blockScroll: true, paths: ["^/nothing-like-this/"] },
+  { id: "relax_here", op: "HIDE", label: "Hide a labelled thing, which arms the relaxer",
+    sourced: false, tiers: [],
+    textHide: { within: "#relaxfeed article", contains: ["gone"] } },
   { id: "cut_suggested", op: "HIDE", label: "Cut the feed at the suggested divider",
     sourced: false, tiers: [],
     labelCut: { scope: "#cutfeed", contains: ["suggested posts"], item: "#cutfeed .item" } },
@@ -453,6 +456,46 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
      * that cannot fail — which reads as cover and is worse than an admitted gap
      * — the regression guard is still owed. It wants a laid-out single-media
      * stage and a press whose arming is asserted before the control goes. */
+  }
+
+  /* ---------------- reserved space ----------------
+   * relaxHeights referenced an undeclared MIN_SPACER_PX and threw
+   * `ReferenceError: MIN_SPACER_PX is not defined` at its spacer loop on every
+   * run — measured three times on one Instagram load with 0 data-uta-relaxed
+   * elements on the page, so the relaxer had never reclaimed anything. Nothing
+   * in the suite exercised that loop, which is why a green suite said nothing
+   * about it. These checks run it against a real spacer. */
+  {
+    stage.innerHTML = `<div id="relaxfeed">
+      <div class="pad" style="padding-bottom:1600px"><article class="item">gone</article></div>
+      <div class="tight" style="padding-bottom:12px"><article class="item">gone</article></div>
+      <div class="tall" style="height:2000px"></div>
+    </div>`;
+    await enable(["relax_here"]);
+    await sleep(600);
+
+    const pad = stage.querySelector("#relaxfeed .pad");
+    const tight = stage.querySelector("#relaxfeed .tight");
+    const tall = stage.querySelector("#relaxfeed .tall");
+
+    check("the relaxer ran at all",
+      document.querySelectorAll("[data-uta-relaxed]").length > 0,
+      "0 relaxed elements — relaxHeights threw before it marked anything");
+    check("a reserved-space pad is flattened",
+      Math.round(parseFloat(getComputedStyle(pad).paddingBottom)) === 0,
+      `padding-bottom=${getComputedStyle(pad).paddingBottom}`);
+    check("ordinary padding is left alone",
+      Math.round(parseFloat(getComputedStyle(tight).paddingBottom)) === 12,
+      `padding-bottom=${getComputedStyle(tight).paddingBottom}`);
+    check("a tall empty spacer is flattened",
+      tall.hasAttribute("data-uta-relaxed"),
+      `height=${getComputedStyle(tall).height}`);
+
+    await enable([], 0);
+    await sleep(400);
+    check("turning the control off gives the space back",
+      Math.round(parseFloat(getComputedStyle(pad).paddingBottom)) === 1600,
+      `padding-bottom=${getComputedStyle(pad).paddingBottom}`);
   }
 
   /* ---------------- the swipe guard, and the space bar ----------------

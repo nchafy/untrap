@@ -1214,6 +1214,18 @@
    * spacer elements with no visible content, gives the page back its real height.
    */
   const SPACE_MARK = "data-uta-relaxed";
+  /* The floor the spacer test needs, and did not have: `MIN_SPACER_PX` was
+   * referenced here and declared nowhere, so relaxHeights threw
+   * `ReferenceError: MIN_SPACER_PX is not defined` at the spacer loop every
+   * time it ran — measured three times on one Instagram load, with 0
+   * `data-uta-relaxed` elements on the page. The relaxer has therefore never
+   * reclaimed anything, and no check caught it because none exercises that
+   * loop against a real inline height.
+   *
+   * 400px because reserved space for a virtualised feed is hundreds of pixels
+   * tall — Instagram's measured 1,594px to 7,493px — while the icon chrome the
+   * size test exists to protect is tens. */
+  const MIN_SPACER_PX = 400;
 
   function relaxHeights(root) {
     const scope = root || document.querySelector("main") || document.body;
@@ -1228,6 +1240,28 @@
           node.setAttribute(SPACE_MARK, "1");
           inline.setProperty("height", "auto", "important");
           inline.setProperty("min-height", "0", "important");
+        }
+        /* Instagram reserves its room below the feed as padding rather than
+         * height, and that is what keeps the document tall after the cap has
+         * hidden the posts: measured padding-bottom climbing 0 -> 4,800 ->
+         * 7,493px with 5,798px of empty space under the Load more button, which
+         * the reader scrolls into and which keeps the site fetching. Pinning it
+         * flat stopped the growth — scrollHeight held between 6,598 and 7,891px
+         * over five scrolls to the bottom against 2,744 -> 18,052 before.
+         *
+         * Only a reserved-space-sized pad is touched, so ordinary padding on a
+         * container that happens to hold an article is left alone. */
+        if (inline && parseFloat(inline.paddingBottom) >= MIN_SPACER_PX) {
+          node.setAttribute(SPACE_MARK, "1");
+          /* Kept so the teardown can put it back. `removeProperty` would not:
+           * the override and the site's own value are the same declaration, so
+           * dropping it leaves 0 rather than the 1,600px that was there, and a
+           * reader switching the control off would get a feed with its spacing
+           * gone. */
+          if (node.dataset && node.dataset.utaPadWas === undefined) {
+            node.dataset.utaPadWas = inline.paddingBottom;
+          }
+          inline.setProperty("padding-bottom", "0", "important");
         }
         node = node.parentElement;
       }
@@ -1273,6 +1307,12 @@
         el.removeAttribute(SPACE_MARK);
         el.style.removeProperty("height");
         el.style.removeProperty("min-height");
+        if (el.dataset && el.dataset.utaPadWas !== undefined) {
+          el.style.setProperty("padding-bottom", el.dataset.utaPadWas);
+          delete el.dataset.utaPadWas;
+        } else {
+          el.style.removeProperty("padding-bottom");
+        }
       });
     };
   }
