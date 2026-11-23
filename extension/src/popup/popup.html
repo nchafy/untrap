@@ -42,7 +42,15 @@ input{margin:0;accent-color:var(--signal);width:15px;height:15px}
 .op[data-op="DEGRADE"]{color:#6e7d7d}
 .op[data-op="UNCOUNT"]{color:#5a3f86}
 .op[data-op="DISABLE"]{color:var(--live)}
+/* ADD is not one of the six operators. No new hue for it — a dashed edge in the
+   page's own ink, so it reads as outside the set rather than as a seventh. */
+.op[data-op="ADD"]{color:var(--ink);border-style:dashed}
 .nm{font-size:13.5px;line-height:1.25}
+/* The one control that makes a request, said beside its own switch. This popup
+   shows labels and nothing else by rule; the exception is that a reader must
+   not be able to switch on a request without reading that it is one. */
+.net{grid-column:1/-1;font:400 11.5px/1.35 var(--sans);color:var(--ink);
+  border-left:3px solid var(--signal);padding-left:7px}
 </style>
 </head>
 <body>

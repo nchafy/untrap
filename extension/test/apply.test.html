@@ -41,7 +41,75 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
                   maxPages: 3, container: "#feed3", capItems: true, cumulative: true,
                   key: { from: ["a[href]:has(time[datetime])", "a[href*='/p/']"],
                          attr: "href", match: "/(?:p|reel)/([^/?#]+)" } } },
+  /* The additive row, once per failure mode. Each gets its own id and its own
+   * endpoint because the request is cached per view per rule, which is the
+   * thing that keeps it to one request per page load — so two cases sharing an
+   * id would share an answer. */
+  { id: "row_ok", op: "ADD", label: "Show a stories row", sourced: true, tiers: [],
+    requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/ok", appId: "936619743392459", scope: "#storyfeed",
+                  above: "article", heading: "Stories" } },
+  { id: "row_http500", op: "ADD", label: "Show a stories row (server error)", sourced: true,
+    tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/500", scope: "#storyfeed", above: "article" } },
+  { id: "row_shape", op: "ADD", label: "Show a stories row (changed shape)", sourced: true,
+    tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/shape", scope: "#storyfeed", above: "article" } },
+  { id: "row_empty", op: "ADD", label: "Show a stories row (nobody has one)", sourced: true,
+    tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/empty", scope: "#storyfeed", above: "article" } },
+  { id: "row_offsite", op: "ADD", label: "Show a stories row (off-origin endpoint)",
+    sourced: true, tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "https://evil.example/tray", scope: "#storyfeed",
+                  above: "article" } },
+  { id: "row_gated", op: "ADD", label: "Show a stories row (wrong feed)", sourced: true,
+    tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/gated", query: "variant=following", scope: "#storyfeed",
+                  above: "article" } },
 ]);
+
+/* The network, stubbed at the only place the behaviour touches it.
+ *
+ * Every request is recorded, so "at most one per page load" is a count rather
+ * than a reading of the code, and the off-origin and off-feed cases can be
+ * shown to make none at all. Nothing here reaches a network: an unstubbed fetch
+ * on a file:// page would fail anyway, and a check that passes because the
+ * request failed for the wrong reason proves nothing.
+ */
+globalThis.UTA_FETCHES = [];
+globalThis.fetch = (url, opts) => {
+  globalThis.UTA_FETCHES.push({ url: String(url), opts });
+  const body = (payload) =>
+    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(payload) });
+  const entry = (username, unseen, muted) => ({
+    muted,
+    seen: unseen ? 1795320594 : 1795400000,
+    latest_reel_media: unseen ? 1795364736 : 1795300000,
+    user: {
+      username,
+      full_name: username.toUpperCase(),
+      friendship_status: { is_muting_reel: muted },
+    },
+  });
+  if (String(url) === "/tray/ok") {
+    return body({
+      status: "ok",
+      refresh_window_ms: 5000,
+      tray: [
+        entry("gelae_belae", true, false),
+        entry("wwake", true, false),
+        entry("coo_kats90", false, false),
+        entry("92ndstreety", false, true),
+      ],
+    });
+  }
+  if (String(url) === "/tray/500") {
+    return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+  }
+  if (String(url) === "/tray/shape") return body({ data: { xdt_reels: [] } });
+  if (String(url) === "/tray/empty") return body({ status: "ok", tray: [] });
+  return Promise.reject(new Error(`the stub was asked for ${url}, which no case wants`));
+};
 </script>
 <script src="../src/content/apply.js"></script>
 <script>
@@ -735,6 +803,211 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
     check("keyed pager: turning the control off restores the whole feed",
       shown() === "AAA,BBB,CCC,DDD" && !document.querySelector('[data-uta-pager]'),
       shown());
+  }
+
+  /* ---------------- the additive row ----------------
+   *
+   * The only control that asks a site for something, driven through the real
+   * apply.js. Four things are checked here and none of them is visible to the
+   * engine suite: that the row lands above the first post, that a muted account
+   * never reaches the page, that every failure produces no row at all rather
+   * than a partial one, and that a rebuild of the behaviour layer does not
+   * produce a second request.
+   */
+  {
+    stage.innerHTML = `
+      <div id="storyfeed">
+        <div class="wrap"><div><article id="s1">first post</article></div></div>
+        <div class="wrap"><div><article id="s2">second post</article></div></div>
+      </div>`;
+    const fetches = (path) =>
+      globalThis.UTA_FETCHES.filter((f) => f.url === path).length;
+    const rowOf = (id) => document.querySelector(`[data-uta-stories="${id}"]`);
+    const names = (id) =>
+      [...(rowOf(id) ? rowOf(id).querySelectorAll("[data-uta-story]") : [])]
+        .map((a) => a.textContent)
+        .join(",");
+    const rowState = (id) => {
+      try {
+        return (JSON.parse(
+          document.documentElement.getAttribute("data-uta-stories-state") || "{}"
+        ) || {})[id] || {};
+      } catch {
+        return {};
+      }
+    };
+
+    await enable(["row_ok"], 600);
+    check("row: the request was made once", fetches("/tray/ok") === 1,
+      `${fetches("/tray/ok")} request(s)`);
+    const req = globalThis.UTA_FETCHES.find((f) => f.url === "/tray/ok");
+    check("row: the request is a same-origin path, not a url",
+      req && req.url === "/tray/ok", req && req.url);
+    check("row: the reader's own session rides on the cookie jar",
+      req && req.opts && req.opts.credentials === "include");
+    check("row: it sends the app id Instagram's own web app sends",
+      req && req.opts.headers["x-ig-app-id"] === "936619743392459",
+      req && JSON.stringify(req.opts.headers));
+    check("row: nothing is POSTed", req && req.opts.method === "GET");
+
+    check("row: the row is on the page", !!rowOf("row_ok"));
+    check("row: the muted account is not in it", !/92ndstreety/.test(names("row_ok")),
+      names("row_ok"));
+    check("row: the unmuted accounts are, in the order they arrived",
+      names("row_ok") === "gelae_belae,wwake,coo_kats90", names("row_ok"));
+    check("row: the unseen ones are marked as unseen",
+      rowOf("row_ok").querySelectorAll('[data-uta-story="unseen"]').length === 2,
+      names("row_ok"));
+    check("row: a story links to the viewer route",
+      rowOf("row_ok").querySelector("a").getAttribute("href") === "/stories/gelae_belae/");
+    check("row: it is above the first post",
+      (rowOf("row_ok").compareDocumentPosition(document.getElementById("s1")) &
+        Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+    check("row: it is not inside the first post",
+      !document.getElementById("s1").contains(rowOf("row_ok")));
+    check("row: it is not inside the first post's wrapper either",
+      !document.querySelector("#storyfeed .wrap").contains(rowOf("row_ok")),
+      "a row inside the post's box reads as part of that post");
+    check("row: the behaviour says what it did", rowState("row_ok").state === "shown",
+      JSON.stringify(rowState("row_ok")));
+    check("row: the landmark is named for what it is, not for its switch",
+      rowOf("row_ok").getAttribute("aria-label") === "Stories",
+      rowOf("row_ok").getAttribute("aria-label"));
+
+    /* What the reader would actually hit, not a property that implies it. A row
+     * that is in the DOM, visible and correctly ordered is still useless if
+     * something lands on top of it — measured on the live feed, where
+     * Instagram's "Turn on Notifications" dialog puts a full-viewport scrim
+     * over the whole column and swallowed a trusted click on our link and on
+     * Instagram's own post links alike. */
+    {
+      const link = rowOf("row_ok").querySelector("a");
+      const r = link.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2));
+      check("row: a click at the link's own centre reaches the link",
+        !!hit && (hit === link || link.contains(hit)),
+        hit ? `${hit.tagName}.${String(hit.className).slice(0, 40)}` : "nothing at that point");
+      check("row: the link has a hit area to click",
+        r.width > 8 && r.height > 8, `${Math.round(r.width)}x${Math.round(r.height)}`);
+    }
+
+    /* One request per page, not one per url. Instagram's own in-app navigation
+     * appends parameters — a pushState to `/?variant=following&igsh=…` was
+     * measured on the live feed — and a cache keyed on the url treats each of
+     * those as a view it has never seen. The answer is the reader's own stories
+     * list and does not depend on the query, so it is held per rule and the row
+     * is redrawn from it rather than re-asked for. */
+    const askedBefore = fetches("/tray/ok");
+    const was = location.search;
+    history.replaceState({}, "", location.pathname + "?uta_view=2");
+    await enable(["row_ok"], 700);
+    check("row: a changed query does not buy a second request",
+      fetches("/tray/ok") === askedBefore,
+      `${fetches("/tray/ok") - askedBefore} extra request(s) on a changed query`);
+    check("row: and the row is redrawn from the answer already held",
+      !!rowOf("row_ok"), "a reader whose feed appends a parameter must not lose the row");
+    check("row: still saying it is shown, not that something failed",
+      rowState("row_ok").state === "shown", JSON.stringify(rowState("row_ok")));
+    history.replaceState({}, "", location.pathname + was);
+    await enable(["row_ok"], 700);
+    check("row: back on the original url the row is still there",
+      !!rowOf("row_ok"));
+    check("row: still without a second request", fetches("/tray/ok") === askedBefore,
+      `${fetches("/tray/ok") - askedBefore} extra request(s) in total`);
+
+    /* A rebuild. `applyBehaviours` tears every behaviour down and builds it
+     * again on each navigation settle — three times on a real load — so a
+     * request cached inside the behaviour is one request per rebuild. */
+    await enable(["row_ok", "swipe_elsewhere"], 600);
+    check("row: a rebuild does not ask again", fetches("/tray/ok") === 1,
+      `${fetches("/tray/ok")} request(s) after a rebuild`);
+    check("row: the row is still there after a rebuild", !!rowOf("row_ok"));
+    check("row: and there is only one of it",
+      document.querySelectorAll('[data-uta-stories="row_ok"]').length === 1);
+
+    // Off again. The row is the extension's own node, so it must go with it.
+    await enable([], 600);
+    check("row: turning the control off removes the row", !rowOf("row_ok"));
+    check("row: and clears what it stamped",
+      !document.documentElement.hasAttribute("data-uta-stories-state"));
+    check("row: turning it off leaves the feed alone",
+      !!document.getElementById("s1") && !!document.getElementById("s2"));
+
+    /* Every failure path. No row, no stub, no half-built band — and no retry,
+     * which is why the request count stays at one in each case. */
+    await enable(["row_http500"], 600);
+    check("row: a non-200 produces no row", !rowOf("row_http500"));
+    check("row: a non-200 is not retried", fetches("/tray/500") === 1,
+      `${fetches("/tray/500")} request(s)`);
+    check("row: a non-200 leaves no empty band in the page",
+      document.querySelectorAll("[data-uta-stories]").length === 0);
+    check("row: a non-200 says so", rowState("row_http500").state === "no-row",
+      JSON.stringify(rowState("row_http500")));
+    /* Read while this rule is the live one: the stamp belongs to the behaviour
+     * instance, and the next `enable` builds a new one. */
+    check("row: a non-200 is reported as a failure, not as nobody having a story",
+      rowState("row_http500").reason === "the request failed or the shape changed",
+      JSON.stringify(rowState("row_http500")));
+    check("row: a failed row leaves the feed untouched",
+      !!document.getElementById("s1") && !!document.getElementById("s2"));
+
+    await enable(["row_shape"], 600);
+    check("row: a changed response shape produces no row", !rowOf("row_shape"));
+    check("row: a changed shape is not retried", fetches("/tray/shape") === 1);
+    check("row: a changed shape says so", rowState("row_shape").state === "no-row",
+      JSON.stringify(rowState("row_shape")));
+    /* "No row" is the same word for two different facts. A failure must name
+     * itself: read as an empty tray, a changed API reads as "nobody you follow
+     * has a story", and the one state nobody would investigate is the one that
+     * needs investigating. */
+    check("row: a changed shape is reported as a failure, not as nobody having a story",
+      rowState("row_shape").reason === "the request failed or the shape changed",
+      JSON.stringify(rowState("row_shape")));
+
+    await enable(["row_empty"], 600);
+    check("row: an empty tray draws nothing rather than a stub", !rowOf("row_empty"));
+    check("row: an empty tray says so, in its own words",
+      rowState("row_empty").reason === "no unmuted story to show",
+      JSON.stringify(rowState("row_empty")));
+
+    /* The endpoint comes out of an editable rule file, so an endpoint naming
+     * another host must not be requested at all — not requested and discarded. */
+    const before = globalThis.UTA_FETCHES.length;
+    await enable(["row_offsite"], 600);
+    check("row: an off-origin endpoint makes no request whatsoever",
+      globalThis.UTA_FETCHES.length === before,
+      globalThis.UTA_FETCHES.slice(before).map((f) => f.url).join(","));
+    check("row: an off-origin endpoint draws no row", !rowOf("row_offsite"));
+
+    /* The feed gate. The two Instagram feeds share a pathname, and the row
+     * belongs on the one without a tray of its own. On the wrong feed there is
+     * no row and, more to the point, no request. */
+    const beforeGate = globalThis.UTA_FETCHES.length;
+    await enable(["row_gated"], 600);
+    check("row: the wrong feed makes no request",
+      globalThis.UTA_FETCHES.length === beforeGate,
+      globalThis.UTA_FETCHES.slice(beforeGate).map((f) => f.url).join(","));
+    check("row: the wrong feed draws no row", !rowOf("row_gated"));
+    check("row: the wrong feed says why", rowState("row_gated").state === "off-feed",
+      JSON.stringify(rowState("row_gated")));
+
+    /* A feed with no post yet: the row waits rather than attaching itself to
+     * the page's first element, and arrives when the first post does. */
+    await enable([], 300);
+    stage.innerHTML = `<div id="storyfeed"></div>`;
+    globalThis.UTA_FETCHES.length = 0;
+    await enable(["row_ok"], 600);
+    check("row: no post yet means no row yet", !rowOf("row_ok"));
+    check("row: and the answer is held rather than re-requested",
+      rowState("row_ok").state === "ready", JSON.stringify(rowState("row_ok")));
+    document.getElementById("storyfeed").innerHTML =
+      `<div class="wrap"><article id="s3">a post at last</article></div>`;
+    await sleep(600);
+    check("row: the row appears once the first post does", !!rowOf("row_ok"));
+    check("row: without a second request", fetches("/tray/ok") === 0,
+      `${fetches("/tray/ok")} request(s) on the second visit to the same view`);
+    await enable([], 400);
   }
 
   const verdict = failures.length === 0 ? "PASS" : "FAIL";

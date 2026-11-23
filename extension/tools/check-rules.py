@@ -29,7 +29,12 @@ from urllib.parse import urlparse
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RULES = sorted((ROOT / "rules").glob("*.json"))
 
-OPS = {"HIDE", "LIMIT", "DEGRADE", "UNCOUNT", "DISABLE", "REDIRECT"}
+#: The six, plus ADD. ADD is not one of the six and is kept separate here for the
+#: reason engine.js keeps it separate: every one of the six removes or delays
+#: something the site sent, and the stories row draws something the site did not.
+SIX_OPS = {"HIDE", "LIMIT", "DEGRADE", "UNCOUNT", "DISABLE", "REDIRECT"}
+ADDITIVE_OPS = {"ADD"}
+OPS = SIX_OPS | ADDITIVE_OPS
 #: Operators that compile to display:none, and so can remove another control's
 #: target. DEGRADE only filters pixels, so it is excluded.
 HIDING_OPS = {"HIDE", "LIMIT", "UNCOUNT"}
@@ -309,6 +314,35 @@ def check_pack(path):
                     fail("STOP_AUTOPLAY", name, cid,
                          f"stopAutoplay.within is {within!r}; it must be a non-empty "
                          "selector, or use `true` to mean the whole document")
+
+        # The one control that makes a request, held to what it claims.
+        #
+        # Three things can go wrong in the rule file alone, and each is a
+        # promise broken rather than a selector that misses. An endpoint
+        # carrying a host sends the reader's cookies somewhere else; a control
+        # with no `requests` sentence makes a request the options page cannot
+        # tell the reader about; and a tier would arrive through a preset,
+        # turning the only networked control on for a reader who pressed
+        # "Standard" and read a label about friction.
+        row = control.get("storiesRow")
+        if row is not None:
+            checks_run += 1
+            endpoint = row.get("endpoint")
+            if not isinstance(endpoint, str) or not endpoint.startswith("/") \
+                    or endpoint.startswith("//") or re.search(r"[\\\s]", endpoint):
+                fail("NETWORK_OFF_ORIGIN", name, cid,
+                     f"storiesRow.endpoint is {endpoint!r}; it must be a same-origin "
+                     "path so the request cannot leave the site the reader is on")
+            checks_run += 1
+            if not (control.get("requests") or "").strip():
+                fail("NETWORK_UNDECLARED", name, cid,
+                     "declares storiesRow but no `requests` sentence, so the options "
+                     "page cannot tell the reader it makes a request")
+            checks_run += 1
+            if control.get("tiers"):
+                fail("NETWORK_IN_PRESET", name, cid,
+                     f"makes a request and is in tiers {control['tiers']}; a preset "
+                     "must not switch on the only control that asks a site for anything")
 
         # A hide keyed on another site's host, with nothing above it, reaches the
         # reader's own content. hide_meta_promos shipped "a[href*='threads.com']"

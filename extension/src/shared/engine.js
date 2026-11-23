@@ -7,6 +7,21 @@
 
 const OPS = ["HIDE", "LIMIT", "DEGRADE", "UNCOUNT", "DISABLE", "REDIRECT"];
 
+/**
+ * Operators that are not one of the six.
+ *
+ * Every one of the six removes or delays something the site rendered. ADD does
+ * the opposite: it draws a row into the page that Instagram did not send to
+ * that feed. Calling it HIDE or LIMIT would be a lie in the one place a reader
+ * looks to find out what a control does, so it is named separately and the
+ * separation is kept by test/engine.test.js. The rest of the product line still
+ * binds it: off by default, in no preset, and it refuses the reader nothing.
+ */
+const ADDITIVE_OPS = ["ADD"];
+
+/** Every operator a rule pack may declare. */
+const ALL_OPS = [...OPS, ...ADDITIVE_OPS];
+
 /** Operators that are pure CSS, and therefore safe to apply at document_start. */
 const CSS_OPS = new Set(["HIDE", "LIMIT", "DEGRADE", "UNCOUNT"]);
 
@@ -934,11 +949,159 @@ function placementTarget(rule, visible = [], doc = undefined) {
   return host ? { el: host, how: "body", mode: "append" } : null;
 }
 
+/* ---------------- the additive row ----------------
+ *
+ * One control in these packs asks a site for something instead of taking
+ * something away, and this is everything about it that can be decided without a
+ * network or a DOM. The request itself is in src/content/apply.js, and the
+ * honest account of it is in README.md.
+ */
+
+/**
+ * The same-origin path a rule may be asked to request, or null.
+ *
+ * The one request this extension makes must stay on the site the reader is
+ * already on. A rule pack is an editable file, so "instagram.com only" cannot
+ * rest on the endpoint that happens to be written there today: anything
+ * carrying a scheme, a host, or a protocol-relative `//host` is refused here
+ * and no request is made at all. Relative to the page means same origin, and
+ * the content script only ever runs on the four sites.
+ */
+function sameOriginPath(endpoint) {
+  if (typeof endpoint !== "string") return null;
+  const path = endpoint.trim();
+  if (!path.startsWith("/")) return null; // a host, a scheme, or a relative path
+  if (path.startsWith("//")) return null; // protocol-relative: another origin
+  // A backslash is a path separator to some url parsers and not to others, and
+  // whitespace is stripped before resolution; both are ways to smuggle a host.
+  if (/[\\\s]/.test(path)) return null;
+  return path;
+}
+
+/**
+ * Does this page's query carry what a rule needs?
+ *
+ * `paths` cannot express it. Instagram's chronological feed is `/?variant=following`
+ * — the same pathname as the algorithmic feed — and the stories row belongs on
+ * exactly one of them: the other already has Instagram's own tray, and a second
+ * row beside it is clutter the reader did not ask for.
+ */
+function queryMatches(search, want) {
+  if (!want) return true;
+  const [key, value] = String(want).split("=");
+  if (!key) return true;
+  let params;
+  try {
+    params = new URLSearchParams(String(search || "").replace(/^\?/, ""));
+  } catch {
+    return false;
+  }
+  return value === undefined ? params.has(key) : params.get(key) === value;
+}
+
+/**
+ * The stories a tray payload names, or null when it is not the shape measured.
+ *
+ * null and `[]` are different facts and both mean no row. null is "this is not
+ * the payload this code was written against", which is what a changed API or an
+ * error body looks like; `[]` is "nobody the reader follows has an unmuted
+ * story". Neither may be drawn as a stub.
+ *
+ * Every rule here was measured on the live endpoint, 2026-11-22, by
+ * tools/uat/scratch_ig_tray_fetch.py and scratch_ig_tray_vs_native.py:
+ *
+ * - Order is `tray`'s own array order. `ranked_position` agrees with it 20/20,
+ *   and `ranker_scores.ptap` is present on only 4-5 of 20 entries — an early
+ *   sort on it matched the native tray by accident of a stable sort and broke
+ *   on the next call.
+ * - Unseen is `entry.seen < entry.latest_reel_media`, two unix-second stamps
+ *   with `seen` at 0 when never opened. There is no boolean. This reproduced
+ *   the native aria-labels 12/12 on two independent loads.
+ * - Muted is `entry.muted`, agreeing with `user.friendship_status.is_muting_reel`
+ *   and with an independent GET /api/v1/friendships/show/<pk>/.
+ *
+ * The muted flag is the reader's own constraint, so its absence is treated as a
+ * changed shape rather than as a tray of unmuted accounts: a payload that no
+ * longer says who is muted cannot be filtered, and showing everyone would be
+ * the one outcome the reader ruled out. An entry that carries neither flag while
+ * its neighbours do is dropped for the same reason.
+ */
+function storiesFromTray(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  if (typeof payload.status === "string" && payload.status !== "ok") return null;
+  const tray = payload.tray;
+  if (!Array.isArray(tray)) return null;
+  if (!tray.length) return [];
+
+  const mutedFlag = (entry) => {
+    const own = entry.muted;
+    const friendship = entry.user && entry.user.friendship_status;
+    const reel = friendship && typeof friendship === "object" ? friendship.is_muting_reel : undefined;
+    if (own === true || reel === true) return true;
+    if (typeof own === "boolean" || typeof reel === "boolean") return false;
+    return null; // unknown: not provably unmuted
+  };
+
+  const entries = tray.filter((e) => e && typeof e === "object");
+  if (!entries.some((e) => mutedFlag(e) !== null)) return null;
+
+  const out = [];
+  for (const entry of entries) {
+    const user = entry.user;
+    if (!user || typeof user !== "object") continue;
+    const username = typeof user.username === "string" ? user.username.trim() : "";
+    /* The username becomes a path segment and a piece of page text, so the
+     * character set Instagram actually issues is required rather than escaped
+     * after the fact. An entry outside it is dropped, which costs at worst one
+     * name in the row. */
+    if (!/^[A-Za-z0-9._]{1,40}$/.test(username)) continue;
+    if (mutedFlag(entry) !== false) continue;
+    const seen = Number(entry.seen) || 0;
+    const latest = Number(entry.latest_reel_media) || 0;
+    out.push({
+      username,
+      name: typeof user.full_name === "string" ? user.full_name.trim() : "",
+      unseen: latest > seen,
+      href: `/stories/${username}/`,
+    });
+  }
+  return out;
+}
+
+/**
+ * The outermost box wrapping this element and nothing else of its kind.
+ *
+ * "Above the first post" has to mean above the post's own container. Inserting
+ * directly before the `<article>` puts the row inside the first post's box,
+ * where it reads as part of that post and inherits its padding. Climbing while
+ * the parent still holds no OTHER match stops at the feed column, which holds
+ * them all, so the element returned is the first post's wrapper — or the post
+ * itself where the feed has no wrappers.
+ */
+function soleWrapper(el, kinSelector, maxDepth = 6, root = undefined) {
+  if (!el || !kinSelector) return el || null;
+  const docEl = typeof document !== "undefined" ? document.documentElement : null;
+  let node = el;
+  for (let depth = 0; depth < maxDepth; depth++) {
+    const parent = node.parentElement;
+    if (!parent || parent === root || parent === docEl) break;
+    let kin;
+    try {
+      kin = [...parent.querySelectorAll(kinSelector)];
+    } catch {
+      break;
+    }
+    if (kin.some((other) => other !== node && !node.contains(other))) break;
+    node = parent;
+  }
+  return node;
+}
+
 /** Controls needing JavaScript on this page, grouped by what the behaviour layer must do. */
 function behavioursFor(pack, enabled, pathname) {
   const out = { redirects: [], hostRedirects: [], blockScroll: [], stopAutoplay: [],
                 stopAutoplayNext: false, textHides: [], paginations: [], ancestorHides: [],
-                labelCuts: [] };
+                labelCuts: [], storiesRows: [] };
   if (!pack || !Array.isArray(pack.controls)) return out;
 
   for (const control of pack.controls) {
@@ -968,6 +1131,12 @@ function behavioursFor(pack, enabled, pathname) {
     }
     if (control.ancestorHide) out.ancestorHides.push({ id: control.id, ...control.ancestorHide });
     if (control.labelCut) out.labelCuts.push({ id: control.id, ...control.labelCut });
+    /* The only control that asks a site for something. The label travels with
+     * it because the row is drawn into the page and needs an accessible name,
+     * and the one place that name is already written is the control. */
+    if (control.storiesRow) {
+      out.storiesRows.push({ id: control.id, label: control.label, ...control.storiesRow });
+    }
     if (control.hostRedirect) out.hostRedirects.push(control.hostRedirect);
     /* The scopes, not a flag. The swipe guard swallows keys, and the keys it
      * swallows now include the space bar, which advances Reels; a listener that
@@ -1062,6 +1231,12 @@ function presetState(pack, tier) {
 // The service worker reaches this via importScripts, pages via a <script> tag.
 const UTAEngine = {
   OPS,
+  ADDITIVE_OPS,
+  ALL_OPS,
+  sameOriginPath,
+  queryMatches,
+  storiesFromTray,
+  soleWrapper,
   controlApplies,
   compileCss,
   matchesText,

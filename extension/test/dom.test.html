@@ -1223,6 +1223,94 @@
     check("the promo hide still fires on reels", hidden(el("promo")));
   }
 
+  /* ---- the additive row: where it goes, and what must not take it ----
+   *
+   * Two facts that need a real engine. "Above the first post" means above the
+   * post's own wrapper — inserting before the <article> puts the row inside the
+   * first post's box, where it reads as part of that post. And the row is the
+   * one thing in the page this extension put there, so no control's stylesheet
+   * may remove it except the two the pack declares a conflict with.
+   */
+  {
+    stage.innerHTML = `
+      <main>
+        <div id="column">
+          <div id="wrap1"><div><article id="post1">first post</article></div></div>
+          <div id="wrap2"><div><article id="post2">second post</article></div></div>
+        </div>
+      </main>`;
+    const el = (id) => document.getElementById(id);
+    const main = stage.querySelector("main");
+
+    const anchor = E.soleWrapper(el("post1"), "article", 6, main);
+    check("the row's anchor is the first post's own wrapper, not the post",
+      anchor === el("wrap1"), anchor ? anchor.id || anchor.tagName : "null");
+    check("the anchor stops short of the column that holds every post",
+      anchor !== el("column"),
+      "inserting before the column would put the row above the whole feed, not above the first post");
+
+    // A feed with no wrappers: the post itself is the anchor.
+    stage.innerHTML = `<main><div id="bare"><article id="p1">a</article><article id="p2">b</article></div></main>`;
+    check("a feed with no wrappers anchors on the post itself",
+      E.soleWrapper(document.getElementById("p1"), "article", 6,
+        stage.querySelector("main")) === document.getElementById("p1"));
+
+    // Where the row actually lands, measured by document order.
+    stage.innerHTML = `
+      <main>
+        <div id="column">
+          <div id="wrap1"><div><article id="post1">first post</article></div></div>
+          <div id="wrap2"><div><article id="post2">second post</article></div></div>
+        </div>
+      </main>`;
+    const target = E.soleWrapper(document.getElementById("post1"), "article", 6,
+      stage.querySelector("main"));
+    const row = document.createElement("nav");
+    row.setAttribute("data-uta-stories", "stories_row_following");
+    row.innerHTML = `<ul><li><a data-uta-story="unseen" href="/stories/wwake/">wwake</a></li></ul>`;
+    target.parentElement.insertBefore(row, target);
+    const firstPost = document.getElementById("post1");
+    check("the row sits before the first post in document order",
+      (row.compareDocumentPosition(firstPost) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+    check("the row is not inside the first post",
+      !firstPost.contains(row) && !row.contains(firstPost));
+    check("the row's link opens the story viewer route",
+      row.querySelector("a").getAttribute("href") === "/stories/wwake/");
+
+    const rowControl = byApp.instagram.controls.find((c) => c.id === "stories_row_following");
+    const declared = rowControl.conflictsWith || [];
+
+    /* Every control on at once except the ones that say they conflict with it.
+     * This is what the conflictsWith declaration is FOR: hide_feed's `main nav`
+     * arm and the tray hide both reach this row, and a reader turning them on
+     * together must be told rather than shown an empty band. */
+    const everythingElse = {};
+    for (const c of byApp.instagram.controls) {
+      if (c.id === rowControl.id || declared.includes(c.id)) continue;
+      everythingElse[c.id] = true;
+    }
+    apply("instagram", everythingElse, "/");
+    check("no undeclared control's stylesheet removes the row", !hidden(row),
+      "a control that hides the row must declare conflictsWith it, or the reader " +
+      "gets a band that silently is not there");
+    check("the row's links survive it too", !hidden(row.querySelector("a")));
+
+    // And the declared ones really do reach it, which is why they are declared.
+    apply("instagram", { hide_feed: true }, "/");
+    check("hide_feed does reach the row, which is why the conflict is declared",
+      hidden(row), "if it no longer does, the declaration is stale");
+    check("the pack declares that conflict", declared.includes("hide_feed"));
+    check("the tray hide declares it back",
+      (byApp.instagram.controls.find((c) => c.id === "hide_stories_tray").conflictsWith || [])
+        .includes("stories_row_following"));
+
+    // An additive control adds nothing to the stylesheet.
+    apply("instagram", { stories_row_following: true }, "/");
+    check("the additive control compiles to no CSS of its own",
+      styleEl.textContent.trim() === "",
+      styleEl.textContent.slice(0, 120));
+  }
+
   document.getElementById("out").textContent =
     `RESULT ${failures.length === 0 ? "PASS" : "FAIL"} ${pass} passed ${failures.length} failed\n` +
     failures.map(f => `FAILURE ${f}`).join("\n");

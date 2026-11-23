@@ -28,6 +28,8 @@ Six operators, from [05-transferable-patterns.md](../05-transferable-patterns.md
 | `DEGRADE` | dulls the cue without removing the element | CSS filter |
 | `UNCOUNT` | removes the reinforcer, not the thing it sits on | CSS |
 
+One control is outside the six and is marked `ADD` rather than dressed as one of them. Instagram's stories row **adds** something the site did not send, where every operator above removes or delays something it did. It is off by default, in no preset, and it is [the one request](#the-one-request).
+
 Highlights per app:
 
 - **YouTube** — hide all Shorts across eight surfaces, and rewrite `/shorts/<id>` to `/watch?v=<id>` so the swipe format is unreachable while every video stays one click away. Autoplay off. Related rail, end screens and comments optional.
@@ -43,13 +45,21 @@ An optional pass-through gate: a countdown, or a typed confirmation using your o
 
 Local, per-app, per-day active seconds, shown for all four together. This is the thing no tool surveyed does, and without a total you cannot see use moving from one app to another — the clearest null result in the research is a single-app limit whose only measurable effect was pushing use elsewhere.
 
-Nothing is sent anywhere. There are no network calls and no host permissions beyond the four sites.
+The time log is local. It is never sent anywhere, and the options page clears it.
+
+## The one request
+
+Every control but one works by removing or delaying something the site already sent, so it needs no network at all. The exception is Instagram's **Show a stories row on the Following feed** — off by default and in no preset. Instagram's Following feed is never sent the stories tray that its other feed gets, so there is nothing local for a row to be drawn from. That control asks for it.
+
+What it asks, and of whom: one `GET /api/v1/feed/reels_tray/` on `instagram.com`, same origin, from the content script already running on the page you are looking at, carrying your own Instagram session cookie. It is the same request Instagram's own web app makes for itself on the other feed. Once per page load, never retried, never polled — moving around inside the site redraws the row from the answer already in hand rather than asking again. That answer lives in the page's memory and nowhere else: nothing is written to storage, nothing is cached to disk, nothing outlives the tab. Accounts whose stories you have muted are left out, and if the reply ever stops saying who is muted, no row is drawn at all.
+
+Nothing goes to a third party. There is no telemetry, no analytics and no reporting of any kind, in this control or anywhere else. Host permissions are still the four sites and nothing else, and an endpoint in a rule file that carries a host is refused rather than requested, so the destination cannot be moved by editing `rules/instagram.json`. Leave the control off — which is how it ships — and the extension makes no network call whatsoever.
 
 ## Editing the rules
 
 `rules/<app>.json` is the whole editable surface. Each control carries its id, operator, selectors, which paths it fires on, preset membership, and a `sourced` flag.
 
-Controls with `"sourced": false` name a **real surface** but carry a selector I have not checked against the live DOM — the options page marks these "selector unverified". If a control appears to do nothing, that is the first place to look. Selectors rot, Instagram's fastest of all, because its class names are generated.
+Controls with `"sourced": false` name a **real surface** but carry a selector I have not checked against the live DOM. The flag is in the rule file; the options page does not surface it, despite what this line claimed before. If a control appears to do nothing, that is the first place to look. Selectors rot, Instagram's fastest of all, because its class names are generated.
 
 The engine fails open by design: a wrong selector does nothing rather than breaking the page.
 
@@ -59,9 +69,15 @@ The engine fails open by design: a wrong selector does nothing rather than break
 bash test/run.sh
 ```
 
-Checks every source parses, runs 461 engine assertions, then runs 25 DOM assertions in headless Chrome against elements built from the shipped selectors.
+Checks every source parses, runs 1,006 engine assertions, then runs DOM and content-script assertions in headless Chrome against elements built from the shipped selectors — including the stories row's parsing, its muted filter and every way its one request can fail.
 
 This verifies the engine. It cannot verify the selectors against the live sites — that needs a browser, an account and a look.
+
+```
+python3 -I tools/negative-controls.py
+```
+
+Breaks one shipped decision at a time — the muted filter, the same-origin guard, the preset membership, the no-retry rule, the palette, whether a click can reach a link, 31 in all — and fails if the check that is supposed to notice stays green. A check that has never been seen to fail has not been shown to check anything. It mutates real files and reverts them, so it is not part of `test/run.sh`.
 
 ## Layout
 

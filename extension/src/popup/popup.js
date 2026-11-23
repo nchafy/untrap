@@ -23,13 +23,22 @@
       return;
     }
     const on = settings.enabled[app] || {};
-    // Label and nothing else: a toggle that needs explaining is badly named.
+    /* Label and nothing else: a toggle that needs explaining is badly named.
+     *
+     * One exception, and it is the options page's reason too. A control that
+     * makes a request says so beside its own switch, in both UIs, because this
+     * popup is a place the reader can switch it on — and a reader who chose
+     * this extension for "no network calls" has to meet the exception where
+     * they decide, not in a changelog. */
+    const requests = (c) =>
+      c.requests ? `<span class="net">${c.requests}</span>` : "";
     $("controls").innerHTML = p.controls
       .map(
         (c) => `<li><label>
           <input type="checkbox" data-id="${c.id}" ${on[c.id] ? "checked" : ""}>
           <span class="op" data-op="${c.op}">${c.op}</span>
           <span class="nm">${c.label}</span>
+          ${requests(c)}
         </label></li>`
       )
       .join("");

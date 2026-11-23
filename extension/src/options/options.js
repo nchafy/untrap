@@ -44,11 +44,18 @@
       return;
     }
     const enabled = settings.enabled[currentApp] || {};
+    /* A control that makes a request says so here, beside its own switch.
+     * Every other control in these packs only ever removes or delays what the
+     * site already sent, and a reader who chose this extension for that has to
+     * meet the exception where they decide, not in a changelog. */
+    const requests = (c) =>
+      c.requests ? `<span class="note" data-net="1">${c.requests}</span>` : "";
     $("controls").innerHTML = pack.controls
       .map(
         (c) => `<li><label>
           <input type="checkbox" data-id="${c.id}" ${enabled[c.id] ? "checked" : ""}>
           <span class="nm"><span class="op" data-op="${c.op}">${c.op}</span> ${c.label}</span>
+          ${requests(c)}
         </label></li>`
       )
       .join("");

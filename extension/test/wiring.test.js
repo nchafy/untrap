@@ -76,7 +76,8 @@ for (const rel of [...consumers, "src/shared/engine.js", "src/shared/store.js"])
 
 const apply = fs.readFileSync(path.join(ROOT, "src/content/apply.js"), "utf8");
 const behaviourKeys = ["redirects", "hostRedirects", "blockScroll", "stopAutoplay",
-  "stopAutoplayNext", "textHides", "paginations", "ancestorHides", "labelCuts"];
+  "stopAutoplayNext", "textHides", "paginations", "ancestorHides", "labelCuts",
+  "storiesRows"];
 const packs = ["youtube", "reddit", "linkedin", "instagram"].map((a) =>
   JSON.parse(fs.readFileSync(path.join(ROOT, "rules", `${a}.json`), "utf8"))
 );
@@ -90,7 +91,7 @@ for (const pack of packs) {
 }
 // Each rule field that produces a behaviour must be handled somewhere in apply.js
 for (const field of ["textHides", "paginations", "ancestorHides", "labelCuts", "blockScroll",
-  "stopAutoplay", "redirects"]) {
+  "stopAutoplay", "redirects", "storiesRows"]) {
   check(`apply.js consumes b.${field}`, apply.includes(`b.${field}`), "declared by rules but never applied");
 }
 
@@ -99,10 +100,72 @@ for (const field of ["textHides", "paginations", "ancestorHides", "labelCuts", "
  * no selectors, which left the tool blind to the control being debugged.
  */
 const probeSrc = fs.readFileSync(path.join(ROOT, "src/shared/probe.js"), "utf8");
-for (const field of ["ancestorHide", "pagination", "textHide", "labelCut"]) {
+for (const field of ["ancestorHide", "pagination", "textHide", "labelCut", "storiesRow"]) {
   check(`the probe understands c.${field}`, probeSrc.includes(`c.${field}`),
     "a control using it would report as having no selectors");
 }
+/* ---------- one palette, two files that cannot share a stylesheet ----------
+ *
+ * apply.js carries the tokens as literals because a content script cannot read
+ * a stylesheet it does not load, and the two things this extension draws into a
+ * page — the Load more button and the stories row — need them. That makes it a
+ * second copy of gate.html's `:root`, and a second copy that drifts is how one
+ * fact gets two renderers. Nothing can derive it at runtime across that
+ * boundary, so the check is here instead: a hue added to the gate and not to
+ * apply.js, or either edited alone, fails. */
+{
+  const gate = fs.readFileSync(path.join(ROOT, "src/gate/gate.html"), "utf8");
+  const applySrc = fs.readFileSync(path.join(ROOT, "src/content/apply.js"), "utf8");
+  const root = (gate.match(/:root\s*\{([^}]*)\}/) || [, ""])[1];
+  const token = (name) => {
+    const m = root.match(new RegExp(`--${name}\\s*:\\s*([^;]+)`));
+    return m ? m[1].trim() : null;
+  };
+  const ink = (applySrc.match(/const INK = \{([\s\S]*?)\};/) || [, ""])[1];
+  const literal = (key) => {
+    const m = ink.match(new RegExp(`\\b${key}\\s*:\\s*(.+?),\\s*\\n`));
+    return m ? m[1].trim().replace(/^['"]|['"]$/g, "") : null;
+  };
+  // (INK key in apply.js, custom property in gate.html)
+  for (const [key, name] of [["plate", "plate"], ["ink", "ink"], ["inkSoft", "ink-soft"],
+    ["rule", "rule"], ["ruleFine", "rule-fine"], ["signal", "signal"]]) {
+    const want = token(name);
+    check(`INK.${key} is gate.html's --${name}`, want !== null && literal(key) === want,
+      `apply.js has ${String(literal(key))}, gate.html has ${String(want)}`);
+  }
+  check("INK.sans is gate.html's --sans",
+    token("sans") !== null && literal("sans") === token("sans"),
+    `apply.js has ${String(literal("sans"))}, gate.html has ${String(token("sans"))}`);
+  check("apply.js introduces no colour outside that set",
+    (ink.match(/#[0-9a-fA-F]{3,8}/g) || []).every((hex) =>
+      root.toLowerCase().includes(hex.toLowerCase())),
+    (ink.match(/#[0-9a-fA-F]{3,8}/g) || []).join(",") +
+      " — a new token must be justified where it is introduced");
+}
+
+/* ---------- a request is declared wherever it can be switched on ----------
+ *
+ * Two UIs render the same control list from the same packs, and either can turn
+ * a control on. The popup showed labels and nothing else by rule, which meant a
+ * reader could switch on the extension's only networked control there and never
+ * read that it makes a request — the one sentence README.md's rewritten
+ * no-network claim points them at. */
+const SWITCHES = ["src/options/options.js", "src/popup/popup.js"];
+for (const rel of SWITCHES) {
+  const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+  check(`${rel} renders a control's \`requests\` sentence`,
+    /c\.requests/.test(src) && /\$\{requests\(c\)\}/.test(src),
+    "a reader can switch a request on from here without being told it is one");
+}
+for (const pack of packs) {
+  for (const c of pack.controls) {
+    if (!c.storiesRow) continue;
+    check(`${pack.app}/${c.id} carries the sentence those UIs render`,
+      typeof c.requests === "string" && c.requests.trim().length > 0,
+      "the field both UIs read is empty, so neither shows anything");
+  }
+}
+
 // One definition: the probe must not be duplicated into a consumer.
 const optionsSrc = fs.readFileSync(path.join(ROOT, "src/options/options.js"), "utf8");
 check("options.js uses the shared probe rather than its own copy",

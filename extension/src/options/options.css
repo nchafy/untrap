@@ -19,6 +19,9 @@ h1{font:600 clamp(26px,4vw,44px)/1 var(--cond);margin:0 0 8px}
 .op[data-op="DEGRADE"]{color:var(--void-ink)}
 .op[data-op="UNCOUNT"]{color:#5a3f86}
 .op[data-op="DISABLE"]{color:var(--live)}
+/* ADD is not one of the six. No new hue for it — a dashed edge in the page's own
+   ink says "outside the set" without pretending to be another operator. */
+.op[data-op="ADD"]{color:var(--ink);border-style:dashed}
 
 .tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--rule);margin-top:4px}
 .tabs button{appearance:none;background:none;border:0;border-bottom:3px solid transparent;
@@ -40,6 +43,10 @@ h2{font:600 13px/1 var(--sans);letter-spacing:.04em;margin:26px 0 12px;color:var
 .controls input{margin:3px 0 0;accent-color:var(--signal);width:16px;height:16px}
 .nm{font-size:14.5px;line-height:1.3;display:flex;align-items:center;gap:10px}
 .note{display:block;margin-top:4px;font-size:12px;color:var(--ink-soft);max-width:72ch}
+/* Its own line under the label, not a third column squeezed beside it. */
+.controls .note{grid-column:2/-1;margin-top:2px}
+/* The one control that makes a request. Marked where the reader decides. */
+.controls .note[data-net]{color:var(--ink);border-left:3px solid var(--signal);padding-left:7px}
 .flag{display:inline-block;margin-left:6px;font:500 10.5px/1 var(--sans);color:var(--void-ink);border:1px dashed var(--void-ink);padding:3px 4px;vertical-align:1px}
 .sel{display:block;margin-top:4px;font:400 11px/1.45 var(--mono);color:var(--void-ink);overflow-wrap:anywhere}
 

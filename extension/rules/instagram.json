@@ -180,6 +180,36 @@
       ],
       "selectors": [
         "div[data-pagelet='story_tray']"
+      ],
+      "conflictsWith": [
+        "stories_row_following"
+      ]
+    },
+    {
+      "id": "stories_row_following",
+      "op": "ADD",
+      "label": "Show a stories row on the Following feed",
+      "requests": "Asks instagram.com for your stories list. The only control here that makes a request.",
+      "evidence": "ADD is not one of the six operators and is not dressed up as one. HIDE, LIMIT, REDIRECT, DISABLE, DEGRADE and UNCOUNT all remove or delay something the site sent; this draws a row the site did not send. The rest of the line still holds: off by default, in no preset, and it refuses nothing.\n\nWhy it needs a request. Measured with every control off, 2026-11-22: on https://www.instagram.com/?variant=following the story_tray element is absent, 0 story buttons render, no script tag carries a reels_tray payload, and the page's only [data-pagelet] is IGDChatTabsRootContentOffMsys; on https://www.instagram.com/ the tray is present and display:block with 12 story buttons and the payload inline. So the Following feed is never sent the data and there is nothing local to render from. Scraping cannot substitute: a[href^='/stories/'] matches 0 on BOTH feeds, because the native tray's avatars are buttons that open a modal rather than links. A story is reachable by url — /stories/<username>/ renders the viewer — which is what the row's links use.\n\nThe request. GET /api/v1/feed/reels_tray/, same origin, no body and no query string, with x-ig-app-id, x-csrftoken (read from the readable csrftoken cookie) and x-requested-with, which is what Instagram's own web app sends. Measured from the extension's ISOLATED content-script world while the page was /?variant=following: HTTP 200, application/json, 45,384 bytes, tray of 20 entries, 319-461 ms over six calls at 4 s spacing with no 429 and no soft block (tools/uat/scratch_ig_tray_contentworld.py, scratch_ig_tray_stability.py). Header ablation returned 200 with 20 entries for all three headers, for the app id alone, for csrf plus x-requested-with, and for no headers at all, so only the session cookie is load-bearing today; sessionid is httpOnly and is never touched by this code. There is no doc_id, lsd, www_claim or jazoest — nothing rotating to rot. The response advertises refresh_window_ms: 5000; this asks once per page view and never polls, so that floor is never approached.\n\nDerived at runtime for whoever is signed in. The row is built from the response on every page view, with no hardcoded list and nothing persisted — the reader's constraint was \"not hardcoded to my following, but should show whatever user is logged in\". Muted accounts are excluded on entry.muted, which agreed with entry.user.friendship_status.is_muting_reel on every entry and with an independent GET /api/v1/friendships/show/<pk>/ (is_muting_reel true, muting false, for the one muted account; both false for a control account), and was stable across nine calls (tools/uat/scratch_ig_tray_muted.py). A payload that stops carrying the flag is treated as a changed shape and draws no row, because a tray that cannot be filtered must not be shown. What is NOT proven: that Instagram's own render drops a muted account. The single muted account sat at ranked_position 20 and the native tray never put more than 12 nodes in the DOM, not at a 3400px viewport and not after six trusted clicks on its Next arrow, so there is no render diff to point at.\n\nOrder is the tray's array order, which ranked_position agrees with 20/20. ranker_scores.ptap is present on only 4-5 of 20 entries and must not be sorted on: an early sort on it matched the native order by accident of a stable sort and broke on the next call. Unseen is entry.seen < entry.latest_reel_media, two unix-second stamps with seen at 0 when never opened; that rule reproduced the native aria-labels 12/12 on two independent loads, including seen 1795320594 against latest 1795364736. Set agreement with the native tray: set(native 12) == set(api non-muted[:12]), and native-minus-api was empty, on two separate loads.\n\nNames, not faces. profile_pic_url is an absolute url on scontent-*.cdninstagram.com, and loading it would be a second request to a host that is not instagram.com, which is outside what this control claims. The row is type, which is also what the rest of this extension looks like.\n\nScope. The query gate is load-bearing: ?variant=following is the only feed without a tray of its own, and the pathname is the same on both, so paths alone cannot express it. The row waits for the first post to render and is inserted above that post's own wrapper; an empty feed therefore gets no row. Fail open everywhere: a non-200, an unparseable body, a changed shape, a timeout at 8 s or an empty tray all produce no row, a named warning in the console, nothing the reader has to dismiss, and no retry.",
+      "screens": [
+        "home"
+      ],
+      "paths": [
+        "^/$"
+      ],
+      "sourced": true,
+      "tiers": [],
+      "storiesRow": {
+        "endpoint": "/api/v1/feed/reels_tray/",
+        "appId": "936619743392459",
+        "query": "variant=following",
+        "scope": "main",
+        "above": "article",
+        "heading": "Stories"
+      },
+      "conflictsWith": [
+        "hide_stories_tray",
+        "hide_feed"
       ]
     },
     {
@@ -296,7 +326,8 @@
         "strict"
       ],
       "conflictsWith": [
-        "no_infinite_feed"
+        "no_infinite_feed",
+        "stories_row_following"
       ]
     },
     {

@@ -218,6 +218,41 @@ function probe(pack, pathname, enabled) {
       continue;
     }
 
+    /* The additive row. The question here is not "does a selector match" but
+     * "was the request answered, and is the row on the page" — and those come
+     * apart: a row absent because the tray was empty, because the response
+     * changed shape, and because the behaviour never ran all look identical
+     * from the DOM. The behaviour stamps its own decision for that reason. */
+    if (c.storiesRow) {
+      const nodes = document.querySelectorAll(`[data-uta-stories="${c.id}"]`);
+      const names = nodes.length ? nodes[0].querySelectorAll("[data-uta-story]").length : 0;
+      const unseen = nodes.length
+        ? nodes[0].querySelectorAll('[data-uta-story="unseen"]').length
+        : 0;
+      let stamped = null;
+      try {
+        stamped = JSON.parse(
+          document.documentElement.getAttribute("data-uta-stories-state") || "null"
+        );
+      } catch {}
+      const st = stamped && stamped[c.id];
+      const notes = [
+        nodes.length ? `row present, ${names} name(s), ${unseen} unseen` : "no row",
+        st
+          ? `state ${st.state}${st.reason ? " — " + st.reason : ""}`
+          : "the row behaviour never ran on this page",
+        `would request ${c.storiesRow.endpoint}`,
+      ];
+      rows.push({
+        ...base,
+        state: nodes.length ? "works" : st ? "absent" : "no-match",
+        hits: names,
+        share: 0,
+        note: notes.join("; "),
+      });
+      continue;
+    }
+
     if (c.pagination) {
       let n = 0;
       // outermost(), as the runtime caps on: `item` lists several generations

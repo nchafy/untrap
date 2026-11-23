@@ -52,6 +52,46 @@ globalThis.chrome = {
   },
 };
 
+/* ---------- every way out to a network, recorded ----------
+ *
+ * Installed before the worker is loaded, because a request made at load time is
+ * the one a later assertion cannot see. The stories row is the extension's only
+ * request and it belongs in the content script: there the reader's cookies are
+ * first-party, which is what authenticates it. An extension-origin request is
+ * third-party for cookie purposes, so the same call moved in here would either
+ * fail or ask Instagram for someone else's tray — neither was measured, and
+ * neither is a thing to find out in a reader's browser. */
+const reached = [];
+/* Resolves rather than rejects. A rejection from a call the worker makes and
+ * does not await is an unhandled rejection, which kills node before the
+ * assertions below can report — so the trap that was supposed to catch a stray
+ * request instead produced a suite with no output at all. */
+globalThis.fetch = (url, opts) => {
+  reached.push({ via: "fetch", url: String(url && url.url ? url.url : url), opts });
+  return Promise.resolve({
+    ok: false,
+    status: 599,
+    json: async () => ({}),
+    text: async () => "",
+  });
+};
+globalThis.XMLHttpRequest = function XMLHttpRequestTrap() {
+  reached.push({ via: "XMLHttpRequest", url: "" });
+  return { open: () => {}, send: () => {}, setRequestHeader: () => {} };
+};
+globalThis.WebSocket = function WebSocketTrap(url) {
+  reached.push({ via: "WebSocket", url: String(url) });
+};
+globalThis.EventSource = function EventSourceTrap(url) {
+  reached.push({ via: "EventSource", url: String(url) });
+};
+globalThis.navigator = {
+  sendBeacon: (url) => {
+    reached.push({ via: "sendBeacon", url: String(url) });
+    return false;
+  },
+};
+
 let loadError = null;
 try {
   require("../src/background/sw.js");
@@ -112,6 +152,83 @@ const send = (msg) =>
   check("a failed removal is reported rather than discarded",
     /catch\s*\(/.test(removeBlock) && /warn|error/.test(removeBlock),
     "the catch around removeCSS is empty, so a silent no-op looks like a success");
+
+  /* ---------- the network surface, where the README's claim is cashed ----------
+   *
+   * README.md used to say the extension makes no network call. One control now
+   * does, and the sentence has been rewritten to say exactly which. These two
+   * checks are what keep that rewritten sentence true: the request stays in the
+   * content script, and nothing else in src/ grows a second one quietly. */
+
+  // Every entry point the worker has, driven once, with the traps watching.
+  for (const fn of listeners.navigate) {
+    try {
+      await fn({ frameId: 0, tabId: 7, url: "https://www.instagram.com/?variant=following" });
+    } catch {}
+  }
+  for (const fn of listeners.alarm) {
+    try {
+      await fn({ name: "uta-heartbeat" });
+    } catch {}
+  }
+  for (const fn of listeners.installed) {
+    try {
+      await fn({ reason: "install" });
+    } catch {}
+  }
+  await send({ type: "gate-passed", app: "instagram" });
+  await send({ type: "inject-css", css: "a{display:none}", previous: "" });
+  // The tray's own endpoint, offered to the worker as a message, must not be fetched.
+  await send({ type: "fetch-tray", endpoint: "/api/v1/feed/reels_tray/" });
+  await new Promise((r) => setTimeout(r, 50));
+
+  check("the service worker makes no network request of any kind",
+    reached.length === 0,
+    `it reached ${reached.map((r) => `${r.via} ${r.url}`).join("; ")}`);
+  check("and asks nothing of instagram.com in particular",
+    !reached.some((r) => /instagram\.com|reels_tray/.test(r.url)),
+    "the tray request belongs in the content script, where the reader's session " +
+    "cookie is first-party; from the extension origin it is a third-party cookie " +
+    "and was never measured");
+
+  /* One call site, named. A grep in a validation report rots the moment someone
+   * adds a second; this is the same sweep as a check, so it rots loudly. */
+  const SRC = path.join(ROOT, "src");
+  const walk = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]
+    );
+  // Call shapes, not the words: `"x-requested-with": "XMLHttpRequest"` is a
+  // header name Instagram's own app sends, and matching the bare word would
+  // count it as a second way out.
+  const WAYS_OUT = [/(?<![\w.$])fetch\s*\(/, /new\s+XMLHttpRequest\b/,
+    /navigator\s*\.\s*sendBeacon\s*\(/, /new\s+WebSocket\b/, /new\s+EventSource\b/];
+  const offOrigin = [];
+  for (const file of walk(SRC).filter((f) => f.endsWith(".js"))) {
+    const rel = path.relative(ROOT, file);
+    fs.readFileSync(file, "utf8").split("\n").forEach((line, i) => {
+      if (!WAYS_OUT.some((re) => re.test(line))) return;
+      // A fetch of the extension's own packaged file leaves no origin.
+      if (/chrome\.runtime\.getURL/.test(line)) return;
+      offOrigin.push(`${rel}:${i + 1}`);
+    });
+  }
+  check("exactly one place in src/ can reach another origin",
+    offOrigin.length === 1, offOrigin.join(", ") || "none found");
+  check("and it is the stories row, in the content script",
+    offOrigin.length === 1 && offOrigin[0].startsWith("src/content/apply.js:"),
+    offOrigin.join(", "));
+
+  /* The url is not a literal. It comes from the rule file through
+   * E.sameOriginPath, which refuses anything carrying a host, so "instagram.com
+   * only" survives an edit to rules/instagram.json. */
+  const applySrc = fs.readFileSync(path.join(ROOT, "src/content/apply.js"), "utf8");
+  const fetchAt = applySrc.search(/(?<![\w.$])fetch\s*\(/);
+  const fetchCall = applySrc.slice(fetchAt, fetchAt + 40);
+  check("the one request's destination is gated, not written in",
+    /fetch\(\s*path\b/.test(fetchCall) &&
+      /path\s*=\s*E\.sameOriginPath\(/.test(applySrc),
+    fetchCall.split("\n")[0]);
 
   console.log(`${pass} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  FAIL ${f}`);

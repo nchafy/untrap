@@ -18,7 +18,7 @@ CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 #: run still exiting 0. Raise these when the suites grow.
 MIN_WIRING=179
 MIN_ENGINE=937
-MIN_SW=10
+MIN_SW=15
 MIN_DOM=173
 MIN_APPLY=60
 MIN_REDIRECT=4

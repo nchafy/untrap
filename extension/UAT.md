@@ -48,7 +48,8 @@ Raw rows for every number here are in `tools/uat/results/`.
 
 Also validated: all 4 presets × 4 apps × 5 reps against `presetState`; defaults
 all-off with both gates off; the opening gate in every mode; the time log's
-heartbeat period; no network surface.
+heartbeat period; and the network surface, which is one call site rather than
+none — see below.
 
 ### The one functional defect
 
@@ -196,11 +197,79 @@ gets its own five. 15/15: it renders one tab per app, a preset applied through
 the popup matches `UTAEngine.presetState` exactly, and a single checkbox
 persists to storage.
 
-### No network surface
+### One network call site, and where it is
 
-No `fetch`, `XMLHttpRequest`, `sendBeacon` or `WebSocket` anywhere in `src/`
-other than `chrome.runtime.getURL`. The only absolute URL in the tree is a spec
-link in a comment. Host permissions are the four sites and nothing else.
+This finding read "no network surface" when it was taken, against build 0.12.0,
+and that is no longer the state. Build 0.14.0 ships
+`instagram/stories_row_following`, which asks Instagram for the stories tray its
+Following feed is never sent. The finding is restated rather than deleted,
+because a reader comparing builds needs to see that it changed.
+
+What is true of 0.14.0: exactly **one** place in `src/` can reach another origin
+— the tray request in `src/content/apply.js` — and `src/shared/store.js`'s
+`fetch` is of `chrome.runtime.getURL`, the extension's own packaged file, which
+leaves no origin. No `XMLHttpRequest`, `sendBeacon`, `WebSocket` or
+`EventSource` anywhere. The service worker reaches nothing at all: driven
+through every listener it registers with traps on all five ways out, it made
+zero requests (`test/sw.test.js`). Host permissions are still the four sites and
+nothing else.
+
+That count is no longer a grep in a report that rots silently. `test/sw.test.js`
+walks `src/` for call shapes rather than words — `"x-requested-with":
+"XMLHttpRequest"` is a header name, not a way out — and fails if the number of
+off-origin call sites is anything but one, or if the one is not in the content
+script. Shown to fail by adding a `fetch("https://example.com/ping")` to
+`src/background/sw.js`: 3 of 15 checks failed.
+`tools/negative-controls.py` holds that case and 30 others.
+
+Measured live on the signed-in browser, 2026-11-22, after a launcher restart,
+with `src/content/apply.js` verified identical in the browser and on disk by
+SHA-256 — the first reading of this table was taken against a stale injected
+content script and was wrong in two of its rows:
+
+| state | tray requests | rows drawn |
+|---|---|---|
+| defaults (control off), `/?variant=following` | 0 | 0 |
+| control on, `/?variant=following` | 1 per page load | 1 |
+| control on, `/` (the feed with Instagram's own tray) | 0 | 0 |
+| control on, scrolled to 6,000 and 9,000 px | 0 more | 1 |
+| control on, in-app nav away and back | 0 more | 1 |
+| control on, pushState appending `&igsh=…` | 0 more | 1 |
+
+The last row is why the answer is cached per rule and not per url. Keyed on
+`pathname + search` it bought a second request, because Instagram's own
+navigation appends parameters; the tray is the reader's own stories list and
+does not depend on the query.
+
+The tray held 23 entries on the final run, 2 of them marked muted
+(`anjalilifts`, `92ndstreety`); the row drew 21 and neither muted account was in
+it. Nothing appeared in the row that was not in the payload, and no unmuted
+entry was missing from it. The fit was checked at both extremes: at a 400 px
+viewport the row is exactly the width of the post column, wraps all 21 names and
+clips none of them; at 1,900 px it is 470 px, again exactly the post's width. No
+link fell outside the row's box and nothing overflowed the viewport at either
+size.
+
+The click was exercised, not inferred. A trusted click at the first link's own
+centre moved the url from `/?variant=following` to `/stories/lisa.z/` and landed
+on the story viewer. `document.elementFromPoint` at that centre returned the
+link itself, which is the part that cannot be read off visibility or document
+order.
+
+**Not the extension: Instagram's own dialog swallows every click.** The first
+attempt at that click did nothing, and the row looked broken. It was not. With
+**all controls off**, a trusted click on Instagram's own post link did nothing
+either: Instagram's "Turn on Notifications" prompt renders a `[role="dialog"]`
+plus two full-viewport `position:fixed` layers over the whole column.
+`elementFromPoint` returned one of those layers, not the link. `Escape` does not
+dismiss it; "Not Now" does, and alters no account setting. Anything measuring a
+click on this site has to clear that prompt first or it measures the prompt.
+`test/apply.test.html` now asserts the hit test rather than visibility, so a row
+that is present and unreachable fails.
+
+Repro for every number in this section:
+`python3 -I tools/uat/scratch_ig_row_live.py` from `extension/`, with
+`tools/launch-with-extension.py` running.
 
 ### Unexplained navigation
 

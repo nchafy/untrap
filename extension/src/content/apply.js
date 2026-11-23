@@ -128,6 +128,23 @@
   //: the time a rebuild happens, so a lost boundary cannot be recovered.
   const cutMemoryByPath = Object.create(null);
 
+  /* The palette this extension draws with, which is src/gate/gate.html's and
+   * src/options/options.css's. Declared once here because a content script
+   * cannot read a stylesheet it does not load, and the two things this
+   * extension puts into a page — the Load more button and the stories row —
+   * were otherwise going to carry a copy each.
+   *
+   * Any new value must be justified where it is introduced; none is new. */
+  const INK = {
+    plate: "#fff",
+    ink: "#16242b",
+    inkSoft: "#5a6a70",
+    rule: "#aeb8b8",
+    ruleFine: "#d5dcda",
+    signal: "#1c6e8c",
+    sans: '"Avenir Next","Segoe UI",system-ui,sans-serif',
+  };
+
   // Attach the (empty) stylesheet synchronously so nothing can be painted above it later.
   const style = document.createElement("style");
   style.id = STYLE_ID;
@@ -822,7 +839,8 @@
       el.textContent = rule.label || "Load more";
       el.style.cssText =
         "display:block;margin:16px auto;padding:10px 20px;font:600 14px/1 system-ui,sans-serif;" +
-        "color:#16242b;background:#fff;border:1px solid #aeb8b8;border-radius:2px;cursor:pointer";
+        `color:${INK.ink};background:${INK.plate};border:1px solid ${INK.rule};` +
+        "border-radius:2px;cursor:pointer";
       el.addEventListener("click", async () => {
         const next = Math.min((pages.get(rule.id) || 1) + 1, maxPages(rule));
         pages.set(rule.id, next);
@@ -1387,6 +1405,287 @@
     };
   }
 
+  /* ---------------- the stories row ----------------
+   *
+   * The one place this extension asks a site for something. Everything else
+   * here removes or delays what the site already sent.
+   *
+   * Why a request at all: Instagram's Following feed is never sent the tray.
+   * Measured with every control off — `/?variant=following` renders no
+   * `story_tray` element, no story button and no `reels_tray` payload in any
+   * script tag, while `/` renders all three — so there is nothing local to
+   * render from and nothing to scrape. The tray's avatars are buttons opening a
+   * modal, so `a[href^='/stories/']` matches 0 on both feeds; a story is
+   * reachable only by url, and `/stories/<username>/` renders the viewer.
+   *
+   * What is asked for, and of whom: GET /api/v1/feed/reels_tray/ on the origin
+   * the reader is already on, with the reader's own cookie jar, which is the
+   * same request Instagram's web app makes for itself on the other feed. No
+   * third party is contacted, nothing is stored, and nothing is reported
+   * anywhere. The claim this replaces is rewritten in README.md.
+   */
+
+  /* One request per page, per rule, and never a second one after a failure.
+   *
+   * Held outside the behaviour for the reason `pagesByPath` is: `applyBehaviours`
+   * tears every behaviour down and rebuilds it on each navigation settle —
+   * three times on a real load — so a cache inside the closure would be one
+   * request per rebuild. The document is the scope that bounds it: a real
+   * navigation is a new document and a new content script.
+   *
+   * Keyed by rule id and NOT by the url. The query decides whether the row
+   * belongs on this view, which `queryMatches` has already settled before this
+   * map is read; it says nothing about the answer, since the tray is the
+   * reader's own stories list and is the same on either feed. Keyed by
+   * `pathname + search`, an in-app navigation that changed one parameter was a
+   * view this page had never seen, and "one request per page load" became one
+   * per parameter — measured on the live feed, where a pushState to
+   * `/?variant=following&igsh=…` bought a second request. */
+  const trayByRule = Object.create(null);
+  const STORIES_MARK = "data-uta-stories";
+  const STORIES_ITEM = "data-uta-story";
+  const STORIES_STATE = "data-uta-stories-state";
+  //: How long the one request is given. Measured at 319-461 ms over six
+  //: consecutive calls (tools/uat/scratch_ig_tray_stability.py), so this is an
+  //: order of magnitude of slack. Past it the reader gets no row, rather than a
+  //: fetch left pending for the life of the page.
+  const STORIES_TIMEOUT_MS = 8000;
+
+  /** The csrf token Instagram's own web app sends. Readable: it is not httpOnly. */
+  function csrfToken() {
+    const m = String(document.cookie || "").match(/(?:^|;\s*)csrftoken=([^;]*)/);
+    return m ? m[1] : "";
+  }
+
+  /**
+   * Ask once, and answer with the stories or with null.
+   *
+   * Fail open in both directions the product needs: loudly in the console, so a
+   * reader who wonders why there is no row can find out, and silently in the
+   * page, so a failure is an absent row rather than a broken feed or an error
+   * the reader has to dismiss. Every arm returns null — a non-200, an
+   * unparseable body, a shape this code was not written against, a timeout, a
+   * rate limit — and null is drawn as nothing at all.
+   *
+   * Header ablation measured all three headers to be optional today (the
+   * session cookie is what authenticates), and they are sent anyway: they are
+   * what Instagram's own web app sends, and `x-ig-app-id` is the one most
+   * likely to become mandatory.
+   */
+  function fetchTray(rule) {
+    const path = E.sameOriginPath(rule.endpoint);
+    if (!path) {
+      console.warn(
+        `[UnTrap for All] "${rule.id}" names the endpoint ${String(rule.endpoint)}, ` +
+          "which is not a same-origin path. No request was made and no row is shown."
+      );
+      return Promise.resolve(null);
+    }
+    const headers = { "x-requested-with": "XMLHttpRequest" };
+    if (rule.appId) headers["x-ig-app-id"] = String(rule.appId);
+    const token = csrfToken();
+    if (token) headers["x-csrftoken"] = token;
+
+    let abort = null;
+    let timer = null;
+    try {
+      abort = new AbortController();
+      timer = setTimeout(() => abort.abort(), STORIES_TIMEOUT_MS);
+    } catch {}
+
+    return Promise.resolve()
+      .then(() =>
+        fetch(path, {
+          method: "GET",
+          credentials: "include",
+          headers,
+          cache: "no-store",
+          signal: abort ? abort.signal : undefined,
+        })
+      )
+      .then((res) => {
+        if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : "no response"}`);
+        return res.json();
+      })
+      .then((payload) => {
+        const stories = E.storiesFromTray(payload);
+        /* null is not an empty tray. It means the payload is not the one this
+         * was measured against, and guessing at a changed shape is how a row
+         * half-renders or shows a muted account. */
+        if (stories === null) {
+          throw new Error("the response is not the tray shape this was measured against");
+        }
+        return stories;
+      })
+      .catch((err) => {
+        console.warn(
+          `[UnTrap for All] "${rule.id}" could not read the stories tray, so no row ` +
+            "is shown. Nothing was retried.",
+          err
+        );
+        return null;
+      })
+      .then((value) => {
+        if (timer) clearTimeout(timer);
+        return value;
+      });
+  }
+
+  /**
+   * Draw the row, and put it above the first post.
+   *
+   * Names rather than faces. `profile_pic_url` is an absolute url on
+   * scontent-*.cdninstagram.com, and loading it would be a second request to a
+   * host that is not instagram.com — outside what this control says it does. A
+   * typographic row is also what the rest of this extension looks like.
+   *
+   * The node is built detached and attached in one insertion, so there is no
+   * state in which the reader sees half a row.
+   */
+  function storiesRow(rules) {
+    let torndown = false;
+    const stamp = {};
+    const publish = () => {
+      if (torndown) return;
+      try {
+        document.documentElement.setAttribute(STORIES_STATE, JSON.stringify(stamp));
+      } catch {}
+    };
+
+    const build = (rule, stories) => {
+      const row = document.createElement("nav");
+      row.setAttribute(STORIES_MARK, rule.id);
+      /* The landmark's name is what the row IS, not what the switch is called:
+       * "Show a stories row on the Following feed" is a sentence about a
+       * setting, and a screen reader announcing it as a navigation landmark
+       * reads as the control, not as the stories. */
+      row.setAttribute("aria-label", rule.heading || "Stories");
+      row.style.cssText =
+        `display:block;margin:0 0 12px;padding:9px 12px;background:${INK.plate};` +
+        `border:1px solid ${INK.rule};font:400 13px/1.4 ${INK.sans};color:${INK.ink}`;
+
+      if (rule.heading) {
+        const heading = document.createElement("p");
+        heading.textContent = rule.heading;
+        heading.style.cssText =
+          `margin:0 0 7px;font:600 10.5px/1 ${INK.sans};letter-spacing:.09em;` +
+          `color:${INK.inkSoft}`;
+        row.appendChild(heading);
+      }
+
+      const list = document.createElement("ul");
+      list.style.cssText =
+        "list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:5px";
+      for (const story of stories) {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.setAttribute(STORIES_ITEM, story.unseen ? "unseen" : "seen");
+        link.href = story.href;
+        link.textContent = story.username;
+        if (story.name) link.title = story.name;
+        /* The unseen state is in the text layer as well as the border: a ring
+         * is not a fact a screen reader can read, and this row's whole content
+         * is type. */
+        if (story.unseen) link.setAttribute("aria-label", `${story.username}, new story`);
+        link.style.cssText =
+          `display:inline-block;padding:4px 8px;text-decoration:none;` +
+          `font:${story.unseen ? "600" : "400"} 13px/1.2 ${INK.sans};` +
+          `color:${story.unseen ? INK.ink : INK.inkSoft};` +
+          `border:1px solid ${story.unseen ? INK.signal : INK.ruleFine};` +
+          `border-left-width:${story.unseen ? "3px" : "1px"}`;
+        item.appendChild(link);
+        list.appendChild(item);
+      }
+      row.appendChild(list);
+      return row;
+    };
+
+    const place = (rule, stories) => {
+      const scope = document.querySelector(rule.scope || "main");
+      if (!scope) return false;
+      if (scope.querySelector(`[${STORIES_MARK}="${rule.id}"]`)) return true;
+      const kin = rule.above || "article";
+      let first;
+      try {
+        first = scope.querySelector(kin);
+      } catch {
+        return false;
+      }
+      // No post yet. The observer below tries again; an empty feed gets no row.
+      if (!first) return false;
+      const anchor = E.soleWrapper(first, kin, rule.maxDepth, scope);
+      if (!anchor || !anchor.parentElement) return false;
+      anchor.parentElement.insertBefore(build(rule, stories), anchor);
+      return true;
+    };
+
+    const live = [];
+    for (const rule of rules) {
+      /* The row belongs on one of the two feeds that share this pathname. The
+       * other one has Instagram's own tray on it. */
+      if (!E.queryMatches(location.search, rule.query)) {
+        stamp[rule.id] = { state: "off-feed", reason: `needs ?${rule.query}` };
+        continue;
+      }
+      if (!(rule.id in trayByRule)) {
+        stamp[rule.id] = { state: "asking", requested: rule.endpoint };
+        trayByRule[rule.id] = fetchTray(rule);
+      }
+      live.push([rule, trayByRule[rule.id]]);
+    }
+    publish();
+
+    const settled = new Map();
+    const draw = () => {
+      if (torndown) return;
+      for (const [rule] of live) {
+        if (!settled.has(rule.id)) continue;
+        const stories = settled.get(rule.id);
+        if (!stories || !stories.length) continue;
+        if (document.querySelector(`[${STORIES_MARK}="${rule.id}"]`)) continue;
+        if (place(rule, stories)) {
+          stamp[rule.id] = { state: "shown", shown: stories.length };
+          publish();
+        }
+      }
+    };
+
+    for (const [rule, promise] of live) {
+      promise.then((stories) => {
+        settled.set(rule.id, stories);
+        stamp[rule.id] =
+          stories === null
+            ? { state: "no-row", reason: "the request failed or the shape changed" }
+            : stories.length
+              ? { state: "ready", shown: stories.length }
+              : { state: "no-row", reason: "no unmuted story to show" };
+        publish();
+        draw();
+      });
+    }
+
+    draw();
+    let pending = null;
+    const obs = new MutationObserver(() => {
+      if (pending) return;
+      pending = setTimeout(() => {
+        pending = null;
+        draw();
+      }, 300);
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+
+    return () => {
+      torndown = true;
+      obs.disconnect();
+      if (pending) clearTimeout(pending);
+      document.querySelectorAll(`[${STORIES_MARK}]`).forEach((el) => el.remove());
+      try {
+        document.documentElement.removeAttribute(STORIES_STATE);
+      } catch {}
+    };
+  }
+
   function applyBehaviours() {
     if (standDownIfOrphaned()) return;
     cleanupBehaviours.forEach((fn) => {
@@ -1426,6 +1725,7 @@
     if (b.paginations?.length) cleanupBehaviours.push(paginator(b.paginations));
     if (b.ancestorHides?.length) cleanupBehaviours.push(ancestorHider(b.ancestorHides));
     if (b.labelCuts?.length) cleanupBehaviours.push(labelCutter(b.labelCuts));
+    if (b.storiesRows?.length) cleanupBehaviours.push(storiesRow(b.storiesRows));
     /* Reserved height is left behind by *our* hiding, so this only runs when
      * something actually hides. A pagination that does not cap items leaves no
      * gap, and relaxing heights on a virtualised feed strips the very values

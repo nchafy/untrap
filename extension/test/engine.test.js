@@ -29,7 +29,16 @@ function check(name, cond, detail) {
 
 /* ---------- rule pack integrity ---------- */
 
-const VALID_OPS = new Set(E.OPS);
+const VALID_OPS = new Set(E.ALL_OPS);
+/* The six are the six. An additive control dressed as a HIDE would be a lie in
+ * the one place a reader looks to find out what a control does, and the only
+ * thing stopping that is this separation holding. */
+check("the six operators are exactly the six", E.OPS.length === 6 && !E.OPS.includes("ADD"),
+  E.OPS.join(","));
+check("ADD is declared as not one of the six", E.ADDITIVE_OPS.includes("ADD"));
+check("every operator is either one of the six or additive",
+  E.ALL_OPS.length === E.OPS.length + E.ADDITIVE_OPS.length);
+
 for (const pack of packs) {
   check(`${pack.app}: has controls`, Array.isArray(pack.controls) && pack.controls.length > 0);
   const ids = new Set();
@@ -42,7 +51,7 @@ for (const pack of packs) {
     check(`${pack.app}/${c.id}: tiers is an array`, Array.isArray(c.tiers));
     const actionable = c.selectors?.length || c.nth || c.redirect || c.hostRedirect ||
       c.blockScroll || c.stopAutoplay || c.stopAutoplayNext || c.textHide ||
-      c.pagination || c.ancestorHide || c.labelCut;
+      c.pagination || c.ancestorHide || c.labelCut || c.storiesRow;
     check(`${pack.app}/${c.id}: does something`, !!actionable);
     for (const p of c.paths || []) {
       let ok = true;
@@ -1213,6 +1222,245 @@ for (const pack of packs) {
     check(`${pack.app}: light-only ${id} is superseded in strict`, supersededBy.length > 0,
       "dropped from strict with nothing replacing it");
   }
+}
+
+/* ---------- the additive row: the one control that makes a request ----------
+ *
+ * Three things have to hold and none of them is a selector: the payload is
+ * parsed the way it was measured, a muted account never reaches the row, and
+ * every failure path produces no row rather than a partial one. The fixture
+ * below is the shape measured on the live endpoint 2026-11-22
+ * (tools/uat/scratch_ig_tray_fetch.py): 20 entries, five unseen, one muted.
+ */
+
+//: (username, unseen, muted) in the array order the endpoint returned.
+const TRAY_MEASURED = [
+  ["gelae_belae", true, false], ["wwake", true, false], ["nycjewelryweek", true, false],
+  ["anderson.hsiao28", true, false], ["celinachea_l", true, false],
+  ["coo_kats90", false, false], ["alloeslu", false, false], ["camerag47", false, false],
+  ["youzhibi", false, false], ["mosogains", false, false], ["zhipeng_wang_", false, false],
+  ["sycamore_jewelry", false, false], ["cathyischang", false, false],
+  ["n_and_a_ny", false, false], ["the_ouze", false, false], ["lilfantome", false, false],
+  ["softnoise_studio", false, false], ["artemer", false, false],
+  ["amber_pollack", false, false], ["92ndstreety", false, true],
+];
+
+const trayEntry = (username, unseen, muted, extra = {}) => ({
+  muted,
+  // Two unix-second stamps, which is the only form the seen state comes in.
+  seen: unseen ? 1795320594 : 1795400000,
+  latest_reel_media: unseen ? 1795364736 : 1795300000,
+  ranked_position: 1,
+  reel_type: "user_reel",
+  user: {
+    pk: "1",
+    username,
+    full_name: username.toUpperCase(),
+    profile_pic_url: "https://scontent-lga3-1.cdninstagram.com/v/t51.x/" + username + ".jpg",
+    friendship_status: { is_muting_reel: muted, muting: false, following: true },
+    ...(extra.user || {}),
+  },
+  ...extra.entry,
+});
+
+const measuredPayload = () => ({
+  status: "ok",
+  broadcasts: [],
+  refresh_window_ms: 5000,
+  lookahead_count_tray: 25,
+  tray: TRAY_MEASURED.map(([u, unseen, muted]) => trayEntry(u, unseen, muted)),
+});
+
+{
+  const got = E.storiesFromTray(measuredPayload());
+  check("tray: the measured payload parses", Array.isArray(got), String(got));
+  check("tray: one muted account is dropped and the other 19 are kept",
+    got.length === 19, `got ${got.length}`);
+  check("tray: the muted account is not in the row",
+    !got.some((s) => s.username === "92ndstreety"),
+    "the reader asked for muted accounts excluded, and this is the one that was muted");
+  check("tray: the array order is kept",
+    got.map((s) => s.username).join(",") ===
+      TRAY_MEASURED.filter(([, , m]) => !m).map(([u]) => u).join(","),
+    got.map((s) => s.username).join(","));
+  check("tray: the five unseen accounts are the five measured unseen",
+    got.filter((s) => s.unseen).map((s) => s.username).join(",") ===
+      "gelae_belae,wwake,nycjewelryweek,anderson.hsiao28,celinachea_l",
+    got.filter((s) => s.unseen).map((s) => s.username).join(","));
+  check("tray: every story links to the viewer route that was measured to work",
+    got.every((s) => s.href === `/stories/${s.username}/`));
+
+  /* Both sides of the threshold, because equality is the common case and not an
+   * edge: Instagram sets `seen` to exactly `latest_reel_media` when the reader
+   * finishes a story. Read as unseen, every story the reader has already
+   * watched comes back marked new, and the row is a permanent five-alarm. */
+  const edge = E.storiesFromTray({
+    status: "ok",
+    tray: [
+      trayEntry("watched_to_the_end", false, false,
+        { entry: { seen: 1795364736, latest_reel_media: 1795364736 } }),
+      trayEntry("one_second_newer", false, false,
+        { entry: { seen: 1795364736, latest_reel_media: 1795364737 } }),
+      trayEntry("never_opened", false, false,
+        { entry: { seen: 0, latest_reel_media: 1795364736 } }),
+    ],
+  });
+  check("tray: seen exactly equal to the latest story reads as seen",
+    edge[0] && edge[0].unseen === false,
+    "a story watched to the end has seen == latest_reel_media");
+  check("tray: one second newer than seen reads as unseen",
+    edge[1] && edge[1].unseen === true);
+  check("tray: seen 0 means never opened, which is unseen",
+    edge[2] && edge[2].unseen === true);
+  /* The set the native tray rendered on the same load. The API never missed an
+   * account Instagram showed, and the row shows them in the same order. */
+  const native = ["gelae_belae", "wwake", "anderson.hsiao28", "celinachea_l",
+    "nycjewelryweek", "coo_kats90", "alloeslu", "camerag47", "youzhibi", "mosogains",
+    "zhipeng_wang_", "sycamore_jewelry"];
+  check("tray: the first twelve are the twelve the native tray rendered",
+    JSON.stringify(got.slice(0, 12).map((s) => s.username).sort()) ===
+      JSON.stringify([...native].sort()),
+    got.slice(0, 12).map((s) => s.username).join(","));
+
+  // The second field name, alone. Either flag on its own must exclude.
+  const viaFriendship = E.storiesFromTray({
+    status: "ok",
+    tray: [
+      trayEntry("keeper", false, false),
+      { ...trayEntry("muted_elsewhere", false, false),
+        muted: false,
+        user: { ...trayEntry("muted_elsewhere", false, false).user,
+          friendship_status: { is_muting_reel: true } } },
+    ],
+  });
+  check("tray: is_muting_reel alone excludes an account",
+    viaFriendship.length === 1 && viaFriendship[0].username === "keeper",
+    viaFriendship.map((s) => s.username).join(","));
+
+  // An entry carrying neither flag is not provably unmuted.
+  const noFlag = E.storiesFromTray({
+    status: "ok",
+    tray: [
+      trayEntry("keeper", false, false),
+      { seen: 0, latest_reel_media: 2, user: { username: "unknown_mute_state" } },
+    ],
+  });
+  check("tray: an entry with no muted flag is dropped, not assumed unmuted",
+    noFlag.length === 1 && noFlag[0].username === "keeper",
+    noFlag.map((s) => s.username).join(","));
+
+  // A payload that no longer says who is muted cannot be filtered at all.
+  const trayNoMuteAnywhere = {
+    status: "ok",
+    tray: TRAY_MEASURED.map(([u, unseen]) => {
+      const e = trayEntry(u, unseen, false);
+      delete e.muted;
+      delete e.user.friendship_status;
+      return e;
+    }),
+  };
+  check("tray: a payload carrying no muted field anywhere yields no row",
+    E.storiesFromTray(trayNoMuteAnywhere) === null,
+    "showing everyone is the one outcome the reader ruled out");
+
+  /* Shape changes, each of which must be null rather than [] — the caller
+   * draws nothing for both, but only null is a reason to say so in the console. */
+  check("tray: a missing tray array is a changed shape",
+    E.storiesFromTray({ status: "ok" }) === null);
+  check("tray: a tray that is not an array is a changed shape",
+    E.storiesFromTray({ tray: { 0: "x" } }) === null);
+  check("tray: a non-ok status is a changed shape",
+    E.storiesFromTray({ status: "fail", tray: [trayEntry("a", false, false)] }) === null);
+  check("tray: an html error body is a changed shape",
+    E.storiesFromTray("<!doctype html>") === null);
+  check("tray: null is a changed shape", E.storiesFromTray(null) === null);
+  check("tray: an empty tray is empty, not a changed shape",
+    Array.isArray(E.storiesFromTray({ status: "ok", tray: [] })) &&
+      E.storiesFromTray({ status: "ok", tray: [] }).length === 0,
+    "an empty tray means nobody has a story, which is a row of nothing and not a failure");
+
+  // Absent and hostile fields, per entry.
+  const ragged = E.storiesFromTray({
+    status: "ok",
+    tray: [
+      trayEntry("good_one", true, false),
+      { muted: false, user: { username: "" } },
+      { muted: false, user: null },
+      { muted: false },
+      null,
+      { muted: false, user: { username: "../../evil" } },
+      { muted: false, user: { username: "a b" } },
+      trayEntry("good_two", false, false),
+    ],
+  });
+  check("tray: an entry with no usable username is dropped",
+    ragged.map((s) => s.username).join(",") === "good_one,good_two",
+    ragged.map((s) => s.username).join(","));
+  check("tray: a username that would escape the stories path is dropped",
+    !ragged.some((s) => s.href.includes("..")),
+    "the username becomes a path segment");
+}
+
+/* The request's destination is decided from the rule file, so the rule file is
+ * where "instagram.com only" has to be enforced. */
+check("endpoint: the measured path is accepted",
+  E.sameOriginPath("/api/v1/feed/reels_tray/") === "/api/v1/feed/reels_tray/");
+for (const bad of ["https://evil.example/x", "//evil.example/x", "http://instagram.com.evil/x",
+  "api/v1/feed/reels_tray/", "/\\evil.example/x", "/api /x", "", null, undefined, 7]) {
+  check(`endpoint: ${JSON.stringify(bad)} is refused`, E.sameOriginPath(bad) === null);
+}
+
+/* The two feeds share a pathname, so the query is the only thing that can tell
+ * the feed with no tray from the feed that has Instagram's own. */
+check("query gate: the Following feed matches",
+  E.queryMatches("?variant=following", "variant=following"));
+check("query gate: the Following feed matches among other parameters",
+  E.queryMatches("?hl=en&variant=following", "variant=following"));
+check("query gate: the default feed does not match",
+  !E.queryMatches("", "variant=following"),
+  "the default feed already has Instagram's own tray; a second row is clutter");
+check("query gate: another variant does not match",
+  !E.queryMatches("?variant=home", "variant=following"));
+check("query gate: a rule with no query is unconstrained",
+  E.queryMatches("", null) && E.queryMatches("?x=1", ""));
+
+/* The pack's own promises about the networked control. */
+{
+  const networked = packs.flatMap((p) =>
+    p.controls.filter((c) => c.storiesRow).map((c) => [p.app, c])
+  );
+  check("the networked control exists in exactly one pack", networked.length === 1,
+    networked.map(([a, c]) => `${a}/${c.id}`).join(","));
+  const [app, control] = networked[0] || ["", {}];
+  check("it is Instagram's", app === "instagram");
+  check("it is additive, not one of the six", control.op === "ADD", control.op);
+  check("it is in no preset", Array.isArray(control.tiers) && control.tiers.length === 0,
+    JSON.stringify(control.tiers));
+  for (const tier of [...TIER_NAMES, "none"]) {
+    const state = E.presetState(byApp.instagram, tier);
+    check(`the ${tier} preset leaves the networked control off`, state[control.id] === false,
+      "a preset must not switch on the only control that asks a site for anything");
+  }
+  check("it says in the options page that it makes a request",
+    typeof control.requests === "string" && /request/i.test(control.requests),
+    JSON.stringify(control.requests));
+  check("its endpoint is same-origin",
+    E.sameOriginPath(control.storiesRow.endpoint) === control.storiesRow.endpoint,
+    String(control.storiesRow.endpoint));
+  check("it is scoped to the feed with no tray of its own",
+    control.storiesRow.query === "variant=following");
+  check("it compiles to no CSS, because it hides nothing",
+    E.compileCss(byApp.instagram, { [control.id]: true }, "/", {}) === "",
+    "an additive control must not be able to remove anything");
+  const b = E.behavioursFor(byApp.instagram, { [control.id]: true }, "/");
+  check("it reaches the behaviour layer as a stories row", b.storiesRows.length === 1);
+  check("the row carries the control's label for its accessible name",
+    b.storiesRows[0].label === control.label);
+  check("it is off the behaviour layer on any other path",
+    E.behavioursFor(byApp.instagram, { [control.id]: true }, "/explore/").storiesRows.length === 0);
+  check("no other control in any pack makes a request",
+    packs.every((p) => p.controls.every((c) => c.id === control.id || !c.storiesRow && !c.requests)),
+    "the README's account of the network surface names exactly one");
 }
 
 /* ---------- report ---------- */
