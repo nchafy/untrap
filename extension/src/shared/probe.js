@@ -79,10 +79,19 @@ function probe(pack, pathname, enabled) {
    * `conflictsWith`; surfaced here because this report is where the question
    * "why is my sidebar gone" actually gets asked. */
   const conflicts = [];
+  /* The on/off question is the engine's, not this file's. A control can be on
+   * because the reader ticked it and because it ships on with no tick at all,
+   * and a report that only read the stored map called the stories row off
+   * while it was drawing. */
+  const byId = Object.fromEntries(pack.controls.map((c) => [c.id, c]));
+  const live = (id) => E.isOn(byId[id], on);
+  //: Which controls another on control has taken over, so a suppressed one is
+  //: reported as switched off by its switch rather than as a dead selector.
+  const suppressed = E.suppressedIds(pack, on, pathname);
   for (const c of pack.controls) {
-    if (!on[c.id] || !Array.isArray(c.conflictsWith)) continue;
+    if (!live(c.id) || !Array.isArray(c.conflictsWith)) continue;
     for (const other of c.conflictsWith) {
-      if (!on[other]) continue;
+      if (!live(other)) continue;
       const pair = [c.id, other].sort().join(" + ");
       if (!conflicts.some((x) => x.pair === pair)) {
         const o = pack.controls.find((x) => x.id === other);
@@ -93,9 +102,20 @@ function probe(pack, pathname, enabled) {
 
   const rows = [];
   for (const c of pack.controls) {
-    const base = { id: c.id, label: c.label, op: c.op, on: !!on[c.id] };
+    const base = { id: c.id, label: c.label, op: c.op, on: live(c.id) };
     if (!applies(c)) {
       rows.push({ ...base, state: "off-screen" });
+      continue;
+    }
+    if (suppressed.has(c.id)) {
+      rows.push({
+        ...base,
+        state: "suppressed",
+        note: `switched off by ${
+          pack.controls.filter((o) => (o.suppresses || []).includes(c.id) && live(o.id))
+            .map((o) => o.label).join(", ") || "another control"
+        }`,
+      });
       continue;
     }
 

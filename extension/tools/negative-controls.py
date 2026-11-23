@@ -93,6 +93,13 @@ SUITES = {
         text=True,
         timeout=300,
     ).stdout,
+    "stories": lambda: subprocess.run(
+        [sys.executable, "-I", "test/drive-apply.py", "test/stories.test.html"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    ).stdout,
     "dom": lambda: _dom(),
     "rules": lambda: subprocess.run(
         [sys.executable, "-I", "tools/check-rules.py"],
@@ -159,10 +166,11 @@ CASES = [
         name="payload-with-no-muted-field-accepted",
         why="a payload that stopped saying who is muted would draw everyone",
         file=ENGINE,
-        find="  if (!entries.some((e) => mutedFlag(e) !== null)) return null;\n",
+        find="  if (!answerable || answerable * 2 < entries.length) return null;\n",
         replace="",
         suites=["engine"],
-        expect=["no muted field anywhere yields no row"],
+        expect=["no muted field anywhere yields no row",
+                "one entry still carrying the flag does not vouch for the rest"],
     ),
     # ---- the parsing ----
     dict(
@@ -259,14 +267,16 @@ CASES = [
         find='      "sourced": true,\n      "tiers": [],\n      "storiesRow"',
         replace='      "sourced": true,\n      "tiers": [\n        "standard"\n      ],\n      "storiesRow"',
         suites=["rules", "engine"],
-        expect=["NETWORK_IN_PRESET", "it is in no preset", "standard preset leaves"],
+        expect=["NETWORK_IN_PRESET", "ALWAYS_ON_IN_PRESET", "it is in no preset"],
         rebuild=True,
     ),
     dict(
         name="request-not-declared-to-the-reader",
         why="the options page could not tell the reader it makes a request",
         file=IGJSON,
-        find='      "requests": "Asks instagram.com for your stories list. The only control here that makes a request.",\n',
+        find='      "requests": "One request per load of that feed: your stories '
+             'list from instagram.com, and the faces from Instagram\'s own image '
+             'CDN.",\n',
         replace="",
         suites=["rules", "engine"],
         expect=["NETWORK_UNDECLARED", "says in the options page that it makes a request"],
@@ -333,7 +343,7 @@ CASES = [
         name="landmark-named-for-its-switch",
         why="a screen reader would announce the setting, not the stories",
         file=APPLY,
-        find='row.setAttribute("aria-label", rule.heading || "Stories");',
+        find='row.setAttribute("aria-label", rule.name || "Stories");',
         replace='row.setAttribute("aria-label", rule.label || "Stories");',
         suites=["apply"],
         expect=["named for what it is, not for its switch"],
@@ -343,10 +353,10 @@ CASES = [
         name="row-link-not-clickable",
         why="a row that is visible and correctly ordered can still be unhittable",
         file=APPLY,
-        find="          `display:inline-block;padding:4px 8px;text-decoration:none;` +",
-        replace="          `display:inline-block;padding:0;text-decoration:none;pointer-events:none;` +",
-        suites=["apply"],
-        expect=["reaches the link"],
+        find="          `width:${STORY.item}px;height:${STORY.itemHeight}px;` +",
+        replace="          `width:${STORY.item}px;height:${STORY.itemHeight}px;pointer-events:none;` +",
+        suites=["apply", "stories"],
+        expect=["reaches the link", "reaches the story link"],
     ),
 
     # ---- one palette across the two files that cannot share a stylesheet ----
@@ -424,21 +434,138 @@ CASES = [
         name="conflict-with-hide-feed-undeclared",
         why="a reader turning both on would get a band that silently is not there",
         file=IGJSON,
-        find='      "conflictsWith": [\n        "hide_stories_tray",\n        "hide_feed"\n      ]',
-        replace='      "conflictsWith": [\n        "hide_stories_tray"\n      ]',
+        #: Anchored through the line above, because `conflictsWith: ["hide_feed"]`
+        #: alone appears twice in this pack and a mutation must not be able to
+        #: land on the other one.
+        find='        "name": "Stories"\n      },\n      "conflictsWith": [\n'
+             '        "hide_feed"\n      ]',
+        replace='        "name": "Stories"\n      },\n      "conflictsWith": []',
         suites=["dom"],
         expect=["declares that conflict", "undeclared control"],
         rebuild=True,
     ),
+    # ---- the control that ships on, with no switch of its own ----
     dict(
-        name="tray-hide-does-not-declare-it-back",
-        why="hiding the tray and adding a row are the same band",
+        name="always-on-not-read",
+        why="a control with no setting would never run, which is every control today",
+        file=ENGINE,
+        find="  if (control.alwaysOn === true) return true;\n",
+        replace="",
+        suites=["engine", "stories"],
+        expect=["alwaysOn is on with an empty settings map",
+                "the stories row runs on the Following feed with nothing switched on",
+                "always-on: the control with no setting made its request"],
+    ),
+    dict(
+        name="always-on-accepts-anything-truthy",
+        why="one mistyped character would switch a control on with no way off",
+        file=ENGINE,
+        find="  if (control.alwaysOn === true) return true;\n  return !!(enabled",
+        replace="  if (control.alwaysOn) return true;\n  return !!(enabled",
+        suites=["engine"],
+        expect=["a truthy alwaysOn is not alwaysOn"],
+    ),
+    dict(
+        name="always-on-written-into-a-preset",
+        why="the stored settings would say a running control is off",
+        file=ENGINE,
+        find="    if (!isToggleable(control)) continue;\n",
+        replace="",
+        suites=["engine"],
+        expect=["preset does not claim the networked control",
+                "presetState leaves a control with no switch out of the map"],
+    ),
+    # ---- one switch, both trays, and no request behind it ----
+    dict(
+        name="suppression-not-applied",
+        why="a reader who hid the tray would still pay for the row they hid",
+        file=ENGINE,
+        find=" && !gone.has(c.id)\n",
+        replace="\n",
+        suites=["engine", "stories"],
+        expect=["the injected row never reaches the behaviour layer",
+                "hide: the injected row goes with it",
+                "hide: a row on its own feed, hidden, is never asked for"],
+    ),
+    dict(
+        name="tray-hide-stops-being-the-off-switch",
+        why="an always-on control with nothing to switch it off cannot be declined",
         file=IGJSON,
-        find='      "conflictsWith": [\n        "stories_row_following"\n      ]',
-        replace='      "conflictsWith": []',
-        suites=["dom"],
-        expect=["declares it back"],
+        find='      "suppresses": [\n        "stories_row_following"\n      ]',
+        replace='      "suppresses": []',
+        suites=["rules", "dom"],
+        expect=["ALWAYS_ON_NO_OFF_SWITCH",
+                "the tray hide declares itself the row's off switch"],
         rebuild=True,
+    ),
+    # ---- the face, and the hole it must not leave ----
+    dict(
+        name="avatar-host-gate-removed",
+        why="a url out of a response body would be loaded from any host it named",
+        file=ENGINE,
+        find="  if (!AVATAR_HOSTS.some((suffix) => host.endsWith(suffix))) return null;\n",
+        replace="",
+        suites=["engine", "stories"],
+        expect=["another host is refused",
+                "a host merely containing the CDN's name is refused",
+                "the off-host face was never requested"],
+    ),
+    dict(
+        name="missing-avatar-leaves-a-hole",
+        why="an account with no usable face must still read",
+        file=APPLY,
+        find="      if (!story.avatar) {\n        clip.appendChild(initialTile(story));\n"
+             "        return cell;\n      }\n",
+        replace="      if (!story.avatar) return cell;\n",
+        suites=["stories"],
+        expect=["an off-host avatar draws the initial instead",
+                "a missing avatar draws the initial too"],
+    ),
+    dict(
+        name="failed-face-leaves-a-hole",
+        why="a face that 404s after insertion is the common case, not the rare one",
+        file=APPLY,
+        find="          if (img.parentElement === clip) clip.replaceChild(initialTile(story), img);\n",
+        replace="",
+        suites=["stories"],
+        expect=["a face that fails after insertion is replaced by the initial"],
+    ),
+    # ---- fail open: a failure draws nothing, and leaves the feed alone ----
+    dict(
+        name="failed-request-draws-a-stub",
+        why="a failure must be an absent row, never a half-row the reader has to read",
+        file=APPLY,
+        find='            "is shown. Nothing was retried.",\n          err\n        );\n'
+             "        return null;\n",
+        replace='            "is shown. Nothing was retried.",\n          err\n        );\n'
+                '        return [{ username: "unknown", name: "", unseen: false,\n'
+                '                  href: "/stories/unknown/", avatar: null }];\n',
+        suites=["apply"],
+        #: The empty-tray path is `[]` rather than null and this mutation does
+        #: not touch it, so naming that check here would be a case claiming a
+        #: check it never exercises.
+        expect=["a non-200 produces no row",
+                "a non-200 leaves no empty band in the page",
+                "a changed response shape produces no row"],
+    ),
+    # ---- the row's fidelity to the tray it copies ----
+    dict(
+        name="ring-drawn-as-a-disc",
+        why="without the mask the gradient is a halo behind the face, not a ring",
+        file=APPLY,
+        find="        `-webkit-mask-image:${STORY_RING_MASK};mask-image:${STORY_RING_MASK};` +\n",
+        replace="",
+        suites=["stories"],
+        expect=["masked to the annulus the native stroke occupies"],
+    ),
+    dict(
+        name="item-not-the-native-size",
+        why='"identical" is these numbers; an item of another size is not this row',
+        file=APPLY,
+        find="    item: 90,\n    itemHeight: 102,",
+        replace="    item: 96,\n    itemHeight: 110,",
+        suites=["stories"],
+        expect=["item: 90x102, as the native item is"],
     ),
 ]
 

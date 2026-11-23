@@ -107,8 +107,9 @@ for (const field of ["ancestorHide", "pagination", "textHide", "labelCut", "stor
 /* ---------- one palette, two files that cannot share a stylesheet ----------
  *
  * apply.js carries the tokens as literals because a content script cannot read
- * a stylesheet it does not load, and the two things this extension draws into a
- * page — the Load more button and the stories row — need them. That makes it a
+ * a stylesheet it does not load, and the Load more button needs them. The
+ * stories row does not: it copies Instagram's own tray, so its values are
+ * measurements rather than this product's taste. That makes the list a
  * second copy of gate.html's `:root`, and a second copy that drifts is how one
  * fact gets two renderers. Nothing can derive it at runtime across that
  * boundary, so the check is here instead: a hue added to the gate and not to
@@ -163,6 +164,30 @@ for (const pack of packs) {
     check(`${pack.app}/${c.id} carries the sentence those UIs render`,
       typeof c.requests === "string" && c.requests.trim().length > 0,
       "the field both UIs read is empty, so neither shows anything");
+  }
+}
+
+/* A control with no switch, in both UIs. Each has its own copy of the control
+ * list, so each can forget this separately: a checkbox drawn for a control with
+ * no setting behind it is a click that reports back as a no-op, and the reader's
+ * next move is to doubt the rest of the page. */
+for (const rel of SWITCHES) {
+  const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+  check(`${rel} draws a checkbox only for a control the reader can toggle`,
+    /E\.isToggleable\(c\)\s*\n?\s*\?\s*`<input type="checkbox"/.test(src),
+    "the checkbox is unconditional, so a control that ships on gets a dead one");
+  check(`${rel} names the switch that turns an always-on control off`,
+    /suppresses\s*\|\|\s*\[\]/.test(src) && /Always on/.test(src),
+    "a reader who cannot find the off switch has been refused something");
+}
+for (const pack of packs) {
+  for (const c of pack.controls) {
+    if (c.alwaysOn !== true) continue;
+    const off = pack.controls.filter((o) => (o.suppresses || []).includes(c.id));
+    check(`${pack.app}/${c.id} ships on and has a switch that turns it off`,
+      off.length > 0, "nothing suppresses it, so there is no way to decline it");
+    check(`${pack.app}/${c.id} is in no preset, having no switch to set`,
+      Array.isArray(c.tiers) && c.tiers.length === 0, JSON.stringify(c.tiers));
   }
 }
 

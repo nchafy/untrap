@@ -32,12 +32,29 @@
      * they decide, not in a changelog. */
     const requests = (c) =>
       c.requests ? `<span class="net">${c.requests}</span>` : "";
+    /* No checkbox for a control that ships on: there is no setting behind one,
+     * and a checkbox a click cannot change is worse than none. The switch that
+     * turns it off is named instead, in the UI the reader is already in. */
+    const toggle = (c) =>
+      E.isToggleable(c)
+        ? `<input type="checkbox" data-id="${c.id}" ${on[c.id] ? "checked" : ""}>`
+        : `<span class="always">on</span>`;
+    const always = (c) => {
+      if (E.isToggleable(c)) return "";
+      const off = p.controls
+        .filter((o) => (o.suppresses || []).includes(c.id))
+        .map((o) => o.label);
+      return `<span class="net">Always on.${
+        off.length ? ` Turn it off with “${off.join("”, “")}”.` : ""
+      }</span>`;
+    };
     $("controls").innerHTML = p.controls
       .map(
         (c) => `<li><label>
-          <input type="checkbox" data-id="${c.id}" ${on[c.id] ? "checked" : ""}>
+          ${toggle(c)}
           <span class="op" data-op="${c.op}">${c.op}</span>
           <span class="nm">${c.label}</span>
+          ${always(c)}
           ${requests(c)}
         </label></li>`
       )

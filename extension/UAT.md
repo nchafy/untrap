@@ -1,6 +1,6 @@
 # Browser UAT
 
-Round 1 measured build 0.12.0; round 2, at the end of this file, carries the Instagram overhaul and ships 0.13.0.
+Round 1 measured build 0.12.0; round 2 carries the Instagram overhaul and ships 0.13.0; round 3, at the end of this file, measures the stories tray against Instagram's own, turns it on by default and ships 0.15.0.
 
 What the installed extension was observed to do to the live sites, as opposed to
 whether its selectors match captured markup. That distinction is the point of
@@ -205,6 +205,13 @@ and that is no longer the state. Build 0.14.0 ships
 Following feed is never sent. The finding is restated rather than deleted,
 because a reader comparing builds needs to see that it changed.
 
+Restated again in round 3, where the reader asked for the row on by default with
+no switch of its own: the request is now made on **every** load of the Following
+feed, rather than only for a reader who had opted in, and `hide_stories_tray` is
+what stops it. The numbers below are round 2's, taken while the control was
+opt-in; round 3's are measured against defaults in "The tray, identical and on
+by default".
+
 What is true of 0.14.0: exactly **one** place in `src/` can reach another origin
 — the tray request in `src/content/apply.js` — and `src/shared/store.js`'s
 `fetch` is of `chrome.runtime.getURL`, the extension's own packaged file, which
@@ -220,7 +227,13 @@ walks `src/` for call shapes rather than words — `"x-requested-with":
 off-origin call sites is anything but one, or if the one is not in the content
 script. Shown to fail by adding a `fetch("https://example.com/ping")` to
 `src/background/sw.js`: 3 of 15 checks failed.
-`tools/negative-controls.py` holds that case and 30 others.
+`tools/negative-controls.py` holds that case and 40 others.
+
+Round 3 added the other way a page can reach a host, which no `fetch` sweep can
+see: the row now draws faces, so `test/sw.test.js` also fails if any line in
+`src/` outside the row's own two in `src/content/apply.js` creates an image or
+sets its source, or if the url it sets has not been through
+`UTAEngine.avatarUrl`.
 
 Measured live on the signed-in browser, 2026-11-22, after a launcher restart,
 with `src/content/apply.js` verified identical in the browser and on disk by
@@ -268,7 +281,7 @@ click on this site has to clear that prompt first or it measures the prompt.
 that is present and unreachable fails.
 
 Repro for every number in this section:
-`python3 -I tools/uat/scratch_ig_row_live.py` from `extension/`, with
+`python3 -I tools/uat/stories_row_live.py` from `extension/`, with
 `tools/launch-with-extension.py` running.
 
 ### Unexplained navigation
@@ -470,3 +483,158 @@ by any space in the selector, and is now a bracket-aware compound walk with a
 Suite at the end of this round, all green: 1911 scope assertions, 17 predicate
 cases, 175 wiring, 10 service worker, 903 engine, 162 DOM, 45 content-script
 behaviour, 4 redirect destination, 24 probe verdicts.
+
+---
+
+# Round 3 — the tray, identical and on by default
+
+Build 0.15.0, Chrome 157.0.8103.81, profile
+`~/.uta-chrome-profile`, Instagram signed in. The reader's ask: the stories row
+on the Following feed is to be **identical** to the tray on the home feed, on by
+default, with no switch of its own, and `hide_stories_tray` is to turn off both
+trays.
+
+Launcher restarted before every number below, and the browser proved to be
+serving the build on disk: 9 shipped files, browser SHA-256 == disk SHA-256, and
+every source file's mtime precedes the launcher's start (`apply.js` 10:46:58,
+launcher 10:47:31). Both are needed — a tab loaded before an edit keeps the old
+content script while `fetch(chrome.runtime.getURL(...))` serves the new file, so
+the hash alone has twice nearly produced a false report. The injected build is
+identified by a value only it produces: `[data-uta-story-ring]`.
+
+Repro for this section: `python3 -I tools/uat/tray_identical.py`,
+`python3 -I tools/uat/stories_row_live.py`,
+`python3 -I tools/uat/ui_noswitch.py`, `python3 -I tools/uat/face_cost.py` and
+`python3 -I tools/uat/native_tray_geom.py`, from `extension/`, with
+`tools/launch-with-extension.py` running. These five are tracked rather than
+named `scratch_*`, which `.gitignore` excludes: a repro command that names a
+file nobody else has is not a repro.
+
+## Identical, measured
+
+Both trays measured the same way in the same browser minutes apart —
+`getComputedStyle` and `getBoundingClientRect` for the geometry, a screenshot
+for the ring. The native numbers come from
+`tools/uat/native_tray_geom.py` on `/`; ours from the injected row on
+`/?variant=following`.
+
+| | Instagram's tray | the injected row |
+|---|---|---|
+| container | 630x124, block, padding 0, margin 0, no background, overflow-x visible | **470**x124, block, padding 0, margin 0, no background, overflow-x visible |
+| item | 90x102, flex column, align-items center, margin 0, padding 0 | same |
+| avatar | `<img>` 74x74, object-fit cover, border-radius 0; parent 50% + overflow hidden | same |
+| ring | 89x89, concentric, stroke r=40 to r=42.5 | same |
+| name | 66x16, 12px/16px, weight 400, rgb(12,16,20), ellipsis, nowrap, margin-top 0, `-apple-system` stack | same |
+| label | `Story by <user>, not seen` / `, seen` | same wording, on the item's own link |
+| items rendered | 12, plus one arrow button | 20, in a horizontal scroller |
+
+Two differences, both knowing. The container is the width of the **post column
+it sits in** — 470 px on the Following feed, where Instagram's own 630 is the
+column width on `/`; measured at a 400 px viewport and a 1,900 px one, the row is
+exactly the post's width at both (`widthMinusPost` 0), overflows the viewport at
+neither, and clips nothing vertically. And Instagram pages its tray with an
+arrow button where this scrolls: `scrollWidth` 1,800 against a 400-470 px box, so
+all 20 accounts are reachable, with no paging state to get wrong.
+
+**The ring is a linear gradient, not a conic one.** Sampled at 24 angles on the
+stroke's own radius, the native colour is symmetric about the 45°–225° axis — 0°
+and 90° agree to 1/255, 135° and 315° to 1/255, 180° and 270° to 2/255 — and no
+conic gradient is symmetric about an axis. Modelled as conic from the same
+samples it would have been wrong everywhere but the two axis points. The row's
+gradient carries those 24 samples as stops, each placed where that point of the
+ring projects onto the axis.
+
+Measured against the native ring, both read off a screenshot, 24 angles:
+**worst channel difference 9/255, at 240°**; 0-5/255 at 18 of the 24 angles;
+0/255 at 30°, 60°, 120° and 270°.
+
+Two measurement defects found and fixed in the comparison itself, both of which
+had produced a confident wrong answer:
+
+- **A fixed sampling radius reads the sampler, not the ring.** Both strokes are
+  ~2.5 px of antialiased colour and a screenshot's pixel grid is aligned to the
+  page; a clip origin rounded by half a pixel put the sample on the white behind
+  the ring. First run: 157/255 at 135° and 4/255 at 330°, which is noise.
+  Walking r across the stroke and taking the pixel furthest from white fixed it.
+- **The gradient's axis is the box's diagonal, not its side.** For a 45° CSS
+  gradient on an 89 px square the axis is 89·√2 = 125.9 px, so the ring's own
+  extremes fall at 17.23% and 82.77% of it, not 0% and 100%. With the √2 left
+  out every stop was pushed towards the middle and the row measured 50/255 short
+  of the native yellow at 225°, visible as an orange ring. `test/stories.test.html`
+  asserts the two percentages, not just the colours, because the colours are all
+  still present when the projection is dropped.
+
+## On by default, and the one switch
+
+Requests counted over CDP `Network.requestWillBeSent`: a request made from the
+extension's isolated world never appears in the page's own
+`performance.getEntriesByType('resource')`, so counting there reads zero
+whatever happens.
+
+| state | tray requests | rows drawn |
+|---|---|---|
+| **defaults**, `/?variant=following` | **1 per page load** | 1 |
+| defaults, scrolled to 6,000 and 9,000 px | 0 more | 1 |
+| defaults, in-app nav away and back | 0 more | 1 |
+| defaults, pushState appending `&igsh=…` | 0 more | 1 |
+| defaults, `/` (the feed with Instagram's own tray) | 0 | 0 |
+| **`hide_stories_tray` on**, `/?variant=following` | **0** | 0 |
+| `hide_stories_tray` on, `/` | 0 | 0, and the native tray is `display: none` |
+
+The last two rows are the point of the change: with the tray hidden the request
+is **skipped rather than made and discarded**, because the engine drops a
+suppressed control before the behaviour layer reads it. The stamp on the page is
+absent rather than `no-row`, which is how a skipped control reads.
+
+**The faces cost image requests, and the rebuilds do not multiply them.** The
+behaviour layer is torn down and rebuilt on each navigation settle — three times
+on a real load — and each rebuild builds new `<img>` elements, so the row could
+have cost three loads of every face. Counted off the protocol
+(`tools/uat/face_cost.py`): a feed load with the tray hidden made **86** requests
+to `cdninstagram.com`, all of them the page's own pictures; the same load with
+the row drew 20 faces and made **109**, which is 23 more. Repeats inside one
+load are served from the renderer's memory cache and never reach
+`requestWillBeSent` at all. The two loads are different page renders, so 23 is
+not an exact per-face figure; what it rules out is the 60 that a rebuild going
+to the network each time would have cost.
+
+Defaults drew 20 items from a tray of 22, with 2 muted (`anjalilifts`,
+`92ndstreety`); nothing muted was in the row, no unmuted entry was missing from
+it, and nothing in the row was absent from the payload. 20 of 20 faces loaded,
+from `scontent-lga3-1`, `-2` and `-3.cdninstagram.com` and no other host; 0
+initials drawn, 3 rings unseen. A trusted click at the first item's own centre
+moved the url to `/stories/studionikitabrooks/` and landed on the viewer (345
+nodes), with `elementFromPoint` returning our own link at that point.
+
+Both UIs, read in the extension's own pages: the row is listed with **no
+checkbox** (0 of them), marked `on`, and its note names its off switch —
+"Always on. Turn it off with "Hide the Stories tray"." — while
+`hide_stories_tray` keeps its own tickable checkbox. Measured in
+`options.html` and `popup.html` separately, because each holds its own copy of
+the control list.
+
+**Tier: `hide_stories_tray` stays strict-only.** A tier decides what a preset
+switches on, not what a reader can reach, and this control is listed with its own
+checkbox at every tier; putting it in Standard would have the Standard preset
+quietly cancel a default the reader had just asked for. Recorded against that
+choice: strict also ships `land_on_dms`, which rewrites `^/$` and takes the
+reader off both feeds before either tray renders, so the membership is nearly
+inert in the one tier that holds it. It still answers a strict reader who types
+the feed's url.
+
+## What this round did not establish
+
+- **That a face failing on the wire falls back on the live site.** Every one of
+  the 20 loaded. The fallback is measured in `test/stories.test.html` three
+  ways — an avatar on a host outside the CDN, an entry carrying no url, and an
+  `error` on an image already inserted — and each was shown to fail with its own
+  line reverted, but no live avatar was observed to 404.
+- **That Instagram's own render drops a muted account.** Unchanged from round 2:
+  the muted accounts sit past `ranked_position` 12 and the native tray never
+  renders more than 12 items, so there is no render diff to point at. The row's
+  filter is measured against the payload instead.
+- **A second signed-in account.** Every number here is one account's.
+
+Suite at the end of this round, all green: 1,927 scope assertions, 17 predicate
+cases, 221 wiring, 17 service worker, 1,043 engine, 188 DOM, 114 content-script
+behaviour, 60 stories row, 4 redirect destination, 28 probe verdicts.

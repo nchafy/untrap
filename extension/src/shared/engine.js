@@ -41,6 +41,69 @@ function controlApplies(control, pathname) {
   });
 }
 
+/**
+ * Is this control on for this reader?
+ *
+ * Two ways to be on, and only two. Nearly every control is on because the
+ * reader ticked it, and is off until they do. A control carrying `alwaysOn`
+ * has no tick to read: it ships on, neither UI draws it a checkbox, and the
+ * stored map never holds an entry for it — so a behaviour layer that consulted
+ * only that map would skip it forever, which is the defect this exists to
+ * prevent.
+ *
+ * The literal `true` is required. `alwaysOn: "yes"`, or a misspelled
+ * neighbouring key read as truthy, would switch a control on permanently with
+ * no way for the reader to switch it off; the same reasoning as `stopAutoplay`,
+ * where a loose test made one mistyped character pause the video the reader
+ * opened on purpose.
+ */
+function isOn(control, enabled) {
+  if (!control) return false;
+  if (control.alwaysOn === true) return true;
+  return !!(enabled && enabled[control.id]);
+}
+
+/** Does the reader get a switch for this control? */
+function isToggleable(control) {
+  return !(control && control.alwaysOn === true);
+}
+
+/**
+ * The ids that another on-and-applying control has taken over.
+ *
+ * One switch, two trays. `hide_stories_tray` removes Instagram's own tray with
+ * CSS, and it has to remove the row this extension draws on the feed Instagram
+ * never sends a tray to — before the request, not after. A reader who has
+ * hidden the tray must not still be paying for one they will never see, so the
+ * suppressed control never reaches the behaviour layer at all and `fetchTray`
+ * is never called.
+ */
+function suppressedIds(pack, enabled, pathname) {
+  const out = new Set();
+  if (!pack || !Array.isArray(pack.controls)) return out;
+  for (const control of pack.controls) {
+    if (!isOn(control, enabled)) continue;
+    if (!controlApplies(control, pathname)) continue;
+    for (const id of control.suppresses || []) out.add(id);
+  }
+  return out;
+}
+
+/**
+ * The controls acting on this page: on, path-matched, and not suppressed.
+ *
+ * One definition, so the stylesheet and the behaviour layer cannot disagree
+ * about what is running. Three copies of this test is how `usesFeedSetting`
+ * came to be read off the wrong object for a release.
+ */
+function activeControls(pack, enabled, pathname) {
+  if (!pack || !Array.isArray(pack.controls)) return [];
+  const gone = suppressedIds(pack, enabled, pathname);
+  return pack.controls.filter(
+    (c) => isOn(c, enabled) && controlApplies(c, pathname) && !gone.has(c.id)
+  );
+}
+
 function declarationsFor(op) {
   switch (op) {
     case "HIDE":
@@ -58,13 +121,11 @@ function declarationsFor(op) {
  * combine, the later one would simply win. So every enabled degrade control is
  * collected per selector list and emitted as one declaration.
  */
-function degradeBlocks(pack, enabled, pathname, settings) {
+function degradeBlocks(active, settings) {
   const groups = new Map(); // joined selectors -> { blur, grey, ids[] }
 
-  for (const control of pack.controls) {
+  for (const control of active) {
     if (control.op !== "DEGRADE") continue;
-    if (!enabled[control.id]) continue;
-    if (!controlApplies(control, pathname)) continue;
     if (!Array.isArray(control.selectors) || !control.selectors.length) continue;
 
     const key = control.selectors.join(",\n");
@@ -101,11 +162,10 @@ function degradeBlocks(pack, enabled, pathname, settings) {
 function compileCss(pack, enabled, pathname, settings = {}) {
   if (!pack || !Array.isArray(pack.controls)) return "";
   const blocks = [];
+  const active = activeControls(pack, enabled, pathname);
 
-  for (const control of pack.controls) {
-    if (!enabled[control.id]) continue;
+  for (const control of active) {
     if (!CSS_OPS.has(control.op)) continue;
-    if (!controlApplies(control, pathname)) continue;
 
     const decl = declarationsFor(control.op);
 
@@ -128,7 +188,7 @@ function compileCss(pack, enabled, pathname, settings = {}) {
     }
   }
 
-  blocks.push(...degradeBlocks(pack, enabled, pathname, settings));
+  blocks.push(...degradeBlocks(active, settings));
 
   return blocks.join("\n\n");
 }
@@ -979,6 +1039,50 @@ function sameOriginPath(endpoint) {
 }
 
 /**
+ * The identity of the view the reader is on, for state that must not leak
+ * between two views sharing a pathname.
+ *
+ * A pathname alone was wrong and a whole url was wrong, in opposite directions.
+ *
+ * Pathname alone: Instagram's two home feeds are `/` and `/?variant=following`,
+ * so per-path pagination state was shared between them. The reader scrolled the
+ * algorithmic feed, switched to Following, and every post there was ranked
+ * against ranks already spent on the other feed — pushing all of them above the
+ * limit, which stood the cap down and left the Following feed uncapped for the
+ * rest of the visit.
+ *
+ * The whole url: query strings carry parameters that name no view at all.
+ * Keying the stories row on `pathname + search` made `/?variant=following&igsh=…`
+ * a page it had never seen and bought a second request, measured on the live
+ * feed; keying pagination that way would reset the reader's Load-more presses
+ * on any such navigation, which is the loss `pagesByPath` exists to prevent.
+ *
+ * So the pack names the parameters that distinguish a view, in `viewParams`,
+ * and everything else in the query is ignored. Adding the next such site is a
+ * line of data in a rule file.
+ */
+function viewKey(pathname, search, params) {
+  const path = String(pathname || "");
+  const names = Array.isArray(params) ? params.filter((n) => typeof n === "string" && n) : [];
+  if (!names.length) return path;
+  // `URLSearchParams` does not throw for a string — checked against `%%%`,
+  // `%ZZ`, a lone surrogate and `a[]=1`, all of which parse. A declared
+  // parameter the site never sends is simply absent, which is the fail-open
+  // direction.
+  const q = new URLSearchParams(String(search || "").replace(/^\?/, ""));
+  /* Sorted so two orderings of `viewParams` in a rule file are one key, and
+   * each part encoded so a value cannot forge the delimiters. `get` has already
+   * decoded, so a raw `a=x%26b%3Dy` would otherwise join to the same string as
+   * a genuine `a=x&b=y` and collide two different views onto one page counter. */
+  const parts = [];
+  for (const name of [...names].sort()) {
+    const value = q.get(name);
+    if (value !== null) parts.push(`${encodeURIComponent(name)}=${encodeURIComponent(value)}`);
+  }
+  return parts.length ? `${path}?${parts.join("&")}` : path;
+}
+
+/**
  * Does this page's query carry what a rule needs?
  *
  * `paths` cannot express it. Instagram's chronological feed is `/?variant=following`
@@ -997,6 +1101,41 @@ function queryMatches(search, want) {
     return false;
   }
   return value === undefined ? params.has(key) : params.get(key) === value;
+}
+
+/**
+ * Hosts a face may be fetched from. Instagram's own image CDN, and nothing else.
+ *
+ * Measured: the native tray's avatars load from scontent-lga3-1.cdninstagram.com
+ * (tools/uat/native_tray_geom.py, 2026-11-23). `fbcdn.net` is the same CDN
+ * under its other name and is accepted for the same reason.
+ */
+const AVATAR_HOSTS = [".cdninstagram.com", ".fbcdn.net"];
+
+/**
+ * The avatar url a tray entry names, or null.
+ *
+ * The url arrives inside a response body, so "nothing is asked of anyone
+ * outside Instagram" cannot rest on what that body holds today: a host outside
+ * the CDN, a scheme that is not https, or a missing field all return null and
+ * the row draws the account's initial instead of a face. An unusable avatar
+ * costs a picture. It must never cost the entry, or the row.
+ */
+function avatarUrl(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  let url;
+  try {
+    url = new URL(raw.trim()); // a relative or malformed url throws
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:") return null;
+  const host = url.hostname.toLowerCase();
+  /* Suffixes with the dot, so `cdninstagram.com.example.net` is not a match:
+   * the test is on the end of the host, and that name does not end in
+   * `.cdninstagram.com`. */
+  if (!AVATAR_HOSTS.some((suffix) => host.endsWith(suffix))) return null;
+  return url.href;
 }
 
 /**
@@ -1077,6 +1216,9 @@ function storiesFromTray(payload) {
       name: typeof user.full_name === "string" ? user.full_name.trim() : "",
       unseen: latest > seen,
       href: `/stories/${username}/`,
+      /* null is a usable answer here, unlike a missing username: the row falls
+       * back to the account's initial and still reads. */
+      avatar: avatarUrl(user.profile_pic_url),
     });
   }
   return out;
@@ -1118,10 +1260,7 @@ function behavioursFor(pack, enabled, pathname) {
                 labelCuts: [], storiesRows: [] };
   if (!pack || !Array.isArray(pack.controls)) return out;
 
-  for (const control of pack.controls) {
-    if (!enabled[control.id]) continue;
-    if (!controlApplies(control, pathname)) continue;
-
+  for (const control of activeControls(pack, enabled, pathname)) {
     if (control.redirect) out.redirects.push(control.redirect);
     /* A control may declare several text rules. One surface can need two
      * different scopes: Instagram's suggested posts are articles carrying a
@@ -1232,10 +1371,19 @@ function appForHost(packs, hostname) {
   return null;
 }
 
-/** Defaults: every control off, then whatever the named preset turns on. */
+/**
+ * Defaults: every control off, then whatever the named preset turns on.
+ *
+ * A control with no switch is left out of the map rather than written `false`.
+ * Writing it would make the stored settings say a thing is off that is running,
+ * which is the one state a reader reading their own settings cannot recover
+ * from; and a preset is a set of ticks, so a control nobody can tick is not a
+ * preset's business.
+ */
 function presetState(pack, tier) {
   const state = {};
   for (const control of pack.controls) {
+    if (!isToggleable(control)) continue;
     state[control.id] = tier && tier !== "none" ? (control.tiers || []).includes(tier) : false;
   }
   return state;
@@ -1249,7 +1397,14 @@ const UTAEngine = {
   ALL_OPS,
   sameOriginPath,
   queryMatches,
+  viewKey,
   storiesFromTray,
+  avatarUrl,
+  AVATAR_HOSTS,
+  isOn,
+  isToggleable,
+  suppressedIds,
+  activeControls,
   soleWrapper,
   controlApplies,
   compileCss,

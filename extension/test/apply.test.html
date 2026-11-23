@@ -48,7 +48,7 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
   { id: "row_ok", op: "ADD", label: "Show a stories row", sourced: true, tiers: [],
     requests: "Asks for a stories list.", paths: [HERE + "$"],
     storiesRow: { endpoint: "/tray/ok", appId: "936619743392459", scope: "#storyfeed",
-                  above: "article", heading: "Stories" } },
+                  above: "article", name: "Stories" } },
   { id: "row_http500", op: "ADD", label: "Show a stories row (server error)", sourced: true,
     tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
     storiesRow: { endpoint: "/tray/500", scope: "#storyfeed", above: "article" } },
@@ -774,6 +774,29 @@ globalThis.fetch = (url, opts) => {
     check("keyed pager: a cap stands down rather than blanking the feed",
       shown() === "CCC,DDD", `shown: ${shown()}`);
 
+    /* TWO VIEWS ON ONE PATHNAME — the reported bug, end to end.
+     *
+     * Instagram serves `/` and `/?variant=following` as different feeds on the
+     * same pathname, switched client-side. Keyed by pathname, the second feed
+     * was ranked against ranks already spent on the first: every one of its
+     * posts landed above the limit, the cap stood down, and the feed was
+     * uncapped for the rest of the visit — posts arriving with Load more never
+     * pressed. The pack names `variant` in `viewParams`, so the switch must
+     * hand this view its own page one.
+     *
+     * Four posts are already ranked here, so a leaked table would rank all of
+     * these past a limit of two. */
+    const rankedBefore = pagerState().ranked;
+    history.replaceState({}, "", `${location.pathname}?variant=following`);
+    await sleep(700); // the url poll is 400ms; the navigation settle is 120ms
+    rebuild(["CCC", "DDD", "EEE"]);
+    await sleep(450);
+    check("keyed pager: a view sharing the pathname gets its own page one",
+      pagerState().ranked === 3 && shown() === "CCC,DDD" && gone("EEE"),
+      `ranked=${pagerState().ranked} shown=${shown()} (the other view had ${rankedBefore})`);
+    history.replaceState({}, "", location.pathname);
+    await sleep(700);
+
     /* An unrelated control is toggled while the reader is down the feed, which
      * rebuilds the behaviour layer. A rank store inside the paginator starts
      * again from the window it finds — CCC and DDD, the posts in front of it —
@@ -823,8 +846,10 @@ globalThis.fetch = (url, opts) => {
     const fetches = (path) =>
       globalThis.UTA_FETCHES.filter((f) => f.url === path).length;
     const rowOf = (id) => document.querySelector(`[data-uta-stories="${id}"]`);
+    //: The item's own name element, not its text: the item also holds the
+    //: initial drawn in place of a face, so `textContent` reads "Wwwake".
     const names = (id) =>
-      [...(rowOf(id) ? rowOf(id).querySelectorAll("[data-uta-story]") : [])]
+      [...(rowOf(id) ? rowOf(id).querySelectorAll("[data-uta-story-name]") : [])]
         .map((a) => a.textContent)
         .join(",");
     const rowState = (id) => {

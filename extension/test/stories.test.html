@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>stories row behaviour test</title>
+</head>
+<body>
+<div id="stage"></div>
+<pre id="out">running</pre>
+
+<script src="../src/shared/engine.js"></script>
+<script src="fixtures/content-harness.js"></script>
+<script>
+/* The stories row: the control that ships on, the switch that turns it off, and
+ * the row's own rendering against the numbers measured off Instagram's tray.
+ *
+ * Its own page rather than more of apply.test.html, because a control that
+ * ships on runs from the moment the content script boots: it would draw a row
+ * and stamp its state through every unrelated case on that page, and two of
+ * those cases assert that NO row and NO stamp exist.
+ */
+const HERE = globalThis.UTAHarness.HERE;
+const CDN = "https://scontent-lga3-1.cdninstagram.com/v/t51.2885-19/alpha.jpg";
+globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
+  /* No switch, and no entry in the settings map either. The behaviour layer
+   * only ever read that map, so this control is the one that fails if
+   * `alwaysOn` stops being read. */
+  { id: "row_always", op: "ADD", label: "A stories row", sourced: true, tiers: [],
+    alwaysOn: true, requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/always", appId: "936619743392459", scope: "#feed",
+                  above: "article", name: "Stories" } },
+  /* The same mechanism, gated on a query the page adds later, so its FIRST
+   * evaluation can be made to happen while the hide is already on. That is the
+   * only way to measure "a hidden tray is never asked for" rather than "a
+   * hidden tray is not asked for twice". */
+  { id: "row_second", op: "ADD", label: "A stories row, elsewhere", sourced: true,
+    tiers: [], alwaysOn: true, requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/second", query: "tray=on", scope: "#feed2",
+                  above: "article", name: "Stories" } },
+  /* The control group for always-on: an additive row the reader has NOT ticked
+   * must make no request at all. Without it, "alwaysOn runs" could be passing
+   * because every ADD control runs. */
+  { id: "row_ticked", op: "ADD", label: "A stories row behind a switch", sourced: true,
+    tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/ticked", scope: "#feed3", above: "article",
+                  name: "Stories" } },
+  /* One switch, both trays: the CSS takes the site's own tray, and `suppresses`
+   * takes the injected row before the behaviour layer can ask for it. */
+  { id: "tray_hide", op: "HIDE", label: "Hide the Stories tray", sourced: true,
+    tiers: ["strict"], paths: [HERE + "$"], selectors: ["#nativetray"],
+    suppresses: ["row_always", "row_second"] },
+]);
+
+/* The network, stubbed at the only place the behaviour touches it. Every
+ * request is recorded, so "no request was made" is a count and not a reading of
+ * the code.
+ */
+globalThis.UTA_FETCHES = [];
+globalThis.fetch = (url, opts) => {
+  globalThis.UTA_FETCHES.push({ url: String(url), opts });
+  const entry = (username, unseen, muted, pic) => ({
+    muted,
+    seen: unseen ? 1795320594 : 1795400000,
+    latest_reel_media: unseen ? 1795364736 : 1795300000,
+    user: {
+      username,
+      full_name: username.toUpperCase(),
+      profile_pic_url: pic,
+      friendship_status: { is_muting_reel: muted },
+    },
+  });
+  const tray = [
+    entry("alpha", true, false, CDN),
+    // A url on a host that is not Instagram's CDN, and no url at all. Both must
+    // cost a face and keep the account.
+    entry("bravo", false, false, "https://faces.example/bravo.jpg"),
+    entry("charlie", true, false, undefined),
+    entry("delta", true, true, CDN),
+  ];
+  return Promise.resolve({
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve({ status: "ok", refresh_window_ms: 5000, tray }),
+  });
+};
+</script>
+<script src="../src/content/apply.js"></script>
+<script>
+(async () => {
+  const enable = globalThis.UTA_ENABLE;
+  const sleep = globalThis.UTAHarness.sleep;
+  const stage = document.getElementById("stage");
+  let pass = 0;
+  const failures = [];
+  const check = (name, cond, detail) => {
+    if (cond) pass++; else failures.push(detail ? `${name} — ${detail}` : name);
+  };
+
+  let pressSeq = 0;
+  const pressAt = async (el) => {
+    const id = String(++pressSeq);
+    el.setAttribute("data-uta-press-target", id);
+    document.documentElement.dataset.utaPress = JSON.stringify(
+      { id, kind: "mouse", selector: `[data-uta-press-target="${id}"]` });
+    const until = Date.now() + 15000;
+    while (document.documentElement.dataset.utaPressDone !== id) {
+      if (Date.now() > until) {
+        throw new Error(`press ${id} was never serviced; this page needs ` +
+          "test/drive-apply.py, not a bare --dump-dom load");
+      }
+      await sleep(5);
+    }
+    el.removeAttribute("data-uta-press-target");
+  };
+
+  const fetches = (path) =>
+    globalThis.UTA_FETCHES.filter((f) => f.url === path).length;
+  const rowOf = (id) => document.querySelector(`[data-uta-stories="${id}"]`);
+  const items = (id) =>
+    [...(rowOf(id) ? rowOf(id).querySelectorAll("[data-uta-story]") : [])];
+  const names = (id) =>
+    items(id).map((a) => txt(q(a, "[data-uta-story-name]"))).join(",");
+  const itemFor = (id, username) =>
+    items(id).find((a) => (a.getAttribute("aria-label") || "").includes(`by ${username},`)) ||
+    null;
+
+  /* Null-tolerant readers. A mutation that stops the row being drawn must make
+   * the checks below FAIL by name; reading a property off null throws, which
+   * kills the page and reports nothing at all — the worst outcome available,
+   * and the one that made a negative control read as "the check did not
+   * notice". */
+  const cs = (el, prop) => (el ? getComputedStyle(el)[prop] : "(no element)");
+  const box = (el) =>
+    el ? el.getBoundingClientRect() : { width: -1, height: -1, left: -1, top: -1 };
+  const attr = (el, name) => (el ? el.getAttribute(name) : "(no element)");
+  const txt = (el) => (el ? el.textContent : "(no element)");
+  const q = (el, sel) => (el ? el.querySelector(sel) : null);
+
+  /* The face, recorded as it is inserted.
+   *
+   * An <img> pointed at a CDN host cannot load in this suite, and whether it
+   * fails by DNS, by 404 or by there being no network at all decides WHEN the
+   * error arrives — so anything read off the live element after a settle is a
+   * race. The observer reads it at insertion, which is before any load can
+   * have resolved, and the fallback is then measured on its own terms below.
+   */
+  const inserted = [];
+  new MutationObserver((records) => {
+    for (const r of records) {
+      for (const node of r.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        for (const img of node.tagName === "IMG" ? [node] : node.querySelectorAll("img")) {
+          inserted.push({
+            src: img.getAttribute("src"),
+            width: cs(img, "width"),
+            height: cs(img, "height"),
+            objectFit: cs(img, "objectFit"),
+            borderRadius: cs(img, "borderRadius"),
+            alt: img.getAttribute("alt"),
+            parentRadius: img.parentElement ? cs(img.parentElement, "borderRadius") : null,
+            parentOverflow: img.parentElement ? cs(img.parentElement, "overflow") : null,
+          });
+        }
+      }
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  stage.innerHTML = `
+    <div id="nativetray">the site's own tray</div>
+    <div id="feed">
+      <div class="wrap"><div><article id="p1">first post</article></div></div>
+      <div class="wrap"><div><article id="p2">second post</article></div></div>
+    </div>
+    <div id="feed2"><div class="wrap"><article id="q1">a post</article></div></div>
+    <div id="feed3"><div class="wrap"><article id="r1">a post</article></div></div>`;
+
+  /* ---------- a control with no switch ---------- */
+
+  await enable([], 700);
+  check("always-on: the control with no setting made its request",
+    fetches("/tray/always") === 1, `${fetches("/tray/always")} request(s)`);
+  check("always-on: and drew its row", !!rowOf("row_always"));
+  check("always-on: a control the reader has not ticked made none",
+    fetches("/tray/ticked") === 0,
+    `${fetches("/tray/ticked")} request(s) for a control nobody switched on`);
+  check("always-on: and drew no row", !rowOf("row_ticked"),
+    "every additive control running would make the always-on check meaningless");
+  check("always-on: the settings map it ran under is empty",
+    Object.keys((await globalThis.UTAStore.loadSettings()).enabled.harness).length === 0,
+    "the control must run with no entry of its own, not with one written for it");
+
+  /* ---------- identical to the native tray ----------
+   * Every number here was measured off Instagram's own tray on 2026-11-23 by
+   * tools/uat/native_tray_geom.py. A change to the renderer that moves one of
+   * them stops being identical, which is the whole of what the reader asked for.
+   */
+
+  const row = rowOf("row_always");
+  check("row: the container is a plain block", cs(row, "display") === "block",
+    cs(row, "display"));
+  check("row: with no padding and no margin of its own",
+    cs(row, "padding") === "0px" && cs(row, "margin") === "0px",
+    `${cs(row, "padding")} / ${cs(row, "margin")}`);
+  check("row: no background", cs(row, "backgroundColor") === "rgba(0, 0, 0, 0)",
+    cs(row, "backgroundColor"));
+  check("row: nothing clipped at the container", cs(row, "overflowX") === "visible",
+    cs(row, "overflowX"));
+  check("row: the container is 124px tall, as the native one is",
+    Math.round(box(row).height) === 124, `${box(row).height}px`);
+
+  check("row: the muted account is not in it", !/delta/.test(names("row_always")),
+    names("row_always"));
+  check("row: the rest are, in the order they arrived",
+    names("row_always") === "alpha,bravo,charlie", names("row_always"));
+
+  const alpha = itemFor("row_always", "alpha");
+  const bravo = itemFor("row_always", "bravo");
+  const charlie = itemFor("row_always", "charlie");
+  const itemBox = box(alpha);
+  check("item: 90x102, as the native item is",
+    Math.round(itemBox.width) === 90 && Math.round(itemBox.height) === 102,
+    `${Math.round(itemBox.width)}x${Math.round(itemBox.height)}`);
+  check("item: a centred flex column",
+    cs(alpha, "display") === "flex" && cs(alpha, "flexDirection") === "column" &&
+      cs(alpha, "alignItems") === "center",
+    `${cs(alpha, "display")} ${cs(alpha, "flexDirection")} ${cs(alpha, "alignItems")}`);
+  check("item: no margin and no padding",
+    cs(alpha, "margin") === "0px" && cs(alpha, "padding") === "0px",
+    `${cs(alpha, "margin")} / ${cs(alpha, "padding")}`);
+  check("item: it links to the story viewer route",
+    attr(alpha, "href") === "/stories/alpha/", attr(alpha, "href"));
+
+  /* The label carries the state, because a ring is not a fact a screen reader
+   * can read. The wording is the native tray's own. */
+  check("label: the native wording, with the unseen state in it",
+    attr(alpha, "aria-label") === "Story by alpha, not seen",
+    attr(alpha, "aria-label"));
+  check("label: and the seen state in it",
+    attr(bravo, "aria-label") === "Story by bravo, seen",
+    attr(bravo, "aria-label"));
+
+  const ringOf = (item) => q(item, "[data-uta-story-ring]");
+  const ringBox = box(ringOf(alpha));
+  check("ring: an 89x89 box, as the native canvas is",
+    Math.round(ringBox.width) === 89 && Math.round(ringBox.height) === 89,
+    `${Math.round(ringBox.width)}x${Math.round(ringBox.height)}`);
+  const clip = ringOf(alpha) ? ringOf(alpha).nextElementSibling : null;
+  const clipBox = box(clip);
+  check("ring: concentric with the 74px avatar",
+    Math.abs((ringBox.left + ringBox.width / 2) - (clipBox.left + clipBox.width / 2)) < 0.6 &&
+      Math.abs((ringBox.top + ringBox.height / 2) - (clipBox.top + clipBox.height / 2)) < 0.6,
+    `ring ${ringBox.left},${ringBox.top} clip ${clipBox.left},${clipBox.top}`);
+  /* Ends and middle, with the places they sit in.
+   *
+   * 17.23% and 82.77% are where the ring's own extremes fall on the gradient's
+   * axis — ½ ± r/(side·√2) — and asserting the numbers rather than the colours
+   * alone is what catches the projection being dropped: with the √2 left out
+   * the colours are all still there, at 0% and 100%, and the ring measured
+   * 50/255 off the native at its yellow end. */
+  check("ring: unseen is the measured gradient, ends and middle, in their places",
+    /^linear-gradient\(45deg/.test(cs(ringOf(alpha), "backgroundImage")) &&
+      cs(ringOf(alpha), "backgroundImage").includes("rgb(255, 198, 0) 17.23%") &&
+      cs(ringOf(alpha), "backgroundImage").includes("rgb(255, 44, 67) 50%") &&
+      cs(ringOf(alpha), "backgroundImage").includes("rgb(211, 0, 197) 82.77%"),
+    cs(ringOf(alpha), "backgroundImage").slice(0, 240));
+  check("ring: seen is the measured flat grey, with no gradient",
+    cs(ringOf(bravo), "backgroundColor") === "rgb(219, 223, 228)" &&
+      cs(ringOf(bravo), "backgroundImage") === "none",
+    `${cs(ringOf(bravo), "backgroundColor")} / ${cs(ringOf(bravo), "backgroundImage")}`);
+  /* The mask is what makes it a ring. Without it the gradient is a disc behind
+   * the avatar, which reads as a coloured halo at every angle. */
+  check("ring: masked to the annulus the native stroke occupies",
+    /radial-gradient/.test(cs(ringOf(alpha), "maskImage") ||
+      cs(ringOf(alpha), "webkitMaskImage") || ""),
+    cs(ringOf(alpha), "maskImage"));
+
+  check("avatar: the clip is 74x74 and round",
+    Math.round(clipBox.width) === 74 && Math.round(clipBox.height) === 74 &&
+      cs(clip, "borderRadius") === "50%" && cs(clip, "overflow") === "hidden",
+    `${Math.round(clipBox.width)}x${Math.round(clipBox.height)} ${cs(clip, "borderRadius")}`);
+  const face = inserted.find((i) => i.src === CDN);
+  check("avatar: the face was requested from the url the payload named",
+    !!face, inserted.map((i) => i.src).join(" | ") || "no img was ever inserted");
+  check("avatar: 74x74, cover, and the circle is on the parent not the image",
+    face && face.width === "74px" && face.height === "74px" &&
+      face.objectFit === "cover" && face.borderRadius === "0px" &&
+      face.parentRadius === "50%" && face.parentOverflow === "hidden",
+    JSON.stringify(face));
+  check("avatar: no alt, because the link already carries the name",
+    face && face.alt === "", JSON.stringify(face && face.alt));
+  check("avatar: the off-host face was never requested",
+    !inserted.some((i) => /faces\.example/.test(i.src || "")),
+    "a url from a response body must not be loaded from any host but the CDN");
+
+  const nameOf = (item) => q(item, "[data-uta-story-name]");
+  const nameBox = box(nameOf(alpha));
+  check("name: 66x16, as the native name box is",
+    Math.round(nameBox.width) === 66 && Math.round(nameBox.height) === 16,
+    `${Math.round(nameBox.width)}x${Math.round(nameBox.height)}`);
+  check("name: 12px/16px, weight 400, in the native ink",
+    cs(nameOf(alpha), "fontSize") === "12px" && cs(nameOf(alpha), "lineHeight") === "16px" &&
+      cs(nameOf(alpha), "fontWeight") === "400" &&
+      cs(nameOf(alpha), "color") === "rgb(12, 16, 20)",
+    [cs(nameOf(alpha), "fontSize"), cs(nameOf(alpha), "lineHeight"),
+     cs(nameOf(alpha), "fontWeight"), cs(nameOf(alpha), "color")].join(" "));
+  check("name: one line, clipped with an ellipsis",
+    cs(nameOf(alpha), "whiteSpace") === "nowrap" &&
+      cs(nameOf(alpha), "overflow") === "hidden" &&
+      cs(nameOf(alpha), "textOverflow") === "ellipsis",
+    [cs(nameOf(alpha), "whiteSpace"), cs(nameOf(alpha), "overflow"),
+     cs(nameOf(alpha), "textOverflow")].join(" "));
+  check("name: the native font stack",
+    cs(nameOf(alpha), "fontFamily").startsWith("-apple-system"),
+    cs(nameOf(alpha), "fontFamily"));
+  check("name: no top margin, as measured",
+    cs(nameOf(alpha), "marginTop") === "0px", cs(nameOf(alpha), "marginTop"));
+
+  /* ---------- a face that will not load ----------
+   * The one failure a reader sees rather than reads about. It must leave
+   * something readable rather than a hole: the ring, the circle and the name
+   * stay, and the circle holds the account's initial.
+   */
+  const initialOf = (item) => q(item, "[data-uta-story-initial]");
+  check("fallback: an off-host avatar draws the initial instead",
+    txt(initialOf(bravo)) === "B", txt(initialOf(bravo)));
+  check("fallback: and no image element at all", !q(bravo, "img"));
+  check("fallback: a missing avatar draws the initial too",
+    txt(initialOf(charlie)) === "C", txt(initialOf(charlie)));
+  check("fallback: the initial belongs to the account it stands for",
+    attr(initialOf(bravo), "data-uta-story-initial") === "bravo" &&
+      attr(initialOf(charlie), "data-uta-story-initial") === "charlie");
+  check("fallback: the account keeps its ring and its name",
+    !!ringOf(bravo) && txt(nameOf(bravo)) === "bravo",
+    "an unusable face must cost a picture, not an account");
+  check("fallback: and its item is still the native size",
+    Math.round(box(bravo).width) === 90 && Math.round(box(bravo).height) === 102,
+    `${box(bravo).width}x${box(bravo).height}`);
+
+  /* The load failing after insertion, which is the case the error listener is
+   * for. The event is dispatched by the page rather than waited for: the real
+   * one arrives whenever DNS or the network decides, and a check that waits on
+   * that is a check that passes on a timer. The listener does not read
+   * `isTrusted`, so this exercises the same path. */
+  {
+    const img = q(alpha, "img");
+    check("fallback: alpha still held its image before the failure", !!img ||
+      !!initialOf(alpha), "neither an image nor an initial is in the item");
+    if (img) img.dispatchEvent(new Event("error"));
+    await sleep(60);
+    check("fallback: a face that fails after insertion is replaced by the initial",
+      txt(initialOf(alpha)) === "A", txt(initialOf(alpha)));
+    check("fallback: and the item keeps its ring, its name and its size",
+      !!ringOf(alpha) && txt(nameOf(alpha)) === "alpha" &&
+        Math.round(box(alpha).height) === 102,
+      `${txt(nameOf(alpha))} ${box(alpha).height}`);
+  }
+
+  /* ---------- the reader's click ----------
+   * What the reader would actually hit, not a property that implies it. On the
+   * live feed Instagram's own notification dialog put a full-viewport layer
+   * over the column and swallowed a trusted click on our link and on
+   * Instagram's own links alike; visibility and document order said nothing
+   * about it. The default is prevented because a file:// navigation would end
+   * the run.
+   */
+  {
+    let got = null;
+    const swallow = (e) => { e.preventDefault(); got = e; };
+    document.addEventListener("click", swallow, true);
+    if (alpha) await pressAt(alpha);
+    document.removeEventListener("click", swallow, true);
+    check("click: a trusted press at the item's centre reaches the story link",
+      !!got && !!alpha && (got.target === alpha || alpha.contains(got.target)),
+      got ? `${got.target.tagName} ${attr(got.target, "data-uta-story") || ""}` :
+        "no click arrived at all");
+    check("click: and it is the reader's, not the page's",
+      !!got && got.isTrusted === true);
+  }
+
+  /* ---------- one switch, both trays ----------
+   * And the request skipped, not made and discarded.
+   */
+  check("hide: before it, the site's own tray is visible",
+    cs(document.getElementById("nativetray"), "display") !== "none");
+  check("hide: and row_second has not been asked for, being off its feed",
+    fetches("/tray/second") === 0, `${fetches("/tray/second")} request(s)`);
+
+  await enable(["tray_hide"], 700);
+  check("hide: the site's own tray goes",
+    cs(document.getElementById("nativetray"), "display") === "none",
+    cs(document.getElementById("nativetray"), "display"));
+  check("hide: the injected row goes with it",
+    document.querySelectorAll("[data-uta-stories]").length === 0,
+    "one switch has to mean both trays, or the reader needs two");
+  check("hide: and nothing was asked for again",
+    fetches("/tray/always") === 1, `${fetches("/tray/always")} request(s)`);
+
+  /* The row whose first evaluation happens while the hide is on. This is the
+   * difference between "not asked twice" and "never asked": a reader who has
+   * hidden the tray must not be paying for one. */
+  history.replaceState({}, "", location.pathname + "?tray=on");
+  await enable(["tray_hide"], 700);
+  check("hide: a row on its own feed, hidden, is never asked for",
+    fetches("/tray/second") === 0,
+    `${fetches("/tray/second")} request(s) for a tray the reader hid`);
+  check("hide: and draws nothing",
+    document.querySelectorAll("[data-uta-stories]").length === 0);
+
+  await enable([], 700);
+  check("hide: off again, the same row IS asked for",
+    fetches("/tray/second") === 1,
+    "if this is 0 the suppression check above proves nothing — the row never ran");
+  check("hide: and drawn", !!rowOf("row_second"));
+  check("hide: the always-on row comes back too", !!rowOf("row_always"));
+  check("hide: from the answer already held, with no second request",
+    fetches("/tray/always") === 1, `${fetches("/tray/always")} request(s)`);
+  check("hide: and the site's own tray is back",
+    cs(document.getElementById("nativetray"), "display") !== "none",
+    cs(document.getElementById("nativetray"), "display"));
+
+  /* ---------- a ticked additive control still works ---------- */
+  await enable(["row_ticked"], 700);
+  check("ticked: the control behind a switch asks once it is ticked",
+    fetches("/tray/ticked") === 1, `${fetches("/tray/ticked")} request(s)`);
+  check("ticked: and draws its row", !!rowOf("row_ticked"));
+
+  /* ---------- a feed with nothing in it ----------
+   * Fail open: the answer is held and the row waits for a post rather than
+   * attaching itself to whatever the page's first element happens to be.
+   */
+  document.getElementById("feed").innerHTML = "";
+  await enable([], 700);
+  check("empty: a feed with no post gets no row", !rowOf("row_always"));
+  check("empty: and the page is left alone",
+    !!document.getElementById("nativetray") && !!document.getElementById("feed"));
+
+  const verdict = failures.length === 0 ? "PASS" : "FAIL";
+  document.getElementById("out").textContent =
+    `RESULT ${verdict} ${pass} passed ${failures.length} failed\n` +
+    failures.map((f) => `FAILURE ${f}`).join("\n");
+})();
+</script>
+</body>
+</html>

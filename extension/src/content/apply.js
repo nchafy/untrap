@@ -130,9 +130,16 @@
 
   /* The palette this extension draws with, which is src/gate/gate.html's and
    * src/options/options.css's. Declared once here because a content script
-   * cannot read a stylesheet it does not load, and the two things this
-   * extension puts into a page — the Load more button and the stories row —
-   * were otherwise going to carry a copy each.
+   * cannot read a stylesheet it does not load, and the Load more button — the
+   * one thing this extension draws in its own voice — was otherwise going to
+   * carry a copy.
+   *
+   * Kept whole, including the tokens nothing here uses yet: it is a mirror of
+   * gate.html's `:root` and test/wiring.test.js compares it key by key, so a
+   * hue added to the gate and not to this list fails rather than drifting.
+   *
+   * The stories row is not drawn from this. It copies Instagram's own tray, so
+   * its colours and sizes are measurements and live in `STORY`.
    *
    * Any new value must be justified where it is introduced; none is new. */
   const INK = {
@@ -633,9 +640,10 @@
      * Resetting it threw away the reader's work: eight presses on the home
      * feed, click a video, press Back, and the feed collapsed from ~96 items
      * to 12 with the rest re-hidden and the scroll position clamped to a much
-     * shorter document. Keyed by path, so a genuinely different page starts at
-     * page one. */
-    const pageKey = location.pathname;
+     * shorter document. So a genuinely different VIEW starts at page one, and
+     * nothing else resets it — `E.viewKey` carries which parameters make a view
+     * different, and why a pathname alone is not enough on Instagram. */
+    const pageKey = E.viewKey(location.pathname, location.search, pack && pack.viewParams);
     pagesByPath[pageKey] = pagesByPath[pageKey] || {};
     const pageStore = pagesByPath[pageKey];
     countsByPath[pageKey] = countsByPath[pageKey] || Object.create(null);
@@ -1353,7 +1361,9 @@
    * articles, followed posts included.
    */
   function labelCutter(rules) {
-    const key = location.pathname;
+    // Per view, not per path: the two home feeds differ in what they send, so a
+    // boundary found on one is not a boundary on the other.
+    const key = E.viewKey(location.pathname, location.search, pack && pack.viewParams);
     cutMemoryByPath[key] = cutMemoryByPath[key] || Object.create(null);
     const memories = cutMemoryByPath[key];
     const warned = new Set();
@@ -1445,11 +1455,89 @@
   const STORIES_MARK = "data-uta-stories";
   const STORIES_ITEM = "data-uta-story";
   const STORIES_STATE = "data-uta-stories-state";
+  const STORIES_RING = "data-uta-story-ring";
+  const STORIES_NAME = "data-uta-story-name";
+  //: Carries the username, so a check can tell "the face fell back" from "the
+  //: wrong item fell back".
+  const STORIES_INITIAL = "data-uta-story-initial";
   //: How long the one request is given. Measured at 319-461 ms over six
   //: consecutive calls (tools/uat/scratch_ig_tray_stability.py), so this is an
   //: order of magnitude of slack. Past it the reader gets no row, rather than a
   //: fetch left pending for the life of the page.
   const STORIES_TIMEOUT_MS = 8000;
+
+  /* The native tray, measured off Instagram's own DOM and canvas on 2026-11-23
+   * by tools/uat/native_tray_geom.py, on the signed-in feed at `/`. The reader
+   * asked for the row to be identical to the one they already know, so every
+   * number here is a measurement and not a taste: the container 630x124, the
+   * item 90x102, the avatar 74x74 with the circle on its parent rather than on
+   * the image, the ring box 89x89 concentric with it, the name 12px/16px in
+   * rgb(12,16,20) in a fixed 66px box (66x16 on 4 of 4 items, long names and
+   * short), and the system font stack.
+   *
+   * The ring is a LINEAR gradient, not a conic one. Sampled at 24 angles on the
+   * stroke's own radius, the colour is symmetric about the 45°–225° axis —
+   * 0° and 90° agree to 1/255, 135° and 315° to 1/255, 180° and 270° to 2/255 —
+   * and no conic gradient is symmetric about an axis. The stops below are those
+   * samples, each placed at (1 + cos(θ − 45°)) / 2 along it, which is why they
+   * bunch towards the purple end. A radial alpha sweep puts the stroke between
+   * r=40 and r=42.5 of the 89px box, so the mask is an annulus there and the
+   * ring is transparent inside it — a disc in the page's colour would be a
+   * white hole on a dark-mode feed. */
+  const STORY = {
+    item: 90,
+    itemHeight: 102,
+    ring: 89,
+    ringInner: 40,
+    ringOuter: 42.5,
+    avatar: 74,
+    nameWidth: 66,
+    ink: "rgb(12, 16, 20)",
+    //: The flat ring Instagram draws for a story already seen, and the tile a
+    //: missing face falls back to. One measured grey, used for both.
+    seen: "rgb(219, 223, 228)",
+    sans: '-apple-system, "system-ui", "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+  };
+  //: The middle of the stroke: where the ring's colour was read.
+  STORY.ringRadius = (STORY.ringInner + STORY.ringOuter) / 2;
+
+  /* The native stroke's colour, read off its canvas at 15° steps from the
+   * gradient's own axis to the other end of it (225° round to 45°, with 0°
+   * straight up and clockwise). The other half of the circle repeats these to
+   * within 2/255, which is what identified the gradient as linear.
+   */
+  const STORY_RING_SAMPLES = [
+    [225, "255,198,0"], [210, "255,191,0"], [195, "255,178,0"], [180, "255,158,0"],
+    [165, "255,130,0"], [150, "255,90,27"], [135, "255,44,67"], [120, "254,1,107"],
+    [105, "238,1,140"], [90, "225,0,169"], [75, "214,0,189"], [60, "211,0,197"],
+    [45, "211,0,197"],
+  ];
+
+  /**
+   * Those samples as a CSS gradient.
+   *
+   * Each sample sits where that point of the ring projects onto the gradient's
+   * axis: p = ½ + cos(θ − 45°)·r / L. L is the axis's own length, and for a 45°
+   * gradient on a square box that is the box's DIAGONAL, side·√2 — not the
+   * side. Measured with the √2 left out, the row's ends came back 50/255 short
+   * of the native yellow and 35/255 short of its purple, because every stop had
+   * been pushed towards the middle; with it in, the worst channel difference
+   * over 24 angles is single figures.
+   */
+  const STORY_RING_UNSEEN = (() => {
+    const axis = STORY.ring * Math.SQRT2;
+    const stops = STORY_RING_SAMPLES.map(([deg, rgb]) => {
+      const p = 0.5 + (Math.cos(((deg - 45) * Math.PI) / 180) * STORY.ringRadius) / axis;
+      return `rgb(${rgb}) ${(p * 100).toFixed(2)}%`;
+    });
+    return `linear-gradient(45deg,${stops.join(",")})`;
+  })();
+  //: The annulus, feathered half a pixel either side so the edge is as smooth
+  //: as the canvas stroke it copies.
+  const STORY_RING_MASK =
+    `radial-gradient(circle,transparent ${STORY.ringInner - 0.4}px,#000 ` +
+    `${STORY.ringInner + 0.1}px,#000 ${STORY.ringOuter - 0.1}px,transparent ` +
+    `${STORY.ringOuter + 0.4}px)`;
 
   /** The csrf token Instagram's own web app sends. Readable: it is not httpOnly. */
   function csrfToken() {
@@ -1534,10 +1622,12 @@
   /**
    * Draw the row, and put it above the first post.
    *
-   * Names rather than faces. `profile_pic_url` is an absolute url on
-   * scontent-*.cdninstagram.com, and loading it would be a second request to a
-   * host that is not instagram.com — outside what this control says it does. A
-   * typographic row is also what the rest of this extension looks like.
+   * The tray the reader already knows, rebuilt on the feed Instagram never
+   * sends it to: the faces, the gradient ring, the name underneath, at the
+   * sizes in `STORY`. The faces come from Instagram's own image CDN, the host
+   * the page's own photographs come from, and `E.avatarUrl` refuses any other
+   * host rather than loading it — the url arrives in a response body, so the
+   * claim about where this row looks cannot rest on that body.
    *
    * The node is built detached and attached in one insertion, so there is no
    * state in which the reader sees half a row.
@@ -1552,47 +1642,125 @@
       } catch {}
     };
 
+    /* The account's first character, on the measured grey.
+     *
+     * A face that will not load must leave something readable rather than a
+     * hole: the item keeps its 74px circle, its ring and its name, and loses
+     * only the photograph. Built fresh on each call because the same node
+     * cannot sit in two items. */
+    const initialTile = (story) => {
+      const tile = document.createElement("span");
+      tile.setAttribute(STORIES_INITIAL, story.username);
+      tile.textContent = (story.username[0] || "?").toUpperCase();
+      tile.style.cssText =
+        `display:flex;align-items:center;justify-content:center;width:100%;height:100%;` +
+        `font:400 30px/1 ${STORY.sans};color:${STORY.ink}`;
+      return tile;
+    };
+
+    /* The ring, the clip and the face, concentric.
+     *
+     * The ring is absolutely positioned and 15px wider than the cell on
+     * purpose: the native canvas is 89px behind a 74px avatar, so the layout
+     * box is the avatar's and the ring overhangs it. A ring inside the clip
+     * would be a ring the clip ate. */
+    const avatarCell = (story) => {
+      const cell = document.createElement("span");
+      cell.style.cssText =
+        `position:relative;display:flex;align-items:center;justify-content:center;` +
+        `width:${STORY.avatar}px;height:${STORY.avatar}px;flex:0 0 auto`;
+
+      const ring = document.createElement("span");
+      ring.setAttribute(STORIES_RING, story.unseen ? "unseen" : "seen");
+      ring.style.cssText =
+        `position:absolute;left:50%;top:50%;width:${STORY.ring}px;height:${STORY.ring}px;` +
+        `margin:${-STORY.ring / 2}px 0 0 ${-STORY.ring / 2}px;` +
+        `background:${story.unseen ? STORY_RING_UNSEEN : STORY.seen};` +
+        `-webkit-mask-image:${STORY_RING_MASK};mask-image:${STORY_RING_MASK};` +
+        `pointer-events:none`;
+      cell.appendChild(ring);
+
+      const clip = document.createElement("span");
+      clip.style.cssText =
+        `display:block;width:${STORY.avatar}px;height:${STORY.avatar}px;` +
+        `border-radius:50%;overflow:hidden;background:${STORY.seen}`;
+      cell.appendChild(clip);
+
+      if (!story.avatar) {
+        clip.appendChild(initialTile(story));
+        return cell;
+      }
+      const img = document.createElement("img");
+      //: The link carries the accessible name, so an alt here would announce
+      //: every account twice.
+      img.alt = "";
+      img.decoding = "async";
+      img.style.cssText =
+        `display:block;width:${STORY.avatar}px;height:${STORY.avatar}px;` +
+        `object-fit:cover;border-radius:0`;
+      img.addEventListener(
+        "error",
+        () => {
+          if (img.parentElement === clip) clip.replaceChild(initialTile(story), img);
+        },
+        { once: true }
+      );
+      img.src = story.avatar;
+      clip.appendChild(img);
+      return cell;
+    };
+
     const build = (rule, stories) => {
       const row = document.createElement("nav");
       row.setAttribute(STORIES_MARK, rule.id);
-      /* The landmark's name is what the row IS, not what the switch is called:
-       * "Show a stories row on the Following feed" is a sentence about a
-       * setting, and a screen reader announcing it as a navigation landmark
-       * reads as the control, not as the stories. */
-      row.setAttribute("aria-label", rule.heading || "Stories");
-      row.style.cssText =
-        `display:block;margin:0 0 12px;padding:9px 12px;background:${INK.plate};` +
-        `border:1px solid ${INK.rule};font:400 13px/1.4 ${INK.sans};color:${INK.ink}`;
+      /* The landmark's name is what the row IS, not what a switch is called.
+       * Instagram's own tray carries no name at all, which is the one place
+       * this row deliberately does more than copy it. */
+      row.setAttribute("aria-label", rule.name || "Stories");
+      //: The container Instagram ships: block, no padding, no margin, no
+      //: background, nothing clipped at this level.
+      row.style.cssText = "display:block;margin:0;padding:0;overflow-x:visible";
 
-      if (rule.heading) {
-        const heading = document.createElement("p");
-        heading.textContent = rule.heading;
-        heading.style.cssText =
-          `margin:0 0 7px;font:600 10.5px/1 ${INK.sans};letter-spacing:.09em;` +
-          `color:${INK.inkSoft}`;
-        row.appendChild(heading);
-      }
-
+      /* The 22px the native container's 124px height holds over its 102px
+       * items, and the scroller. Instagram pages its tray with an arrow
+       * button; this scrolls, which reaches the same accounts with no state to
+       * get wrong, and nothing is unreachable either way. */
       const list = document.createElement("ul");
       list.style.cssText =
-        "list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:5px";
+        `list-style:none;margin:0;padding:11px 0;display:flex;gap:0;` +
+        `overflow-x:auto;overscroll-behavior-x:contain`;
+
       for (const story of stories) {
         const item = document.createElement("li");
+        item.style.cssText = `flex:0 0 ${STORY.item}px;margin:0;padding:0`;
+
         const link = document.createElement("a");
         link.setAttribute(STORIES_ITEM, story.unseen ? "unseen" : "seen");
         link.href = story.href;
-        link.textContent = story.username;
+        /* The unseen state in the accessible name as well as in the ring: a
+         * ring is not a fact a screen reader can read. The wording is
+         * Instagram's own, measured off the native item's aria-label —
+         * "Story by <user>, not seen" and "Story by <user>, seen". */
+        link.setAttribute(
+          "aria-label",
+          `Story by ${story.username}, ${story.unseen ? "not seen" : "seen"}`
+        );
         if (story.name) link.title = story.name;
-        /* The unseen state is in the text layer as well as the border: a ring
-         * is not a fact a screen reader can read, and this row's whole content
-         * is type. */
-        if (story.unseen) link.setAttribute("aria-label", `${story.username}, new story`);
         link.style.cssText =
-          `display:inline-block;padding:4px 8px;text-decoration:none;` +
-          `font:${story.unseen ? "600" : "400"} 13px/1.2 ${INK.sans};` +
-          `color:${story.unseen ? INK.ink : INK.inkSoft};` +
-          `border:1px solid ${story.unseen ? INK.signal : INK.ruleFine};` +
-          `border-left-width:${story.unseen ? "3px" : "1px"}`;
+          `display:flex;flex-direction:column;align-items:center;justify-content:center;` +
+          `width:${STORY.item}px;height:${STORY.itemHeight}px;` +
+          `text-decoration:none;color:${STORY.ink}`;
+        link.appendChild(avatarCell(story));
+
+        const name = document.createElement("span");
+        name.setAttribute(STORIES_NAME, "1");
+        name.textContent = story.username;
+        name.style.cssText =
+          `display:block;width:${STORY.nameWidth}px;max-width:100%;overflow:hidden;` +
+          `text-overflow:ellipsis;white-space:nowrap;text-align:center;margin-top:0;` +
+          `font:400 12px/16px ${STORY.sans};color:${STORY.ink}`;
+        link.appendChild(name);
+
         item.appendChild(link);
         list.appendChild(item);
       }

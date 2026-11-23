@@ -226,6 +226,18 @@ def check_pack(path):
         if not pack.get(key):
             fail("SCHEMA", name, "(pack)", f"missing {key!r}")
 
+    # Optional, but silently wrong if malformed: viewKey needs a list of
+    # strings and falls back to the pathname for anything else, which puts two
+    # views that share a path back on one page counter with nothing to show it.
+    if "viewParams" in pack:
+        checks_run += 1
+        vp = pack["viewParams"]
+        if not isinstance(vp, list) or not vp or not all(
+            isinstance(x, str) and x for x in vp
+        ):
+            fail("SCHEMA", name, "(pack)",
+                 "viewParams must be a non-empty list of non-empty parameter names")
+
     controls = pack.get("controls") or []
     by_id = {}
     for control in controls:
@@ -343,6 +355,49 @@ def check_pack(path):
                 fail("NETWORK_IN_PRESET", name, cid,
                      f"makes a request and is in tiers {control['tiers']}; a preset "
                      "must not switch on the only control that asks a site for anything")
+
+        # A control the reader cannot untick, held to the two things that make
+        # that acceptable: a switch that turns it off, and no preset pretending
+        # to own it. A request nobody can decline is a refusal in the other
+        # direction, which is the line this product holds.
+        always = control.get("alwaysOn")
+        if always is not None:
+            checks_run += 1
+            if always is not True:
+                fail("ALWAYS_ON_SHAPE", name, cid,
+                     f"alwaysOn is {always!r}; it must be the literal true, because "
+                     "anything truthy would switch a control on permanently")
+            checks_run += 1
+            if control.get("tiers"):
+                fail("ALWAYS_ON_IN_PRESET", name, cid,
+                     f"is alwaysOn and is in tiers {control['tiers']}; presetState "
+                     "leaves it out of the map, so the tier is a claim no preset keeps")
+            checks_run += 1
+            off = [o["id"] for o in controls if cid in (o.get("suppresses") or [])]
+            if not off:
+                fail("ALWAYS_ON_NO_OFF_SWITCH", name, cid,
+                     "is alwaysOn and no control declares suppresses for it, so the "
+                     "reader has no way to turn it off at all")
+
+        for other_id in control.get("suppresses") or []:
+            checks_run += 1
+            other = by_id.get(other_id)
+            if not other:
+                fail("SUPPRESS_TARGET", name, cid,
+                     f"suppresses {other_id!r} which does not exist")
+                continue
+            checks_run += 1
+            # Suppression is applied per page, so a suppressor that cannot fire
+            # where its target fires is an off switch that does nothing there.
+            if not scopes_intersect(control, other, pathnames):
+                fail("SUPPRESS_INERT", name, cid,
+                     f"suppresses {other_id!r} but their path scopes share no "
+                     "validateUrl, so it cannot switch it off where it runs")
+            checks_run += 1
+            if other_id in (control.get("conflictsWith") or []):
+                fail("SUPPRESS_AND_CONFLICT", name, cid,
+                     f"both suppresses and conflictsWith {other_id!r}; a suppressed "
+                     "control never runs, so there is no conflict to report")
 
         # A hide keyed on another site's host, with nothing above it, reaches the
         # reader's own content. hide_meta_promos shipped "a[href*='threads.com']"

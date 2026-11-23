@@ -1193,6 +1193,42 @@ check("a path redirect still fires when a query rides along",
     !partial.stoodDown && partial.hide.length === 1);
 }
 
+/* ---------- view identity ---------- */
+
+{
+  const params = ["variant"];
+  check("the two home feeds are different views",
+    E.viewKey("/", "?variant=following", params) !== E.viewKey("/", "", params));
+  check("the plain feed keys on its path alone",
+    E.viewKey("/", "", params) === "/");
+  check("a declared parameter names the view",
+    E.viewKey("/", "?variant=following", params) === "/?variant=following");
+  /* An in-app navigation adds parameters that name no view. Keying on the whole
+   * query made each one a page never seen before, which reset the reader's
+   * Load-more presses. */
+  check("an undeclared parameter does not make a new view",
+    E.viewKey("/", "?variant=following&igsh=abc123", params) ===
+      E.viewKey("/", "?variant=following", params));
+  check("undeclared parameters alone leave the path alone",
+    E.viewKey("/", "?igsh=abc123&hl=en", params) === "/");
+  check("parameter order does not change the key",
+    E.viewKey("/", "?igsh=x&variant=following", params) ===
+      E.viewKey("/", "?variant=following&igsh=x", params));
+  check("a pack that declares nothing keys on the path",
+    E.viewKey("/", "?variant=following", undefined) === "/");
+  check("a different path is a different view",
+    E.viewKey("/explore/", "", params) !== E.viewKey("/", "", params));
+  check("a junk query names no view rather than throwing",
+    E.viewKey("/", "?%%%", params) === "/");
+  /* Two declared parameters: a value must not be able to forge the delimiters
+   * and collide two views into one. */
+  check("an encoded delimiter in a value does not collide two views",
+    E.viewKey("/", "?a=x%26b%3Dy", ["a", "b"]) !== E.viewKey("/", "?a=x&b=y", ["a", "b"]),
+    `${E.viewKey("/", "?a=x%26b%3Dy", ["a", "b"])} vs ${E.viewKey("/", "?a=x&b=y", ["a", "b"])}`);
+  check("instagram's pack declares the parameter the cap needs",
+    (packs.find((p) => p.app === "instagram")?.viewParams || []).includes("variant"));
+}
+
 /* ---------- host matching ---------- */
 
 check("matches www host", E.appForHost(packs, "www.youtube.com")?.app === "youtube");
@@ -1474,10 +1510,15 @@ check("query gate: a rule with no query is unconstrained",
   check("it is additive, not one of the six", control.op === "ADD", control.op);
   check("it is in no preset", Array.isArray(control.tiers) && control.tiers.length === 0,
     JSON.stringify(control.tiers));
+  /* It ships on, so what a preset must not do has changed: not "leave it off"
+   * — that is no longer true of any state — but "say nothing about it". A
+   * preset writing `false` for a control that is running would make the stored
+   * settings a reader reads disagree with the page they are looking at. */
   for (const tier of [...TIER_NAMES, "none"]) {
     const state = E.presetState(byApp.instagram, tier);
-    check(`the ${tier} preset leaves the networked control off`, state[control.id] === false,
-      "a preset must not switch on the only control that asks a site for anything");
+    check(`the ${tier} preset does not claim the networked control`,
+      !(control.id in state),
+      `presetState wrote ${JSON.stringify(state[control.id])} for a control with no switch`);
   }
   check("it says in the options page that it makes a request",
     typeof control.requests === "string" && /request/i.test(control.requests),
@@ -1499,6 +1540,152 @@ check("query gate: a rule with no query is unconstrained",
   check("no other control in any pack makes a request",
     packs.every((p) => p.controls.every((c) => c.id === control.id || !c.storiesRow && !c.requests)),
     "the README's account of the network surface names exactly one");
+}
+
+/* ---------- a control with no switch ----------
+ *
+ * Every control in these packs is off until the reader ticks it, and the
+ * behaviour layer only ever read the stored map. A control that ships on has no
+ * entry in that map, so without `alwaysOn` being read it would never run at all
+ * — which is the defect these cover, in the engine and against the real pack.
+ */
+{
+  const pack = {
+    app: "t",
+    label: "T",
+    matches: ["t.test"],
+    controls: [
+      { id: "ticked", op: "HIDE", label: "Ticked", selectors: ["#a"], tiers: [] },
+      { id: "always", op: "HIDE", label: "Always", selectors: ["#b"], tiers: [],
+        alwaysOn: true },
+      { id: "truthy", op: "HIDE", label: "Truthy", selectors: ["#c"], tiers: [],
+        alwaysOn: "yes" },
+      { id: "elsewhere", op: "HIDE", label: "Elsewhere", selectors: ["#d"], tiers: [],
+        alwaysOn: true, paths: ["^/other/"] },
+    ],
+  };
+
+  check("alwaysOn is on with an empty settings map", E.isOn(pack.controls[1], {}));
+  check("and with no settings map at all", E.isOn(pack.controls[1], undefined));
+  check("a ticked control still needs its tick", !E.isOn(pack.controls[0], {}));
+  check("and is on once it has one", E.isOn(pack.controls[0], { ticked: true }));
+  /* Anything truthy must not do it. `stopAutoplay` taught this one: a loose
+   * test let a single mistyped character pause the video the reader opened on
+   * purpose, and here it would switch a control on with no way to switch it
+   * off. */
+  check("a truthy alwaysOn is not alwaysOn", !E.isOn(pack.controls[2], {}),
+    'alwaysOn: "yes" must not switch a control on');
+  check("and the reader still gets a switch for it", E.isToggleable(pack.controls[2]));
+  check("an alwaysOn control gets no switch", !E.isToggleable(pack.controls[1]));
+  check("a ticked control does", E.isToggleable(pack.controls[0]));
+
+  const css = E.compileCss(pack, {}, "/", {});
+  check("with nothing switched on, the alwaysOn control still compiles",
+    css.includes("#b"), css || "(empty)");
+  check("and the ticked one does not", !css.includes("#a"), css);
+  check("and the truthy one does not either", !css.includes("#c"), css);
+  check("an alwaysOn control still obeys its paths", !css.includes("#d"), css);
+  check("and fires where they match",
+    E.compileCss(pack, {}, "/other/", {}).includes("#d"));
+  check("presetState leaves a control with no switch out of the map",
+    !("always" in E.presetState(pack, "none")) && "ticked" in E.presetState(pack, "none"),
+    JSON.stringify(E.presetState(pack, "none")));
+
+  // The real pack, with the reader's settings untouched: defaults.
+  const bDefault = E.behavioursFor(byApp.instagram, {}, "/");
+  check("the stories row runs on the Following feed with nothing switched on",
+    bDefault.storiesRows.length === 1 &&
+      bDefault.storiesRows[0].id === "stories_row_following",
+    JSON.stringify(bDefault.storiesRows.map((r) => r.id)));
+  check("and it is the only control that does",
+    E.compileCss(byApp.instagram, {}, "/", {}) === "",
+    "a default install must still change nothing the site sent");
+}
+
+/* ---------- one switch, both trays ----------
+ *
+ * `hide_stories_tray` hides Instagram's own tray with CSS and is now the only
+ * way to decline the row this extension draws on the other feed. Suppression is
+ * applied before the behaviour layer, which is what keeps the request from
+ * being made at all.
+ */
+{
+  const on = { hide_stories_tray: true };
+  const css = E.compileCss(byApp.instagram, on, "/", {});
+  check("the hide still takes Instagram's own tray",
+    css.includes("div[data-pagelet='story_tray']"), css.slice(0, 160));
+  const b = E.behavioursFor(byApp.instagram, on, "/");
+  check("and the injected row never reaches the behaviour layer",
+    b.storiesRows.length === 0,
+    "a suppressed row is still asked for, so the reader pays for a tray they hid");
+  check("the suppression is declared in the pack",
+    E.suppressedIds(byApp.instagram, on, "/").has("stories_row_following"));
+  check("with the hide off, nothing is suppressed",
+    E.suppressedIds(byApp.instagram, {}, "/").size === 0);
+  check("the row is back the moment the hide goes",
+    E.behavioursFor(byApp.instagram, {}, "/").storiesRows.length === 1);
+  /* The suppressor's own scope still decides. Off the home path it fires on
+   * nothing, so it must not reach across and switch off a row elsewhere. */
+  check("a suppressor that does not apply here suppresses nothing",
+    E.suppressedIds(byApp.instagram, on, "/explore/").size === 0);
+  check("exactly one control declares an off switch for the row",
+    byApp.instagram.controls.filter((c) => (c.suppresses || [])
+      .includes("stories_row_following")).map((c) => c.id).join(",") === "hide_stories_tray");
+  check("the row carries no switch of its own",
+    !E.isToggleable(byApp.instagram.controls.find((c) => c.id === "stories_row_following")));
+  /* A reader who had ticked it off under the old build must not be left with a
+   * row that cannot come back, and must not be able to half-switch it either. */
+  check("a stale stored false does not switch the row off",
+    E.behavioursFor(byApp.instagram, { stories_row_following: false }, "/")
+      .storiesRows.length === 1,
+    "the only off switch is hide_stories_tray");
+}
+
+/* ---------- the face, and where it may come from ----------
+ *
+ * The url arrives inside a response body, so the claim that this row asks
+ * nothing of anyone outside Instagram cannot rest on what that body holds.
+ */
+{
+  const ok = "https://scontent-lga3-1.cdninstagram.com/v/t51.2885-19/x.jpg?_nc_ht=y";
+  check("the measured CDN host is accepted", E.avatarUrl(ok) === ok, String(E.avatarUrl(ok)));
+  check("so is fbcdn, the same CDN's other name",
+    !!E.avatarUrl("https://scontent.xx.fbcdn.net/v/x.jpg"));
+  check("another host is refused",
+    E.avatarUrl("https://evil.example/x.jpg") === null);
+  check("a host merely containing the CDN's name is refused",
+    E.avatarUrl("https://cdninstagram.com.evil.net/x.jpg") === null,
+    "the test is on the end of the hostname, not a substring of it");
+  check("http is refused", E.avatarUrl("http://scontent.cdninstagram.com/x.jpg") === null);
+  check("a javascript url is refused",
+    E.avatarUrl("javascript:alert(1)") === null);
+  check("a data url is refused", E.avatarUrl("data:image/png;base64,AAA") === null);
+  check("a relative path is refused", E.avatarUrl("/x.jpg") === null);
+  check("an empty or absent field is refused",
+    E.avatarUrl("") === null && E.avatarUrl(null) === null &&
+      E.avatarUrl(undefined) === null && E.avatarUrl(7) === null);
+
+  const entry = (username, pic) => ({
+    muted: false,
+    seen: 0,
+    latest_reel_media: 2,
+    user: { username, full_name: username, profile_pic_url: pic,
+            friendship_status: { is_muting_reel: false } },
+  });
+  const got = E.storiesFromTray({
+    status: "ok",
+    tray: [entry("withface", ok), entry("offhost", "https://evil.example/x.jpg"),
+           entry("noface", undefined)],
+  });
+  check("the avatar rides with the story", got[0].avatar === ok, String(got[0].avatar));
+  /* An unusable avatar costs a picture. It must never cost the entry: a reader
+   * whose CDN host moved would lose the whole row, which is the one outcome a
+   * fallback exists to prevent. */
+  check("an off-host avatar leaves the entry in the row, with no url",
+    got.length === 3 && got[1].username === "offhost" && got[1].avatar === null,
+    JSON.stringify(got.map((s) => [s.username, s.avatar])));
+  check("a missing avatar leaves the entry in the row too",
+    got[2].username === "noface" && got[2].avatar === null);
 }
 
 /* ---------- report ---------- */

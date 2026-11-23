@@ -1300,9 +1300,26 @@
     check("hide_feed does reach the row, which is why the conflict is declared",
       hidden(row), "if it no longer does, the declaration is stale");
     check("the pack declares that conflict", declared.includes("hide_feed"));
-    check("the tray hide declares it back",
-      (byApp.instagram.controls.find((c) => c.id === "hide_stories_tray").conflictsWith || [])
-        .includes("stories_row_following"));
+
+    /* The tray hide is not a conflict. It is the row's off switch, and the
+     * engine drops the row before the behaviour layer rather than hiding a row
+     * it already asked for — so there is nothing for a stylesheet to remove
+     * and nothing to warn the reader about. */
+    const trayHide = byApp.instagram.controls.find((c) => c.id === "hide_stories_tray");
+    check("the tray hide declares itself the row's off switch",
+      (trayHide.suppresses || []).includes("stories_row_following"));
+    check("and does not also declare it a conflict",
+      !(trayHide.conflictsWith || []).includes("stories_row_following") &&
+        !declared.includes("hide_stories_tray"),
+      "a suppressed control never runs, so there is no pair to report");
+    apply("instagram", { hide_stories_tray: true }, "/");
+    check("the tray hide takes Instagram's own tray",
+      styleEl.textContent.includes("div[data-pagelet='story_tray']"),
+      styleEl.textContent.slice(0, 200));
+    check("and does not reach the injected row with CSS, having removed it already",
+      !hidden(row),
+      "hiding a row that was drawn is a band that silently is not there; the " +
+      "row must not be drawn at all");
 
     // An additive control adds nothing to the stylesheet.
     apply("instagram", { stories_row_following: true }, "/");

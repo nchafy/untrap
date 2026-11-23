@@ -219,6 +219,36 @@ const send = (msg) =>
     offOrigin.length === 1 && offOrigin[0].startsWith("src/content/apply.js:"),
     offOrigin.join(", "));
 
+  /* The other way a page can reach a host: an image.
+   *
+   * The row draws faces, and their urls arrive inside a response body rather
+   * than out of a rule file — so the sentence "nothing is asked of anyone
+   * outside Instagram" has to be cashed here too. An <img> is not a `fetch`
+   * and the sweep above cannot see it. One place, in the content script, and
+   * the value it sets has been through E.avatarUrl. */
+  const IMG_WAYS = [/new\s+Image\s*\(/, /createElement\(\s*["']img["']\s*\)/,
+    /\.src\s*=[^=]/];
+  const imgSites = [];
+  for (const file of walk(SRC).filter((f) => f.endsWith(".js"))) {
+    const rel = path.relative(ROOT, file);
+    fs.readFileSync(file, "utf8").split("\n").forEach((line, i) => {
+      if (!IMG_WAYS.some((re) => re.test(line))) return;
+      if (/chrome\.runtime\.getURL/.test(line)) return;
+      imgSites.push(`${rel}:${i + 1}`);
+    });
+  }
+  //: Two lines, one place: the element is created and its source is set.
+  check("the only image loaded from a url is the row's, in the content script",
+    imgSites.length === 2 &&
+      imgSites.every((s) => s.startsWith("src/content/apply.js:")),
+    imgSites.join(", ") || "none found");
+  check("and the url it loads has been through the avatar host gate",
+    /img\.src\s*=\s*story\.avatar\b/.test(
+      fs.readFileSync(path.join(ROOT, "src/content/apply.js"), "utf8")) &&
+      /avatar:\s*avatarUrl\(/.test(
+        fs.readFileSync(path.join(ROOT, "src/shared/engine.js"), "utf8")),
+    "a face loaded straight from the payload could point anywhere");
+
   /* The url is not a literal. It comes from the rule file through
    * E.sameOriginPath, which refuses anything carrying a host, so "instagram.com
    * only" survives an edit to rules/instagram.json. */

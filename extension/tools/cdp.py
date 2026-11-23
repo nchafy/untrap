@@ -820,7 +820,10 @@ def cmd_sweep(only_app=None, out_path=None, attempts=1, discover=False):
                     # that attempt landed on, so it is not a verdict about the
                     # rule. Counting it as disagreement reported a control as
                     # unstable when one attempt simply redirected elsewhere.
-                    judged = [x for x in states if x != "off-screen"]
+                    # "suppressed" is the same kind of non-verdict: another
+                    # control the sweep turned on took this one over, so the
+                    # rule was never measured on that attempt.
+                    judged = [x for x in states if x not in ("off-screen", "suppressed")]
                     distinct = sorted(set(judged)) or sorted(set(states))
                     n = len(judged) or len(states)
                     if len(distinct) == 1:

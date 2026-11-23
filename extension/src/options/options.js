@@ -50,11 +50,29 @@
      * meet the exception where they decide, not in a changelog. */
     const requests = (c) =>
       c.requests ? `<span class="note" data-net="1">${c.requests}</span>` : "";
+    /* A control that ships on gets no checkbox, because there is no setting
+     * behind one. It still gets a row, and that row has to name the switch
+     * that turns it off — a reader who cannot find the off switch has been
+     * refused something, which is the line this product holds. */
+    const offSwitch = (c) =>
+      pack.controls.filter((o) => (o.suppresses || []).includes(c.id)).map((o) => o.label);
+    const toggle = (c) =>
+      E.isToggleable(c)
+        ? `<input type="checkbox" data-id="${c.id}" ${enabled[c.id] ? "checked" : ""}>`
+        : `<span class="always">on</span>`;
+    const always = (c) => {
+      if (E.isToggleable(c)) return "";
+      const off = offSwitch(c);
+      return `<span class="note">Always on.${
+        off.length ? ` Turn it off with “${off.join("”, “")}”.` : ""
+      }</span>`;
+    };
     $("controls").innerHTML = pack.controls
       .map(
         (c) => `<li><label>
-          <input type="checkbox" data-id="${c.id}" ${enabled[c.id] ? "checked" : ""}>
+          ${toggle(c)}
           <span class="nm"><span class="op" data-op="${c.op}">${c.op}</span> ${c.label}</span>
+          ${always(c)}
           ${requests(c)}
         </label></li>`
       )
@@ -215,7 +233,8 @@
     $("validateWhere").style.whiteSpace = "pre-wrap";
 
     const verdict = { works: "matches", "no-match": "no match",
-      "off-screen": "not on this screen", "no-selectors": "behaviour only" };
+      "off-screen": "not on this screen", "no-selectors": "behaviour only",
+      suppressed: "switched off" };
     const conflictHtml = (result.conflicts || []).length
       ? `<li><label><span class="nm"><b>Both of these are on and cancel each other:</b> ` +
         result.conflicts.map((c) => c.labels.join(" + ")).join("; ") +

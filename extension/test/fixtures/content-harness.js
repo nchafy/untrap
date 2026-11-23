@@ -19,7 +19,17 @@ globalThis.UTAHarness = (() => {
   const HERE = location.pathname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
   function install(controls) {
-    const pack = { app: "harness", label: "Harness", matches: [location.hostname], controls };
+    /* `viewParams` is load-bearing for the test, not decoration: without it
+     * `E.viewKey` collapses to the pathname and every per-view store in
+     * apply.js behaves exactly as the pathname-keyed code it replaced, so
+     * nothing here could tell the two apart. */
+    const pack = {
+      app: "harness",
+      label: "Harness",
+      matches: [location.hostname],
+      viewParams: ["variant"],
+      controls,
+    };
     let settings = { enabled: { harness: {} }, display: {}, gate: {}, time: {} };
 
     globalThis.chrome = {

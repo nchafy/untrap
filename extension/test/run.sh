@@ -16,11 +16,12 @@ CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 #: smaller green. An early `return` midway through a suite was measured to drop
 #: the engine checks from 739 to 551 and the DOM checks from 103 to 14, with the
 #: run still exiting 0. Raise these when the suites grow.
-MIN_WIRING=179
-MIN_ENGINE=937
-MIN_SW=15
-MIN_DOM=173
+MIN_WIRING=221
+MIN_ENGINE=1043
+MIN_SW=17
+MIN_DOM=188
 MIN_APPLY=60
+MIN_STORIES=60
 MIN_REDIRECT=4
 MIN_PROBE=28
 MIN_PREDICATE=17
@@ -134,7 +135,7 @@ import re, pathlib, sys
 # unchecked, while the comment above claimed every script was syntax-checked.
 # A page whose first block throws reports nothing at all, which reads as a hang.
 written = 0
-for page in ("dom", "apply", "redirect"):
+for page in ("dom", "apply", "redirect", "stories"):
     html = pathlib.Path(f"test/{page}.test.html").read_text()
     blocks = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, re.S)
     if not blocks:
@@ -147,10 +148,11 @@ print(f"  {written} inline test scripts extracted")
 EXTRACT
 shopt -s nullglob
 EXTRACTED=(test/.*.script.js)
-#: Five today: one in dom.test.html, two each in apply.test.html and
-#: redirect.test.html. A regex that stops matching extracts nothing and checks
-#: nothing, which is the failure this count exists to catch.
-if [ "${#EXTRACTED[@]}" -lt 5 ]; then
+#: Seven today: one in dom.test.html, two each in apply.test.html,
+#: redirect.test.html and stories.test.html. A regex that stops matching
+#: extracts nothing and checks nothing, which is the failure this count exists
+#: to catch.
+if [ "${#EXTRACTED[@]}" -lt 7 ]; then
   echo "  FAILED: only ${#EXTRACTED[@]} inline scripts were extracted; the pages hold more" >&2
   exit 1
 fi
@@ -219,6 +221,22 @@ echo "$APPLY_OUT"
 floor "content script" \
   "$(printf '%s' "$APPLY_OUT" | grep -oE '[0-9]+ passed' | grep -oE '^[0-9]+' | head -1)" \
   "$MIN_APPLY"
+
+echo "— stories row behaviour"
+# Its own page, driven the same way. A control that ships on runs from the
+# moment the content script boots, so it cannot share a page with cases that
+# assert no row and no stamp exist. This holds the always-on mechanism, the one
+# switch that takes both trays and skips the request, the avatar fallback and
+# the row's fidelity to the numbers measured off Instagram's own tray.
+STORIES_OUT="$(python3 -I test/drive-apply.py test/stories.test.html)" || {
+  echo "$STORIES_OUT"
+  echo "  stories row tests failed" >&2
+  exit 1
+}
+echo "$STORIES_OUT"
+floor "stories row" \
+  "$(printf '%s' "$STORIES_OUT" | grep -oE '[0-9]+ passed' | grep -oE '^[0-9]+' | head -1)" \
+  "$MIN_STORIES"
 
 echo "— redirect destination"
 # This page navigates itself, twice. A redirect resolved against the pathname
