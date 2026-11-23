@@ -213,22 +213,35 @@ const send = (msg) =>
       offOrigin.push(`${rel}:${i + 1}`);
     });
   }
-  check("exactly one place in src/ can reach another origin",
-    offOrigin.length === 1, offOrigin.join(", ") || "none found");
-  check("and it is the stories row, in the content script",
-    offOrigin.length === 1 && offOrigin[0].startsWith("src/content/apply.js:"),
+  /* Three call sites now, named: the tray, the story's media, and the seen
+   * write. The count is the check — a fourth way out has to come past this
+   * line, and so does one that moves into the service worker, where the
+   * reader's session cookie would be third-party and was never measured. */
+  check("exactly three places in src/ can reach another origin",
+    offOrigin.length === 3, offOrigin.join(", ") || "none found");
+  check("and all three are in the content script",
+    offOrigin.length === 3 &&
+      offOrigin.every((at) => at.startsWith("src/content/apply.js:")),
     offOrigin.join(", "));
 
-  /* The url is not a literal. It comes from the rule file through
-   * E.sameOriginPath, which refuses anything carrying a host, so "instagram.com
-   * only" survives an edit to rules/instagram.json. */
+  /* No destination is a literal. Each comes from the rule file through
+   * E.sameOriginPath — directly for the tray, inside E.storiesViewer for the
+   * two graphql calls — which refuses anything carrying a host, so
+   * "instagram.com only" survives an edit to rules/instagram.json. */
   const applySrc = fs.readFileSync(path.join(ROOT, "src/content/apply.js"), "utf8");
-  const fetchAt = applySrc.search(/(?<![\w.$])fetch\s*\(/);
-  const fetchCall = applySrc.slice(fetchAt, fetchAt + 40);
-  check("the one request's destination is gated, not written in",
-    /fetch\(\s*path\b/.test(fetchCall) &&
-      /path\s*=\s*E\.sameOriginPath\(/.test(applySrc),
-    fetchCall.split("\n")[0]);
+  const destinations = [...applySrc.matchAll(/(?<![\w.$])fetch\(\s*([^,\s]+)/g)]
+    .map((m) => m[1]);
+  check("every request's destination is a gated variable, not a url",
+    destinations.length === 3 &&
+      destinations.every((d) => /^(path|cfg\.graphql)$/.test(d)),
+    destinations.join(", "));
+  check("the tray path is gated by the engine",
+    /path\s*=\s*E\.sameOriginPath\(/.test(applySrc));
+  check("the graphql path is gated by the engine too",
+    /graphql\s*=\s*sameOriginPath\(/.test(
+      fs.readFileSync(path.join(ROOT, "src/shared/engine.js"), "utf8")
+    ),
+    "storiesViewer must refuse a viewer.graphql carrying a host");
 
   console.log(`${pass} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  FAIL ${f}`);

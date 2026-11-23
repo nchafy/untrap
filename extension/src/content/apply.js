@@ -236,6 +236,23 @@
     // The scope decision lives in the engine so it can be checked without a page.
     const inScope = (node) => E.mediaInScope(node, scopes);
 
+    /* Media this extension drew, because the reader pressed something of ours,
+     * is not the site autoplaying at them.
+     *
+     * Without this, `no_autoplay` and the stories viewer are mutually
+     * exclusive: the gesture that opened the viewer vouches for the first
+     * segment and nothing vouches for the ones after it, so every segment from
+     * the second on is paused the instant it starts and the chain stops dead.
+     * The viewer starts its media muted and only ever at the reader's own
+     * press, which is the thing `no_autoplay` is there to require. */
+    const drawnByUs = (node) => {
+      try {
+        return typeof node.closest === "function" && !!node.closest(`[${VIEWER_MARK}]`);
+      } catch {
+        return false;
+      }
+    };
+
     /* One press must play it, and on a reel it took two.
      *
      * Measured on instagram.com/reels/ with tools/uat/scratch_press.py: the
@@ -345,6 +362,7 @@
         repairPlays.delete(video);
         return;
       }
+      if (drawnByUs(video)) return;
       const claimed = E.playRequested(video, gesture, Date.now(), scopes);
       if (!inScope(video)) {
         // Media the reader did start is not a missing scope, so it is not a
@@ -371,7 +389,7 @@
      * toggled an unrelated control. Only a `play` event this install actually
      * witnesses is acted on. */
     const strip = (video) => {
-      if (!inScope(video)) return;
+      if (!inScope(video) || drawnByUs(video)) return;
       try {
         video.autoplay = false;
         video.removeAttribute("autoplay");
@@ -1442,9 +1460,29 @@
    * per parameter — measured on the live feed, where a pushState to
    * `/?variant=following&igsh=…` bought a second request. */
   const trayByRule = Object.create(null);
+  /* The viewer outlives the row, for the same reason the tray answer does:
+   * `applyBehaviours` tears every behaviour down and rebuilds it on each
+   * navigation settle, and Instagram's own feed was measured pushState-ing a
+   * parameter onto the url while the reader sits there. A viewer owned by the
+   * behaviour would close itself mid-story, and the gallery responses it has
+   * already fetched would be paid for again. The document is the scope that
+   * bounds it. */
+  const viewerByRule = Object.create(null);
   const STORIES_MARK = "data-uta-stories";
   const STORIES_ITEM = "data-uta-story";
   const STORIES_STATE = "data-uta-stories-state";
+  const STORY_AVATAR = "data-uta-avatar";
+  const STORY_NAME = "data-uta-story-name";
+  const VIEWER_MARK = "data-uta-viewer";
+  const VIEWER_STATE = "data-uta-viewer-state";
+  const VIEWER_SEG = "data-uta-seg";
+  const VIEWER_STAGE = "data-uta-stage";
+  const VIEWER_BTN = "data-uta-viewer-btn";
+  const VIEWER_LEFT = "data-uta-viewer-left";
+  //: Both clocks are the engine's, so a check reads the shipped number rather
+  //: than a copy of it.
+  const VIEWER_TIMEOUT_MS = E.STORY_TIMEOUT_MS;
+  const SEEN_DWELL_MS = E.STORY_SEEN_DWELL_MS;
   //: How long the one request is given. Measured at 319-461 ms over six
   //: consecutive calls (tools/uat/scratch_ig_tray_stability.py), so this is an
   //: order of magnitude of slack. Past it the reader gets no row, rather than a
@@ -1531,13 +1569,753 @@
       });
   }
 
+  /* ---------------- the chained viewer ----------------
+   *
+   * Clicking an avatar plays the story on the feed, and chains to the next
+   * account the way Instagram's own viewer does. Every cheaper route was
+   * measured and is dead: /stories/<user>/ and /stories/<user>/<media_id>/ both
+   * land on an interstitial, a pushState to either moves the url and renders no
+   * viewer, and a trusted click on an anchor this extension injected is a full
+   * page load, because Instagram only intercepts clicks on its own anchors.
+   *
+   * So the media is fetched the way the native viewer fetches it, and drawn
+   * here. The two doc_ids live in rules/instagram.json because they rotate.
+   *
+   * Everything in here falls back to that same dead-but-working route:
+   * /stories/<username>/ reaches the story, interstitial and all, and a reader
+   * who cannot see a story because our viewer broke is the one outcome this
+   * feature is not allowed to produce.
+   */
+
+  /** The fb_dtsg token, which the gallery query will not answer without. */
+  let dtsgCache;
+  function dtsgToken() {
+    if (dtsgCache !== undefined) return dtsgCache;
+    const pattern = /"DTSGInitialData",\s*\[\],\s*\{"token":"([^"]+)"/;
+    let found = "";
+    /* The script elements first. The token lives in one of them, and
+     * serialising the whole document to find it costs about a megabyte of
+     * string on a signed-in feed. The full serialisation stays as the fallback
+     * for a page that moves it into an attribute. */
+    for (const script of document.querySelectorAll("script")) {
+      const m = pattern.exec(script.textContent || "");
+      if (m) {
+        found = m[1];
+        break;
+      }
+    }
+    if (!found) {
+      const m = pattern.exec(document.documentElement.innerHTML || "");
+      if (m) found = m[1];
+    }
+    dtsgCache = found;
+    return found;
+  }
+
+  /* The viewer's only navigation, behind one name.
+   *
+   * `location.assign` cannot be intercepted: measured on Chrome 157, it is a
+   * non-configurable own property of the Location instance, `defineProperty`
+   * throws TypeError and a plain assignment silently does not take. A test page
+   * therefore cannot observe the fail-open navigation without being navigated
+   * away mid-suite, and this is the most important behaviour in the feature.
+   * The destination is recorded on the document either way, so a live check can
+   * read where the reader was sent. Production sets no hook. */
+  function leaveFor(path) {
+    try {
+      document.documentElement.setAttribute(VIEWER_LEFT, path);
+    } catch {}
+    const hook = globalThis.UTA_LEAVE_HOOK;
+    if (typeof hook === "function") {
+      hook(path);
+      return;
+    }
+    location.assign(path);
+  }
+
+  /**
+   * One account's story media, or null.
+   *
+   * null is the only failure signal the caller needs, because every failure has
+   * the same answer: send the reader to Instagram's own story page. The arms
+   * that return it were each measured as an HTTP 200 (tools/uat/
+   * scratch_gql_ablate.py, scratch_gql_min.py) — a rotted doc_id answers with
+   * `errors` and no `data`, a missing required variable answers with a reel
+   * whose `items` is empty, and a missing fb_dtsg answers error 1357004 — so
+   * the status code is not what decides this. `E.storiesFromReel` does.
+   */
+  function fetchReel(rule, cfg, pk) {
+    const token = dtsgToken();
+    if (!token) {
+      return Promise.resolve({ reel: null, why: "the page carries no fb_dtsg token" });
+    }
+    const vars = { reel_ids_arr: [String(pk)] };
+    /* Measured required: without it the server returns
+     * missing_required_variable_value and a reel with no items at all. It is
+     * named in the rule file beside the doc_id because the two rotate
+     * together. */
+    if (cfg.providerVar) vars[cfg.providerVar] = true;
+    const form = new URLSearchParams({
+      doc_id: cfg.galleryDocId,
+      variables: JSON.stringify(vars),
+      fb_dtsg: token,
+      server_timestamps: "true",
+      fb_api_caller_class: "RelayModern",
+      __a: "1",
+      __comet_req: "7",
+    });
+    if (cfg.galleryName) form.set("fb_api_req_friendly_name", cfg.galleryName);
+
+    const headers = {
+      "content-type": "application/x-www-form-urlencoded",
+      "x-requested-with": "XMLHttpRequest",
+    };
+    if (rule.appId) headers["x-ig-app-id"] = String(rule.appId);
+    const csrf = csrfToken();
+    if (csrf) headers["x-csrftoken"] = csrf;
+    if (cfg.galleryName) headers["x-fb-friendly-name"] = cfg.galleryName;
+
+    let abort = null;
+    let timer = null;
+    try {
+      abort = new AbortController();
+      timer = setTimeout(() => abort.abort(), VIEWER_TIMEOUT_MS);
+    } catch {}
+
+    return Promise.resolve()
+      .then(() =>
+        fetch(cfg.graphql, {
+          method: "POST",
+          credentials: "include",
+          cache: "no-store",
+          headers,
+          body: form.toString(),
+          signal: abort ? abort.signal : undefined,
+        })
+      )
+      .then((res) => {
+        if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : "no response"}`);
+        return res.json();
+      })
+      .then((payload) => {
+        const reel = E.storiesFromReel(payload, Math.floor(Date.now() / 1000));
+        if (!reel) {
+          throw new Error(
+            "the response is not the shape this was measured against — the doc_id may " +
+              "have rotated"
+          );
+        }
+        return { reel, why: "" };
+      })
+      .catch((err) => ({ reel: null, why: String((err && err.message) || err) }))
+      .then((out) => {
+        if (timer) clearTimeout(timer);
+        return out;
+      });
+  }
+
+  /**
+   * Tell Instagram a segment was seen. The only write this extension makes.
+   *
+   * Its own switch, its own control, and silent on failure: a write that fails
+   * must not interrupt viewing, and there is nothing the reader could do about
+   * it if it were reported. The variables are the ones the native viewer sends,
+   * captured verbatim from its traffic (tools/uat/gql_capture.json).
+   */
+  function postSeen(rule, cfg, reelId, segment) {
+    const token = dtsgToken();
+    if (!token || !cfg.seenDocId) return Promise.resolve(false);
+    const form = new URLSearchParams({
+      doc_id: cfg.seenDocId,
+      variables: JSON.stringify({
+        reelId: String(reelId),
+        reelMediaId: String(segment.mediaPk),
+        reelMediaOwnerId: String(reelId),
+        reelMediaTakenAt: Number(segment.takenAt) || 0,
+        viewSeenAt: Math.floor(Date.now() / 1000),
+      }),
+      fb_dtsg: token,
+      server_timestamps: "true",
+      fb_api_caller_class: "RelayModern",
+      __a: "1",
+      __comet_req: "7",
+    });
+    if (cfg.seenName) form.set("fb_api_req_friendly_name", cfg.seenName);
+    const headers = {
+      "content-type": "application/x-www-form-urlencoded",
+      "x-requested-with": "XMLHttpRequest",
+    };
+    if (rule.appId) headers["x-ig-app-id"] = String(rule.appId);
+    const csrf = csrfToken();
+    if (csrf) headers["x-csrftoken"] = csrf;
+    if (cfg.seenName) headers["x-fb-friendly-name"] = cfg.seenName;
+    return Promise.resolve()
+      .then(() =>
+        fetch(cfg.graphql, {
+          method: "POST",
+          credentials: "include",
+          cache: "no-store",
+          headers,
+          body: form.toString(),
+        })
+      )
+      .then((res) => !!(res && res.ok))
+      .catch(() => false);
+  }
+
+  /**
+   * The viewer itself: one per rule, opened at an index in the row.
+   *
+   * The chain is the row's own order, which is the tray's array order, which is
+   * the order Instagram's own viewer uses. Muted accounts are not in it because
+   * they are not in the row — the filter is in `E.storiesFromTray`, upstream of
+   * both, so there is no second place for it to disagree.
+   */
+  function chainedViewer(rule, cfg, stories) {
+    /* An account with no usable pk cannot be fetched, so it is not a link in
+     * the chain. Its own avatar still navigates. */
+    const chain = stories.filter((s) => s.pk);
+    const reels = new Map();
+    const written = new Set();
+    const api = { open: null, close: null, destroy: null, canOpen: null };
+
+    let overlay = null;
+    let parts = null;
+    let at = -1;
+    let seg = 0;
+    let reel = null;
+    let advanceTimer = null;
+    let seenTimer = null;
+    let failTimer = null;
+    let remaining = 0;
+    let startedAt = 0;
+    let paused = false;
+    let muted = true;
+    let warned = false;
+    let dead = false;
+    let opener = null;
+
+    const stamp = (state, extra) => {
+      if (dead) return;
+      const story = at >= 0 ? chain[at] : null;
+      try {
+        document.documentElement.setAttribute(
+          VIEWER_STATE,
+          JSON.stringify({
+            rule: rule.id,
+            state,
+            user: at,
+            username: story ? story.username : "",
+            seg,
+            segs: reel ? reel.segments.length : 0,
+            muted,
+            paused,
+            wrote: written.size,
+            seenWrite: !!(cfg.seenWrite && cfg.seenDocId),
+            ...extra,
+          })
+        );
+      } catch {}
+    };
+
+    const clearTimers = () => {
+      if (advanceTimer) clearTimeout(advanceTimer);
+      if (seenTimer) clearTimeout(seenTimer);
+      if (failTimer) clearTimeout(failTimer);
+      advanceTimer = seenTimer = failTimer = null;
+    };
+
+    /* The one path out of here that is not "the reader closed it". Says why
+     * once per page — a chain that breaks on every account must not fill the
+     * console — then leaves for the route that has always worked. */
+    const bail = (username, why) => {
+      if (!warned) {
+        warned = true;
+        console.warn(
+          `[UnTrap for All] "${rule.id}" could not play this story in the feed ` +
+            `(${why}). Opening Instagram's own story page instead.`
+        );
+      }
+      stamp("left", { why });
+      const target = username ? `/stories/${username}/` : "/";
+      close({ keepState: true });
+      leaveFor(target);
+    };
+
+    function close(opts) {
+      clearTimers();
+      if (overlay) {
+        overlay.remove();
+        overlay = null;
+        parts = null;
+      }
+      document.removeEventListener("keydown", onKey, true);
+      reel = null;
+      at = -1;
+      seg = 0;
+      paused = false;
+      if (!(opts && opts.keepState)) stamp("closed");
+      /* Back to the avatar that opened it. A dialog that returns focus to the
+       * top of the document costs a keyboard reader their place in the row. */
+      if (opener && opener.isConnected) {
+        try {
+          opener.focus();
+        } catch {}
+      }
+      opener = null;
+    }
+
+    function onKey(ev) {
+      if (!overlay || dead) return;
+      const key = ev.key;
+      if (key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        close();
+        return;
+      }
+      if (key === "ArrowRight") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        advance();
+        return;
+      }
+      if (key === "ArrowLeft") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        back();
+        return;
+      }
+      if (key === " " || key === "Spacebar") {
+        /* Space advances Reels on Instagram. While this dialog is open the key
+         * belongs to it, and the press must not reach the page underneath. */
+        ev.preventDefault();
+        ev.stopPropagation();
+        setPaused(!paused);
+      }
+    }
+
+    const button = (label, onClick, wide, mark) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      //: Named so a check can press the control the reader presses, rather
+      //: than calling the function behind it and proving nothing about it.
+      if (mark) b.setAttribute(VIEWER_BTN, mark);
+      b.style.cssText =
+        `appearance:none;background:transparent;border:1px solid ${INK.rule};` +
+        `color:${INK.plate};font:400 ${wide ? "11.5" : "13"}px/1 ${INK.sans};` +
+        `padding:5px ${wide ? "8" : "7"}px;cursor:pointer;border-radius:2px`;
+      b.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        onClick();
+      });
+      return b;
+    };
+
+    /** The shell, built once per opening and thrown away on close. */
+    function mount() {
+      overlay = document.createElement("div");
+      overlay.setAttribute(VIEWER_MARK, rule.id);
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-label", rule.heading || "Stories");
+      overlay.tabIndex = -1;
+      overlay.style.cssText =
+        `position:fixed;inset:0;z-index:2147483646;background:${INK.ink};` +
+        `display:flex;align-items:center;justify-content:center;` +
+        `font:400 13px/1.4 ${INK.sans};color:${INK.plate}`;
+
+      const panel = document.createElement("div");
+      panel.style.cssText =
+        "position:relative;display:flex;flex-direction:column;gap:7px;" +
+        "width:min(94vw,414px);max-height:94vh";
+
+      const bars = document.createElement("div");
+      bars.style.cssText = "display:flex;gap:3px;height:3px";
+
+      const head = document.createElement("div");
+      head.style.cssText = "display:flex;align-items:center;gap:7px";
+      const who = document.createElement("span");
+      who.style.cssText = `font:600 13px/1 ${INK.sans};flex:1;overflow:hidden;` +
+        "text-overflow:ellipsis;white-space:nowrap";
+      const pauseBtn = button("Pause", () => setPaused(!paused), true, "pause");
+      const soundBtn = button("Unmute", () => setMuted(!muted), true, "sound");
+      const closeBtn = button("Close", () => close(), false, "close");
+      closeBtn.setAttribute("aria-label", "Close");
+      head.append(who, pauseBtn, soundBtn, closeBtn);
+
+      const stage = document.createElement("div");
+      stage.setAttribute(VIEWER_STAGE, "");
+      stage.style.cssText =
+        `position:relative;background:${INK.ink};border:1px solid ${INK.rule};` +
+        "aspect-ratio:9/16;max-height:78vh;overflow:hidden;cursor:pointer;" +
+        "display:flex;align-items:center;justify-content:center";
+      // Tap to advance, which is how the native viewer behaves.
+      stage.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        advance();
+      });
+
+      const note = document.createElement("p");
+      note.style.cssText =
+        `margin:0;text-align:center;font:400 12px/1.4 ${INK.sans};color:${INK.ruleFine}`;
+
+      const nav = document.createElement("div");
+      nav.style.cssText = "display:flex;gap:6px;justify-content:center";
+      nav.append(button("Back", () => back(), true, "back"),
+                 button("Next", () => advance(), true, "next"));
+
+      panel.append(bars, head, stage, nav, note);
+      overlay.appendChild(panel);
+      (document.body || document.documentElement).appendChild(overlay);
+      document.addEventListener("keydown", onKey, true);
+      parts = { panel, bars, who, stage, note, pauseBtn, soundBtn };
+      try {
+        overlay.focus();
+      } catch {}
+    }
+
+    function setMuted(next) {
+      muted = !!next;
+      if (parts) {
+        parts.soundBtn.textContent = muted ? "Unmute" : "Mute";
+        const media = parts.stage.querySelector("video");
+        if (media) media.muted = muted;
+      }
+      stamp("playing");
+    }
+
+    function setPaused(next) {
+      paused = !!next;
+      if (parts) parts.pauseBtn.textContent = paused ? "Play" : "Pause";
+      const media = parts && parts.stage.querySelector("video");
+      if (paused) {
+        if (advanceTimer) {
+          clearTimeout(advanceTimer);
+          advanceTimer = null;
+          remaining = Math.max(0, remaining - (Date.now() - startedAt));
+        }
+        if (seenTimer) {
+          clearTimeout(seenTimer);
+          seenTimer = null;
+        }
+        if (media) media.pause();
+      } else {
+        if (media) media.play().catch(() => {});
+        if (remaining > 0) runClock(remaining);
+      }
+      stamp(paused ? "paused" : "playing");
+    }
+
+    function runClock(ms) {
+      if (advanceTimer) clearTimeout(advanceTimer);
+      remaining = ms;
+      startedAt = Date.now();
+      advanceTimer = setTimeout(() => {
+        advanceTimer = null;
+        advance();
+      }, ms);
+    }
+
+    /* The seen write, armed only by a segment that has actually rendered.
+     *
+     * Three gates, and all three are the reader's: the switch is on, the
+     * segment drew something, and it was still on screen a moment later. A
+     * story skipped past before it rendered never reaches the timer, and a
+     * segment already written is never written twice. */
+    function armSeen(segment) {
+      if (!cfg.seenWrite || !cfg.seenDocId) return;
+      if (!reel || !reel.reelId || !segment.mediaPk) return;
+      if (written.has(segment.mediaPk)) return;
+      const wasAt = at;
+      const wasSeg = seg;
+      if (seenTimer) clearTimeout(seenTimer);
+      seenTimer = setTimeout(() => {
+        seenTimer = null;
+        if (dead || !overlay) return;
+        if (at !== wasAt || seg !== wasSeg) return; // the reader moved on
+        if (written.has(segment.mediaPk)) return;
+        written.add(segment.mediaPk);
+        const reelId = reel.reelId;
+        postSeen(rule, cfg, reelId, segment).then((ok) => {
+          if (!ok) stamp("playing", { seenFailed: true });
+          else stamp("playing");
+        });
+      }, SEEN_DWELL_MS);
+    }
+
+    /** One segment on the stage, with the clock started only once it shows. */
+    function show(index) {
+      if (!overlay || !reel) return;
+      const story = chain[at];
+      const segment = reel.segments[index];
+      if (!segment) {
+        advance();
+        return;
+      }
+      seg = index;
+      clearTimers();
+      paused = false;
+      remaining = 0;
+      parts.pauseBtn.textContent = "Pause";
+      parts.who.textContent = story.username;
+      parts.note.textContent = "";
+      parts.stage.textContent = "";
+
+      // Segment indicators: done, current, to come.
+      parts.bars.textContent = "";
+      reel.segments.forEach((_, i) => {
+        const bar = document.createElement("span");
+        bar.setAttribute(VIEWER_SEG, i < index ? "done" : i === index ? "current" : "todo");
+        bar.style.cssText =
+          `flex:1;height:3px;background:${i <= index ? INK.plate : INK.inkSoft}`;
+        parts.bars.appendChild(bar);
+      });
+
+      let shown = false;
+      const onShown = () => {
+        if (shown || dead) return;
+        shown = true;
+        if (failTimer) {
+          clearTimeout(failTimer);
+          failTimer = null;
+        }
+        stamp("playing");
+        runClock(segment.ms);
+        armSeen(segment);
+      };
+
+      if (segment.kind === "video") {
+        const video = document.createElement("video");
+        /* Muted, always, and the reader unmutes. The premise of this extension
+         * is that media does not start making noise at you. */
+        video.muted = muted;
+        video.autoplay = true;
+        video.playsInline = true;
+        video.setAttribute("playsinline", "");
+        video.preload = "auto";
+        if (segment.poster) video.poster = segment.poster;
+        video.style.cssText = "width:100%;height:100%;object-fit:contain;display:block";
+        video.addEventListener("loadeddata", onShown);
+        video.addEventListener("playing", onShown);
+        video.addEventListener("ended", () => advance());
+        // An expired story's url 404s, and a 404 here is the black screen.
+        video.addEventListener("error", () =>
+          bail(story.username, "the video would not load")
+        );
+        video.src = segment.url;
+        parts.stage.appendChild(video);
+        video.play().catch(() => {});
+      } else {
+        const img = document.createElement("img");
+        img.alt = segment.alt || `Story by ${story.username}`;
+        img.style.cssText = "width:100%;height:100%;object-fit:contain;display:block";
+        img.addEventListener("load", onShown);
+        img.addEventListener("error", () =>
+          bail(story.username, "the photo would not load")
+        );
+        img.src = segment.url;
+        parts.stage.appendChild(img);
+      }
+
+      failTimer = setTimeout(() => {
+        failTimer = null;
+        if (!shown) bail(story.username, "the media did not start in time");
+      }, VIEWER_TIMEOUT_MS);
+      stamp("loading");
+    }
+
+    function advance() {
+      if (!overlay) return;
+      if (reel && seg + 1 < reel.segments.length) {
+        show(seg + 1);
+        return;
+      }
+      // The chain: the next account in the row's order, as the native viewer does.
+      openUser(at + 1);
+    }
+
+    function back() {
+      if (!overlay) return;
+      if (reel && seg > 0) {
+        show(seg - 1);
+        return;
+      }
+      if (at > 0) {
+        openUser(at - 1);
+        return;
+      }
+      show(0);
+    }
+
+    function openUser(index) {
+      if (!overlay || dead) return;
+      if (index < 0 || index >= chain.length) {
+        // The end of the chain is the end of the viewing, not a wrap-around.
+        close();
+        return;
+      }
+      at = index;
+      seg = 0;
+      reel = null;
+      clearTimers();
+      const story = chain[index];
+      parts.who.textContent = story.username;
+      parts.bars.textContent = "";
+      parts.stage.textContent = "";
+      parts.note.textContent = "Loading…";
+      stamp("loading");
+
+      if (!reels.has(story.pk)) reels.set(story.pk, fetchReel(rule, cfg, story.pk));
+      const want = story.pk;
+      reels.get(story.pk).then(({ reel: got, why }) => {
+        if (dead || !overlay) return;
+        if (at !== index || chain[at].pk !== want) return; // the reader moved on
+        if (!got) {
+          bail(story.username, why || "the story could not be read");
+          return;
+        }
+        reel = got;
+        parts.note.textContent = "";
+        show(0);
+      });
+    }
+
+    /* Orphan and adopt, which is how "the behaviour rebuilt" is told apart from
+     * "the reader switched the control off". Both arrive here as a teardown.
+     * The rebuild re-adopts within the same turn, so the timer never fires; a
+     * switch-off never re-adopts, and the viewer closes. Without this the only
+     * two options are a viewer that shuts mid-story on a pushState, or one that
+     * keeps playing after the control is off. */
+    let orphanTimer = null;
+    api.orphan = () => {
+      if (orphanTimer) clearTimeout(orphanTimer);
+      orphanTimer = setTimeout(() => {
+        orphanTimer = null;
+        api.destroy();
+      }, 0);
+    };
+    api.adopt = () => {
+      if (orphanTimer) clearTimeout(orphanTimer);
+      orphanTimer = null;
+      return !dead;
+    };
+    api.isOpen = () => !!overlay;
+    api.canOpen = () => chain.length > 0;
+    api.open = (story, trigger) => {
+      const index = chain.indexOf(story);
+      if (dead || index < 0) return false;
+      opener = trigger || null;
+      if (!overlay) mount();
+      openUser(index);
+      return true;
+    };
+    api.close = () => close();
+    api.destroy = () => {
+      dead = true;
+      if (orphanTimer) clearTimeout(orphanTimer);
+      orphanTimer = null;
+      close({ keepState: true });
+      try {
+        document.documentElement.removeAttribute(VIEWER_STATE);
+      } catch {}
+    };
+    return api;
+  }
+
+  /**
+   * One avatar in the row: a ring, a picture, and the name beneath it.
+   *
+   * The fallback is layered rather than scripted. The initial sits in the ring
+   * and the picture is drawn on top of it, so an avatar that 404s, a reader with
+   * images off and a payload with no `profile_pic_url` all leave a letter and a
+   * name rather than a hole — with no error handler having to fire. The `onerror`
+   * below only removes the broken element, which is a tidy-up, not the fallback.
+   *
+   * The ring is not the accessible name. A screen reader cannot read a border,
+   * so "new story" stays in the `aria-label` exactly as it was when this row was
+   * type, and the picture is `alt=""` because the name is already beside it.
+   */
+  function storyAvatar(story, viewer) {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.setAttribute(STORIES_ITEM, story.unseen ? "unseen" : "seen");
+    link.href = story.href;
+    if (story.name) link.title = story.name;
+    link.setAttribute(
+      "aria-label",
+      story.unseen ? `${story.username}, new story` : story.username
+    );
+    link.style.cssText =
+      "display:flex;flex-direction:column;align-items:center;gap:4px;width:68px;" +
+      "text-decoration:none;cursor:pointer";
+
+    const ring = document.createElement("span");
+    ring.setAttribute(STORY_AVATAR, story.avatar ? "ok" : "none");
+    ring.style.cssText =
+      "position:relative;display:block;width:54px;height:54px;border-radius:50%;" +
+      `box-sizing:border-box;padding:2px;overflow:hidden;background:${INK.plate};` +
+      `border:2px solid ${story.unseen ? INK.signal : INK.ruleFine}`;
+
+    const initial = document.createElement("span");
+    initial.setAttribute("aria-hidden", "true");
+    initial.textContent = (story.username[0] || "?").toUpperCase();
+    initial.style.cssText =
+      "position:absolute;inset:2px;border-radius:50%;display:flex;" +
+      `align-items:center;justify-content:center;background:${INK.ruleFine};` +
+      `color:${INK.inkSoft};font:600 19px/1 ${INK.sans}`;
+    ring.appendChild(initial);
+
+    if (story.avatar) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = story.avatar;
+      img.width = 50;
+      img.height = 50;
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.referrerPolicy = "no-referrer";
+      img.style.cssText =
+        "position:absolute;inset:2px;width:50px;height:50px;border-radius:50%;" +
+        "object-fit:cover;display:block";
+      img.addEventListener("error", () => {
+        img.remove();
+        ring.setAttribute(STORY_AVATAR, "failed");
+      });
+      ring.appendChild(img);
+    }
+
+    const name = document.createElement("span");
+    name.setAttribute(STORY_NAME, "");
+    name.textContent = story.username;
+    name.style.cssText =
+      `max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;` +
+      `font:${story.unseen ? "600" : "400"} 11px/1.2 ${INK.sans};` +
+      `color:${story.unseen ? INK.ink : INK.inkSoft}`;
+
+    link.append(ring, name);
+    /* The click is intercepted only when the viewer can actually open. With no
+     * viewer — a rotted doc_id, an entry with no reel id — the anchor is left
+     * exactly as it was, and the reader lands on /stories/<username>/. Modified
+     * and middle clicks are left alone too: a reader asking for a new tab is
+     * asking the browser, not us. */
+    if (viewer && story.pk) {
+      link.addEventListener("click", (ev) => {
+        if (ev.defaultPrevented || ev.button !== 0) return;
+        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        if (!viewer.open(story, link)) return;
+        ev.preventDefault();
+      });
+    }
+    item.appendChild(link);
+    return item;
+  }
+
   /**
    * Draw the row, and put it above the first post.
-   *
-   * Names rather than faces. `profile_pic_url` is an absolute url on
-   * scontent-*.cdninstagram.com, and loading it would be a second request to a
-   * host that is not instagram.com — outside what this control says it does. A
-   * typographic row is also what the rest of this extension looks like.
    *
    * The node is built detached and attached in one insertion, so there is no
    * state in which the reader sees half a row.
@@ -1545,6 +2323,29 @@
   function storiesRow(rules) {
     let torndown = false;
     const stamp = {};
+    //: Which viewers this build of the row adopted, so the teardown can orphan
+    //: exactly those and no others.
+    const adopted = new Set();
+    /**
+     * The viewer for a rule, or null when the rule cannot run one.
+     *
+     * null is the whole fail-open story for a rotted doc_id: no viewer is
+     * built, no click is intercepted, and every avatar is the plain link to
+     * /stories/<username>/ that this row shipped with.
+     */
+    const viewerFor = (rule, stories) => {
+      const cfg = E.storiesViewer(rule);
+      if (!cfg) return null;
+      let viewer = viewerByRule[rule.id];
+      if (viewer && !viewer.adopt()) viewer = null;
+      if (!viewer) {
+        viewer = chainedViewer(rule, cfg, stories);
+        viewerByRule[rule.id] = viewer;
+      }
+      if (!viewer.canOpen()) return null;
+      adopted.add(viewer);
+      return viewer;
+    };
     const publish = () => {
       if (torndown) return;
       try {
@@ -1573,28 +2374,15 @@
         row.appendChild(heading);
       }
 
+      /* A row that scrolls sideways at a narrow viewport and wraps at a wide
+       * one is two layouts; this is one. Twenty accounts wrap onto as many
+       * lines as the column gives them, at 320px and at 1800px alike. */
       const list = document.createElement("ul");
       list.style.cssText =
-        "list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:5px";
+        "list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:9px 7px";
+      const viewer = viewerByRule[rule.id];
       for (const story of stories) {
-        const item = document.createElement("li");
-        const link = document.createElement("a");
-        link.setAttribute(STORIES_ITEM, story.unseen ? "unseen" : "seen");
-        link.href = story.href;
-        link.textContent = story.username;
-        if (story.name) link.title = story.name;
-        /* The unseen state is in the text layer as well as the border: a ring
-         * is not a fact a screen reader can read, and this row's whole content
-         * is type. */
-        if (story.unseen) link.setAttribute("aria-label", `${story.username}, new story`);
-        link.style.cssText =
-          `display:inline-block;padding:4px 8px;text-decoration:none;` +
-          `font:${story.unseen ? "600" : "400"} 13px/1.2 ${INK.sans};` +
-          `color:${story.unseen ? INK.ink : INK.inkSoft};` +
-          `border:1px solid ${story.unseen ? INK.signal : INK.ruleFine};` +
-          `border-left-width:${story.unseen ? "3px" : "1px"}`;
-        item.appendChild(link);
-        list.appendChild(item);
+        list.appendChild(storyAvatar(story, adopted.has(viewer) ? viewer : null));
       }
       row.appendChild(list);
       return row;
@@ -1653,6 +2441,12 @@
     for (const [rule, promise] of live) {
       promise.then((stories) => {
         settled.set(rule.id, stories);
+        /* Adopted here rather than where the row is drawn: a build whose feed
+         * has no post yet draws nothing, and a viewer the reader is watching
+         * must not depend on the first post being present at that instant.
+         * This handler runs on every build — the tray answer is cached, so it
+         * is a microtask, which is still ahead of the orphan timer. */
+        if (stories && stories.length) viewerFor(rule, stories);
         stamp[rule.id] =
           stories === null
             ? { state: "no-row", reason: "the request failed or the shape changed" }
@@ -1680,6 +2474,7 @@
       obs.disconnect();
       if (pending) clearTimeout(pending);
       document.querySelectorAll(`[${STORIES_MARK}]`).forEach((el) => el.remove());
+      adopted.forEach((viewer) => viewer.orphan());
       try {
         document.documentElement.removeAttribute(STORIES_STATE);
       } catch {}

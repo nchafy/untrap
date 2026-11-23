@@ -66,7 +66,50 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
     tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
     storiesRow: { endpoint: "/tray/gated", query: "variant=following", scope: "#storyfeed",
                   above: "article" } },
+  /* The viewer, once per outcome. Each row keeps its own endpoint and its own
+   * graphql path for the same reason as above: the answers are cached per rule,
+   * so two cases sharing one would share an answer. */
+  { id: "row_viewer", op: "ADD", label: "Show a stories row (with a viewer)", sourced: true,
+    tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/viewer", appId: "936619743392459", scope: "#storyfeed",
+                  above: "article", heading: "Stories",
+                  viewer: { graphql: "/gql/ok", galleryDocId: "39989351314045574",
+                            seenDocId: "26234228992942885",
+                            galleryName: "GalleryQuery", seenName: "SeenMutation",
+                            providerVar: "__relay_internal__pv__provider" } } },
+  /* A doc_id that has been pasted in wrong, or replaced with something that is
+   * not a doc_id at all. The row must still work, as links. */
+  { id: "row_rotted", op: "ADD", label: "Show a stories row (unusable doc_id)", sourced: true,
+    tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/rotted", scope: "#storyfeed", above: "article",
+                  viewer: { graphql: "/gql/never", galleryDocId: "not-a-doc-id",
+                            seenDocId: "26234228992942885" } } },
+  // A doc_id of the right shape that the server no longer answers.
+  { id: "row_stale", op: "ADD", label: "Show a stories row (stale doc_id)", sourced: true,
+    tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/stale", scope: "#storyfeed", above: "article",
+                  viewer: { graphql: "/gql/stale", galleryDocId: "11111111111111111" } } },
+  // A 200 whose reel carries no items, which is what a missing variable returns.
+  { id: "row_noitems", op: "ADD", label: "Show a stories row (reel with no items)",
+    sourced: true, tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
+    storiesRow: { endpoint: "/tray/noitems", scope: "#storyfeed", above: "article",
+                  viewer: { graphql: "/gql/noitems", galleryDocId: "39989351314045574" } } },
+  /* The write's own switch. A control of its own, because both switch UIs render
+   * one row per control and a field inside storiesRow would be unreachable. */
+  { id: "seen_write", op: "ADD", label: "Mark a story seen when you watch it",
+    sourced: true, tiers: [], seenWrite: true, paths: [HERE + "$"],
+    requests: "Tells the site you watched a story. The only thing it writes to your account." },
 ]);
+
+/* The fb_dtsg token the gallery query will not answer without, in the shape the
+ * signed-in page carries it. Without this the viewer's first act is the
+ * fail-open navigation, and nothing else in these cases could be measured.
+ */
+globalThis.UTA_PAGE_PAYLOAD =
+  '{"require":[["ScheduledServerJS",[],[{"__bbox":{"require":[["DTSGInitialData",[],{"token":"NAcMtesttesttesttesttesttesttesttesttesttest"}]]}}]]]}';
+//: Read back out of the payload rather than written twice, so the page and the
+//: thing under test cannot disagree about what the token is.
+globalThis.UTA_DTSG = /"token":"([^"]+)"/.exec(globalThis.UTA_PAGE_PAYLOAD)[1];
 
 /* The network, stubbed at the only place the behaviour touches it.
  *
@@ -76,6 +119,34 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
  * on a file:// page would fail anyway, and a check that passes because the
  * request failed for the wrong reason proves nothing.
  */
+/* Media never leaves this page.
+ *
+ * The viewer's urls have to be on Instagram's CDN — `E.igMediaUrl` refuses
+ * every other host, which is the point of it — so a file:// suite cannot serve
+ * one. Left to a real resolver every media request fails, each failure is the
+ * viewer's fail-open path, and nothing else in it can be measured. Pointing
+ * Chrome's resolver at a socket that accepts and never answers was tried first
+ * and is worse: with `--host-resolver-rules` in place the page stopped
+ * reporting partway through, at a different check each run, and the driver
+ * could only read that as a timeout.
+ *
+ * So the src is recorded and no request is made. The page then dispatches
+ * `load` or `error` itself, which is the only thing the viewer reads, and a
+ * check can tell a segment that rendered from one that failed. What this cannot
+ * prove is that Instagram's CDN serves the url; that is measured on the live
+ * browser (tools/uat/scratch_ig_viewer_live.py), not here.
+ */
+for (const kind of [HTMLImageElement, HTMLVideoElement]) {
+  for (const prop of ["src", "poster"]) {
+    if (!(prop in kind.prototype)) continue;
+    Object.defineProperty(kind.prototype, prop, {
+      configurable: true,
+      get() { return this.getAttribute(`data-uta-test-${prop}`) || ""; },
+      set(value) { this.setAttribute(`data-uta-test-${prop}`, String(value)); },
+    });
+  }
+}
+
 globalThis.UTA_FETCHES = [];
 globalThis.fetch = (url, opts) => {
   globalThis.UTA_FETCHES.push({ url: String(url), opts });
@@ -108,6 +179,81 @@ globalThis.fetch = (url, opts) => {
   }
   if (String(url) === "/tray/shape") return body({ data: { xdt_reels: [] } });
   if (String(url) === "/tray/empty") return body({ status: "ok", tray: [] });
+
+  /* ---- the viewer's two queries ----
+   *
+   * The media urls are on Instagram's CDN because `E.igMediaUrl` refuses every
+   * other host. test/drive-apply.py points that host at a socket that accepts
+   * and never answers, so a request for one neither loads nor fails on its own
+   * and this page decides which of the two happened.
+   */
+  const CDN = "https://scontent-lga3-3.cdninstagram.com";
+  const trayFor = (names) =>
+    body({
+      status: "ok",
+      tray: names.map(([name, unseen, muted], i) => {
+        const e = entry(name, unseen, muted);
+        e.user.pk = String(900 + i);
+        e.user.profile_pic_url = `${CDN}/v/avatar-${name}.jpg`;
+        return e;
+      }),
+    });
+  if (String(url) === "/tray/viewer" || String(url) === "/tray/rotted" ||
+      String(url) === "/tray/stale" || String(url) === "/tray/noitems") {
+    return trayFor([["gelae_belae", true, false], ["wwake", true, false],
+                    ["92ndstreety", false, true]]);
+  }
+
+  const reel = (id, items) =>
+    body({
+      data: {
+        xdt_api__v1__feed__reels_media: {
+          reels_media: [{ id, seen: 1, latest_reel_media: 2, items }],
+        },
+      },
+    });
+  const photo = (pk, name) => ({
+    id: `${pk}_${name}`,
+    pk: String(pk),
+    taken_at: 1795371337,
+    expiring_at: Math.floor(Date.now() / 1000) + 80000,
+    media_type: 1,
+    image_versions2: { candidates: [{ width: 1080, height: 1920, url: `${CDN}/v/${pk}.jpg` }] },
+    accessibility_caption: `Photo by ${name}`,
+  });
+  const video = (pk, name) => ({
+    id: `${pk}_${name}`,
+    pk: String(pk),
+    taken_at: 1795371661,
+    expiring_at: Math.floor(Date.now() / 1000) + 80000,
+    media_type: 2,
+    video_duration: 20.015,
+    video_versions: [{ type: 101, width: 720, url: `${CDN}/v/${pk}.mp4` }],
+    image_versions2: { candidates: [{ width: 1080, url: `${CDN}/v/${pk}.jpg` }] },
+  });
+  if (String(url) === "/gql/ok") {
+    const sent = new URLSearchParams(String((opts && opts.body) || ""));
+    if (sent.get("doc_id") === "26234228992942885") {
+      // The write. Answered 200 so the viewer's "carries on regardless" is not
+      // measured by accident of a failure.
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) });
+    }
+    const pk = JSON.parse(sent.get("variables") || "{}").reel_ids_arr[0];
+    // Three segments for the first account, one for the second, so the chain
+    // and the advance within an account are different measurements.
+    /* Three photos for the first account and one video for the second: the
+     * advance within an account and the chain to the next are different
+     * measurements, and "starts muted" can only be asked of a video. */
+    return pk === "900"
+      ? reel(pk, [photo(1, "a"), photo(2, "a"), photo(3, "a")])
+      : reel(pk, [video(4, "b")]);
+  }
+  // A doc_id the server no longer knows: 200, `errors`, no `data`.
+  if (String(url) === "/gql/stale") {
+    return body({ errors: [{ message: "Exception was thrown during the execution of a query." }] });
+  }
+  // A missing required variable: 200, a reel, and no items in it.
+  if (String(url) === "/gql/noitems") return reel("900", []);
   return Promise.reject(new Error(`the stub was asked for ${url}, which no case wants`));
 };
 </script>
@@ -120,8 +266,39 @@ globalThis.fetch = (url, opts) => {
   const stage = document.getElementById("stage");
   let pass = 0;
   const failures = [];
+  const report = () => {
+    const verdict = failures.length === 0 ? "PASS" : "FAIL";
+    document.getElementById("out").textContent =
+      `RESULT ${verdict} ${pass} passed ${failures.length} failed\n` +
+      failures.map((f) => `FAILURE ${f}`).join("\n");
+  };
+  /* A page that stops reporting is the worst failure this suite can produce:
+   * the driver can only read it as a timeout, with nothing in it. Both ways a
+   * script can die quietly land here and become a named failure. */
+  /* A tick the driver can read. A page whose timers have stopped and a page
+   * waiting on something it will never get look identical from outside, and
+   * the two have different causes. */
+  let beats = 0;
+  setInterval(() => {
+    document.documentElement.dataset.utaBeat = String(++beats);
+  }, 200);
+  globalThis.UTA_SUITE_FAILED = (why) => {
+    failures.push(
+      `${why} (after ${pass + failures.length} checks, last was ` +
+      `${document.documentElement.dataset.utaProgress || "nothing recorded"})`);
+    report();
+  };
+  globalThis.addEventListener("error", (ev) =>
+    globalThis.UTA_SUITE_FAILED(`an uncaught error: ${ev.message} at ${ev.filename}:${ev.lineno}`));
+  globalThis.addEventListener("unhandledrejection", (ev) =>
+    globalThis.UTA_SUITE_FAILED(`an unhandled rejection: ${
+      (ev.reason && (ev.reason.stack || ev.reason.message)) || String(ev.reason)}`));
   const check = (name, cond, detail) => {
     if (cond) pass++; else failures.push(detail ? `${name} — ${detail}` : name);
+    /* Where the page got to, for the driver to print if the page stops
+     * reporting. A suite that hangs reads as a timeout with nothing in it,
+     * which is the least useful failure available. */
+    document.documentElement.dataset.utaProgress = `${pass + failures.length}: ${name}`;
   };
 
   /**
@@ -823,9 +1000,13 @@ globalThis.fetch = (url, opts) => {
     const fetches = (path) =>
       globalThis.UTA_FETCHES.filter((f) => f.url === path).length;
     const rowOf = (id) => document.querySelector(`[data-uta-stories="${id}"]`);
+    /* The name the reader reads, not the whole link's text: the ring carries an
+     * aria-hidden initial as its own fallback, so `textContent` is the letter
+     * and the name together. The accessible name is checked separately below,
+     * which is the stronger half of what this used to assert. */
     const names = (id) =>
-      [...(rowOf(id) ? rowOf(id).querySelectorAll("[data-uta-story]") : [])]
-        .map((a) => a.textContent)
+      [...(rowOf(id) ? rowOf(id).querySelectorAll("[data-uta-story-name]") : [])]
+        .map((el) => el.textContent)
         .join(",");
     const rowState = (id) => {
       try {
@@ -873,6 +1054,54 @@ globalThis.fetch = (url, opts) => {
     check("row: the landmark is named for what it is, not for its switch",
       rowOf("row_ok").getAttribute("aria-label") === "Stories",
       rowOf("row_ok").getAttribute("aria-label"));
+
+    /* ---- the avatars, and what is left when there is no picture ----
+     *
+     * This tray carries no profile_pic_url at all, which is the same hole an
+     * avatar that 404s leaves. The row has to be usable anyway: the ring keeps
+     * its place, a letter stands in for the face, and the name is the name.
+     */
+    {
+      const links = [...rowOf("row_ok").querySelectorAll("[data-uta-story]")];
+      check("avatar: every account has a ring",
+        links.length === 3 && links.every((a) => !!a.querySelector("[data-uta-avatar]")),
+        `${links.length} links`);
+      check("avatar: with no picture in the payload the ring says so",
+        links.every((a) => a.querySelector("[data-uta-avatar]").getAttribute("data-uta-avatar")
+          === "none"));
+      check("avatar: and no image element is created for one",
+        !rowOf("row_ok").querySelector("img"),
+        "a src that cannot be trusted must not be set at all");
+      check("avatar: a letter stands in for the face",
+        links.map((a) => a.querySelector("[data-uta-avatar]").textContent).join(",") === "G,W,C",
+        links.map((a) => a.querySelector("[data-uta-avatar]").textContent).join(","));
+      check("avatar: the letter is hidden from a screen reader, which has the name",
+        links.every((a) =>
+          a.querySelector("[data-uta-avatar] [aria-hidden='true']") !== null));
+      check("avatar: the name is still under every ring",
+        names("row_ok") === "gelae_belae,wwake,coo_kats90", names("row_ok"));
+      /* The ring is not a fact a screen reader can read. This is the assertion
+       * the text row carried and it has to survive the pictures. */
+      check("avatar: the unseen state is in the accessible name, not only the ring",
+        links.map((a) => a.getAttribute("aria-label")).join(" | ") ===
+          "gelae_belae, new story | wwake, new story | coo_kats90",
+        links.map((a) => a.getAttribute("aria-label")).join(" | "));
+      check("avatar: the ring still distinguishes unseen from seen",
+        links.filter((a) => a.getAttribute("data-uta-story") === "unseen").length === 2);
+      /* Both extremes of the column. A row of avatars that overflows its
+       * container at 320px is a row the reader cannot use. */
+      const feed = document.getElementById("storyfeed");
+      for (const width of ["320px", "1800px"]) {
+        feed.style.width = width;
+        const row = rowOf("row_ok").getBoundingClientRect();
+        const last = links[links.length - 1].getBoundingClientRect();
+        check(`avatar: the row fits its column at ${width}`,
+          last.right <= row.right + 1 && last.bottom <= row.bottom + 1,
+          `last avatar ends at ${Math.round(last.right)},${Math.round(last.bottom)} ` +
+          `inside a row ending at ${Math.round(row.right)},${Math.round(row.bottom)}`);
+      }
+      feed.style.width = "";
+    }
 
     /* What the reader would actually hit, not a property that implies it. A row
      * that is in the DOM, visible and correctly ordered is still useless if
@@ -1010,11 +1239,425 @@ globalThis.fetch = (url, opts) => {
     await enable([], 400);
   }
 
-  const verdict = failures.length === 0 ? "PASS" : "FAIL";
-  document.getElementById("out").textContent =
-    `RESULT ${verdict} ${pass} passed ${failures.length} failed\n` +
-    failures.map((f) => `FAILURE ${f}`).join("\n");
-})();
+  /**
+   * The chained viewer, driven through the real apply.js.
+   *
+   * Nothing here is visible to the engine suite: the engine decides whether a
+   * response is playable, and this decides what the reader is looking at when
+   * it is not. The media urls are on Instagram's CDN because the engine refuses
+   * every other host; test/drive-apply.py points that host at a socket that
+   * accepts and never answers, so no media loads or fails on its own and the
+   * page says which of the two happened.
+   */
+  {
+    //: The shipped numbers, not copies of them.
+    const SEEN_DWELL = E.STORY_SEEN_DWELL_MS;
+    const VIEWER_TIMEOUT = E.STORY_TIMEOUT_MS;
+    const left = [];
+    globalThis.UTA_LEAVE_HOOK = (path) => left.push(path);
+    /* This page must not navigate, and it must still be able to tell whether
+     * the viewer intercepted the click. A bubble-phase listener on the document
+     * runs AFTER the link's own handler, so `defaultPrevented` here is the
+     * viewer's answer, and the preventDefault that follows is only the page
+     * keeping itself alive. */
+    const clicks = [];
+    document.addEventListener("click", (ev) => {
+      const link = ev.target instanceof Element ? ev.target.closest("a") : null;
+      if (!link) return;
+      clicks.push({ href: link.getAttribute("href"), prevented: ev.defaultPrevented });
+      ev.preventDefault();
+    });
+
+    const viewer = () => document.querySelector("[data-uta-viewer]");
+    const vstate = () => {
+      try {
+        return JSON.parse(document.documentElement.getAttribute("data-uta-viewer-state") || "{}");
+      } catch {
+        return {};
+      }
+    };
+    const stageOf = () => viewer() && viewer().querySelector("[data-uta-stage]");
+    const btn = (name) =>
+      viewer() && viewer().querySelector(`[data-uta-viewer-btn="${name}"]`);
+    const bars = () =>
+      [...(viewer() ? viewer().querySelectorAll("[data-uta-seg]") : [])]
+        .map((b) => b.getAttribute("data-uta-seg"))
+        .join(",");
+    const media = () => stageOf() && stageOf().querySelector("img,video");
+    /* The media's own signal, which is the only thing the viewer starts its
+     * clock on. A segment that never renders never writes and never advances,
+     * and that is the difference this dispatch controls. */
+    const render = async () => {
+      const el = media();
+      if (el) el.dispatchEvent(new Event(el.tagName === "VIDEO" ? "loadeddata" : "load"));
+      await sleep(60);
+    };
+    const breakMedia = async () => {
+      const el = media();
+      if (el) el.dispatchEvent(new Event("error"));
+      await sleep(120);
+    };
+    const bodyOf = (f) => new URLSearchParams(String((f.opts && f.opts.body) || ""));
+    const gql = (path, docId) =>
+      globalThis.UTA_FETCHES.filter(
+        (f) => f.url === path && bodyOf(f).get("doc_id") === docId);
+    const SEEN_DOC = "26234228992942885";
+    const GALLERY_DOC = "39989351314045574";
+    const seenCalls = () => gql("/gql/ok", SEEN_DOC);
+    const linksOf = (id) => [...document.querySelectorAll(`[data-uta-stories="${id}"] a`)];
+    const clearLeft = () => {
+      left.length = 0;
+      document.documentElement.removeAttribute("data-uta-viewer-left");
+    };
+
+    stage.innerHTML = `
+      <div id="storyfeed">
+        <div class="wrap"><article id="v1">first post</article></div>
+      </div>`;
+
+    /* ---- the row, with pictures in it ---- */
+    globalThis.UTA_FETCHES.length = 0;
+    await enable(["row_viewer"], 800);
+    const shown = linksOf("row_viewer");
+    check("viewer: the row drew the two unmuted accounts", shown.length === 2,
+      `${shown.length} avatars`);
+    check("viewer: the muted account is not in the row",
+      !document.querySelector('[data-uta-stories="row_viewer"]').textContent
+        .includes("92ndstreety"));
+    check("viewer: every ring carries its picture",
+      shown.every((a) => a.querySelector("[data-uta-avatar]")
+        .getAttribute("data-uta-avatar") === "ok"));
+    check("viewer: the picture is the url the payload gave, on Instagram's CDN",
+      shown[0].querySelector("img").src ===
+        "https://scontent-lga3-3.cdninstagram.com/v/avatar-gelae_belae.jpg",
+      shown[0].querySelector("img").src);
+
+    /* An avatar that 404s. The letter underneath was always there, so the
+     * failure costs the picture and nothing else. */
+    {
+      const img = shown[1].querySelector("img");
+      img.dispatchEvent(new Event("error"));
+      await sleep(40);
+      const ring = shown[1].querySelector("[data-uta-avatar]");
+      check("avatar: a picture that fails to load says so",
+        ring.getAttribute("data-uta-avatar") === "failed",
+        ring.getAttribute("data-uta-avatar"));
+      check("avatar: the broken element is gone", !shown[1].querySelector("img"));
+      check("avatar: and the letter is what is left, not a hole",
+        ring.textContent === "W", JSON.stringify(ring.textContent));
+      check("avatar: the name is untouched by it",
+        shown[1].querySelector("[data-uta-story-name]").textContent === "wwake");
+      check("avatar: and the link still reaches the story the old way",
+        shown[1].getAttribute("href") === "/stories/wwake/");
+    }
+
+    /* ---- opening it, with a press the reader could have made ---- */
+    globalThis.UTA_FETCHES.length = 0;
+    clicks.length = 0;
+    await pressAt(shown[0]);
+    await sleep(200);
+    check("viewer: a press on an avatar opens a viewer on the feed", !!viewer(),
+      JSON.stringify(vstate()));
+    check("viewer: and the navigation the link would have made did not happen",
+      clicks.length === 1 && clicks[0].prevented === true, JSON.stringify(clicks));
+    check("viewer: nothing navigated", left.length === 0, left.join(","));
+    check("viewer: it is a modal dialog, named",
+      viewer().getAttribute("role") === "dialog" &&
+        viewer().getAttribute("aria-modal") === "true" &&
+        viewer().getAttribute("aria-label") === "Stories");
+
+    const ask = gql("/gql/ok", GALLERY_DOC);
+    check("viewer: one gallery request was made", ask.length === 1, `${ask.length}`);
+    check("viewer: it is a POST to the path the rule names",
+      ask[0].opts.method === "POST" && ask[0].url === "/gql/ok");
+    check("viewer: with the reader's own session on the cookie jar",
+      ask[0].opts.credentials === "include");
+    check("viewer: the doc_id came from the rule file",
+      bodyOf(ask[0]).get("doc_id") === GALLERY_DOC);
+    check("viewer: it asks for the account that was pressed, by reel id",
+      JSON.parse(bodyOf(ask[0]).get("variables")).reel_ids_arr[0] === "900",
+      bodyOf(ask[0]).get("variables"));
+    check("viewer: the variable the server requires is sent",
+      JSON.parse(bodyOf(ask[0]).get("variables"))
+        .__relay_internal__pv__provider === true,
+      "without it the server answers with a reel whose items are empty");
+    check("viewer: the fb_dtsg token is read off the page the reader is on",
+      bodyOf(ask[0]).get("fb_dtsg") === globalThis.UTA_DTSG,
+      bodyOf(ask[0]).get("fb_dtsg"));
+
+    /* ---- segments, and the progress the reader reads them by ---- */
+    check("viewer: it says it is loading before anything has rendered",
+      vstate().state === "loading", JSON.stringify(vstate()));
+    await render();
+    check("viewer: a rendered segment is playing", vstate().state === "playing",
+      JSON.stringify(vstate()));
+    check("viewer: there is one indicator per segment", bars() === "current,todo,todo",
+      bars());
+    check("viewer: the account's name is on it",
+      viewer().textContent.includes("gelae_belae"));
+
+    /* A tap on the media advances, which is how the native viewer behaves. */
+    stageOf().click();
+    await sleep(60);
+    check("viewer: a tap advances within the account", bars() === "done,current,todo",
+      bars());
+    check("viewer: and the segment is the second one", vstate().seg === 1, String(vstate().seg));
+    await render();
+    key(document, "ArrowRight");
+    await sleep(60);
+    check("viewer: ArrowRight advances too", vstate().seg === 2, String(vstate().seg));
+    check("viewer: the indicators keep up", bars() === "done,done,current", bars());
+    await render();
+
+    /* ---- the chain ---- */
+    key(document, "ArrowRight");
+    await sleep(250);
+    check("viewer: past the last segment it chains to the next account",
+      vstate().username === "wwake", JSON.stringify(vstate()));
+    check("viewer: in the row's own order, which is the tray's",
+      JSON.parse(bodyOf(gql("/gql/ok", GALLERY_DOC)[1]).get("variables"))
+        .reel_ids_arr[0] === "901");
+    check("viewer: and it is still the same viewer, not a navigation",
+      !!viewer() && left.length === 0);
+    check("viewer: the next account's segments are its own", bars() === "current", bars());
+
+    /* ---- media starts muted ---- */
+    check("viewer: a video is what the second account has",
+      media() && media().tagName === "VIDEO", media() && media().tagName);
+    check("viewer: and it starts muted", media().muted === true,
+      "this extension's premise is that media does not start making noise at you");
+    check("viewer: the reader is offered an unmute",
+      btn("sound") && btn("sound").textContent === "Unmute", btn("sound") &&
+      btn("sound").textContent);
+    btn("sound").click();
+    await sleep(40);
+    check("viewer: pressing it unmutes the media", media().muted === false);
+    check("viewer: and the control now offers the other direction",
+      btn("sound").textContent === "Mute");
+    btn("sound").click();
+    await sleep(40);
+    check("viewer: and back", media().muted === true && vstate().muted === true);
+
+    /* ---- back, pause, close ---- */
+    await render();
+    key(document, "ArrowLeft");
+    await sleep(250);
+    check("viewer: ArrowLeft at the first segment goes back an account",
+      vstate().username === "gelae_belae", JSON.stringify(vstate()));
+    await render();
+    stageOf().click();
+    await sleep(60);
+    await render();
+    key(document, "ArrowLeft");
+    await sleep(80);
+    check("viewer: and within an account it goes back a segment",
+      vstate().seg === 0 && vstate().username === "gelae_belae", JSON.stringify(vstate()));
+    await render();
+
+    check("viewer: it is playing before the pause", vstate().paused === false);
+    btn("pause").click();
+    await sleep(40);
+    check("viewer: pause holds it", vstate().paused === true, JSON.stringify(vstate()));
+    check("viewer: and the control says how to resume", btn("pause").textContent === "Play");
+    const heldAt = vstate().seg;
+    await sleep(600);
+    check("viewer: a paused segment does not advance on its own",
+      vstate().seg === heldAt, `${heldAt} -> ${vstate().seg}`);
+    btn("pause").click();
+    await sleep(40);
+    check("viewer: and it resumes", vstate().paused === false);
+
+    key(document, "Escape");
+    await sleep(80);
+    check("viewer: Escape closes it", !viewer());
+    check("viewer: and says so", vstate().state === "closed", JSON.stringify(vstate()));
+    check("viewer: closing is not a navigation", left.length === 0, left.join(","));
+    check("viewer: focus goes back to the avatar that opened it",
+      document.activeElement === shown[0],
+      document.activeElement && document.activeElement.tagName);
+
+    linksOf("row_viewer")[0].click();
+    await sleep(250);
+    await render();
+    check("viewer: the close control opens and closes it too", !!viewer());
+    btn("close").click();
+    await sleep(60);
+    check("viewer: pressing Close closes it", !viewer());
+
+    /* ---- the end of the chain is the end, not a wrap-around ---- */
+    linksOf("row_viewer")[1].click();
+    await sleep(250);
+    await render();
+    check("viewer: opened on the last account in the row",
+      vstate().username === "wwake", JSON.stringify(vstate()));
+    key(document, "ArrowRight");
+    await sleep(120);
+    check("viewer: past the last segment of the last account it closes", !viewer());
+    check("viewer: it never reaches the muted account",
+      !left.some((p) => p.includes("92ndstreety")) && left.length === 0,
+      "muted is filtered once, upstream of both the row and the chain");
+
+    /* ---- the write: off unless the reader switched it on ---- */
+    globalThis.UTA_FETCHES.length = 0;
+    linksOf("row_viewer")[0].click();
+    await sleep(250);
+    await render();
+    check("write: the viewer says the write is off",
+      vstate().seenWrite === false, JSON.stringify(vstate()));
+    await sleep(SEEN_DWELL + 300);
+    check("write: nothing is written with the switch off",
+      seenCalls().length === 0, `${seenCalls().length} write(s)`);
+    check("write: and the story still played", vstate().state === "playing",
+      JSON.stringify(vstate()));
+    key(document, "Escape");
+    await sleep(60);
+
+    /* ---- the write: on, once, and only for what was watched ---- */
+    await enable(["row_viewer", "seen_write"], 700);
+    globalThis.UTA_FETCHES.length = 0;
+    linksOf("row_viewer")[0].click();
+    await sleep(250);
+    check("write: the viewer says the write is on", vstate().seenWrite === true,
+      JSON.stringify(vstate()));
+    check("write: nothing is written before the segment has rendered",
+      seenCalls().length === 0, `${seenCalls().length} write(s)`);
+    await render();
+    check("write: nor the instant it renders", seenCalls().length === 0,
+      "a segment the reader is already pressing past must not be written");
+    await sleep(SEEN_DWELL + 300);
+    check("write: a segment that rendered and stayed is written once",
+      seenCalls().length === 1, `${seenCalls().length} write(s)`);
+    {
+      const sent = JSON.parse(bodyOf(seenCalls()[0]).get("variables"));
+      check("write: it names the reel, the media and the owner",
+        sent.reelId === "900" && sent.reelMediaId === "1" && sent.reelMediaOwnerId === "900",
+        JSON.stringify(sent));
+      check("write: it sends the segment's own timestamp",
+        sent.reelMediaTakenAt === 1795371337, String(sent.reelMediaTakenAt));
+      check("write: and when it was watched",
+        Number.isInteger(sent.viewSeenAt) && sent.viewSeenAt > 1700000000,
+        String(sent.viewSeenAt));
+      check("write: the doc_id came from the rule file",
+        bodyOf(seenCalls()[0]).get("doc_id") === SEEN_DOC);
+      check("write: nothing else is sent with it",
+        [...bodyOf(seenCalls()[0]).keys()].sort().join(",") ===
+          "__a,__comet_req,doc_id,fb_api_caller_class,fb_api_req_friendly_name," +
+          "fb_dtsg,server_timestamps,variables",
+        [...bodyOf(seenCalls()[0]).keys()].sort().join(","));
+    }
+    await sleep(100);
+    check("write: a segment is not written twice while it is still on screen",
+      seenCalls().length === 1, `${seenCalls().length} write(s)`);
+
+    /* Skipped past before it rendered: the one case the write must never make. */
+    key(document, "ArrowRight");
+    await sleep(80);
+    key(document, "ArrowRight");
+    await sleep(SEEN_DWELL + 300);
+    check("write: a segment skipped past before it rendered is never written",
+      seenCalls().length === 1,
+      `${seenCalls().length} write(s) — the second segment was never on screen`);
+    await render();
+    await sleep(SEEN_DWELL + 300);
+    check("write: the segment that did render is written",
+      seenCalls().length === 2, `${seenCalls().length} write(s)`);
+    check("write: and it is the third segment, not the skipped one",
+      JSON.parse(bodyOf(seenCalls()[1]).get("variables")).reelMediaId === "3",
+      bodyOf(seenCalls()[1]).get("variables"));
+
+    // Coming back to a segment already written does not write it again.
+    key(document, "ArrowLeft");
+    await sleep(80);
+    await render();
+    await sleep(SEEN_DWELL + 300);
+    check("write: returning to a written segment writes nothing further",
+      seenCalls().length === 2, `${seenCalls().length} write(s)`);
+    key(document, "Escape");
+    await sleep(60);
+
+    /* ---- the fail-open paths, which are the point of the round ---- */
+
+    // The media itself. An expired story's url 404s, and a 404 is a black screen.
+    clearLeft();
+    linksOf("row_viewer")[0].click();
+    await sleep(250);
+    await breakMedia();
+    check("fail open: media that will not load does not leave a black screen",
+      !viewer(), "the viewer must not stay open with nothing in it");
+    check("fail open: the reader is sent to the story the old way",
+      left.join(",") === "/stories/gelae_belae/", left.join(","));
+    check("fail open: and the destination is recorded where a check can read it",
+      document.documentElement.getAttribute("data-uta-viewer-left") ===
+        "/stories/gelae_belae/");
+
+    // A doc_id of the right shape that the server no longer answers.
+    clearLeft();
+    await enable(["row_stale"], 700);
+    globalThis.UTA_FETCHES.length = 0;
+    linksOf("row_stale")[0].click();
+    await sleep(400);
+    check("fail open: a stale doc_id was still tried", gql("/gql/stale", "11111111111111111")
+      .length === 1, `${gql("/gql/stale", "11111111111111111").length} request(s)`);
+    check("fail open: a response carrying errors and no data opens no viewer", !viewer());
+    check("fail open: and the reader reaches the story anyway",
+      left.join(",") === "/stories/gelae_belae/", left.join(","));
+
+    // A 200 whose reel carries no items, which a missing variable produces.
+    clearLeft();
+    await enable(["row_noitems"], 700);
+    linksOf("row_noitems")[0].click();
+    await sleep(400);
+    check("fail open: a reel with no items opens no viewer", !viewer(),
+      "measured: this is what a missing required variable returns, with HTTP 200");
+    check("fail open: the reader is sent to the story",
+      left.join(",") === "/stories/gelae_belae/", left.join(","));
+
+    /* A doc_id that is not a doc_id at all. Nothing is sent, nothing is
+     * intercepted, and the row is the row of links it has always been. */
+    clearLeft();
+    await enable(["row_rotted"], 700);
+    globalThis.UTA_FETCHES.length = 0;
+    clicks.length = 0;
+    linksOf("row_rotted")[0].click();
+    await sleep(300);
+    check("fail open: an unusable doc_id opens no viewer", !viewer());
+    check("fail open: the click is not intercepted at all",
+      clicks.length === 1 && clicks[0].prevented === false, JSON.stringify(clicks));
+    check("fail open: so the reader's own link takes them to the story",
+      clicks[0].href === "/stories/gelae_belae/", JSON.stringify(clicks));
+    check("fail open: and nothing was asked of the site",
+      globalThis.UTA_FETCHES.length === 0,
+      globalThis.UTA_FETCHES.map((f) => f.url).join(","));
+
+    /* The media that never answers at all, which is what a rate limit and a
+     * dead CDN both look like from here. This is the only case that waits out
+     * the viewer's own timeout. */
+    clearLeft();
+    await enable(["row_viewer"], 700);
+    linksOf("row_viewer")[0].click();
+    await sleep(300);
+    check("fail open: the viewer is open while the media is still coming", !!viewer(),
+      JSON.stringify(vstate()));
+    await sleep(VIEWER_TIMEOUT + 600);
+    check("fail open: media that never arrives times out rather than hanging",
+      !viewer(), JSON.stringify(vstate()));
+    check("fail open: and the reader is sent to the story",
+      left.join(",") === "/stories/gelae_belae/", left.join(","));
+
+    await enable([], 400);
+    check("viewer: switching the control off takes the viewer with it", !viewer());
+    check("viewer: and clears what it published",
+      !document.documentElement.hasAttribute("data-uta-viewer-state"));
+    globalThis.UTA_LEAVE_HOOK = null;
+  }
+
+
+  report();
+})().catch((err) => {
+  /* A throw used to be a page that never reported, which the driver can only
+   * read as a timeout. It is a failure, and it has to say where. */
+  globalThis.UTA_SUITE_FAILED(`the suite threw: ${(err && err.stack) || err}`);
+});
 </script>
 </body>
 </html>

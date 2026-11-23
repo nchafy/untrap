@@ -1077,9 +1077,239 @@ function storiesFromTray(payload) {
       name: typeof user.full_name === "string" ? user.full_name.trim() : "",
       unseen: latest > seen,
       href: `/stories/${username}/`,
+      /* The reel id the viewer asks for, and the avatar the row draws. Both are
+       * optional: an entry missing either still belongs in the row, because the
+       * link to /stories/<username>/ works without them. A missing pk costs
+       * that one account the in-page viewer, a missing avatar costs it the
+       * picture — neither costs the reader the story. */
+      pk: /^\d{1,25}$/.test(String(user.pk || "")) ? String(user.pk) : "",
+      avatar: igMediaUrl(user.profile_pic_url),
     });
   }
   return out;
+}
+
+/* ---------------- the viewer's two queries ----------------
+ *
+ * Measured 2026-11-22 from the extension's own ISOLATED content-script world on
+ * /?variant=following (tools/uat/scratch_gql_ablate.py, scratch_gql_min.py) and
+ * captured from the native viewer's own traffic (scratch_gql_capture.py):
+ *
+ *   POST /api/graphql, form-encoded, doc_id 39989351314045574
+ *   (PolarisStoriesV3ReelPageStandaloneQuery) with
+ *   variables = {reel_ids_arr:[pk], __relay_internal__pv__…relayprovider:true}
+ *   -> 200, 129,168 bytes, data.xdt_api__v1__feed__reels_media.reels_media[0].items
+ *
+ * Field ablation, one field dropped per call: av, __user, __a, __comet_req,
+ * fb_api_caller_class, server_timestamps and fb_api_req_friendly_name are all
+ * optional — 9 items came back without each of them. Two things are not:
+ * `fb_dtsg`, whose absence or staleness returns error 1357004 in 249 bytes, and
+ * the relay provider variable, whose absence returns
+ * missing_required_variable_value with a reel whose `items` is EMPTY — a 200
+ * that parses and carries no media, which is why an empty segment list has to
+ * be read as a failure and not as a story with nothing in it.
+ *
+ * doc_id 41115181571413845 (…GalleryPaginationQuery) is NOT interchangeable: it
+ * answers these variables with missing_required_variable_value. The standalone
+ * query is the one that takes a reel id.
+ */
+
+//: Where story media is served from. Both hosts were measured on live payloads:
+//: avatars on scontent-*.cdninstagram.com, story photos and video on
+//: scontent-<pop>-<n>.cdninstagram.com. fbcdn.net is the same CDN under
+//: Meta's other name and appears in video_dash_manifest urls.
+const IG_MEDIA_HOSTS = /(?:^|\.)(?:cdninstagram\.com|fbcdn\.net)$/;
+
+/**
+ * A media url this extension will put in a `src`, or null.
+ *
+ * The urls come out of a JSON response, so the host cannot be assumed: a
+ * payload that changed shape — or a response that is not the one measured —
+ * must not be able to point the reader's browser at an arbitrary origin. https
+ * only, and only Instagram's own CDN. Everything that fails here degrades to
+ * the navigation the row has always offered.
+ */
+function igMediaUrl(url) {
+  if (typeof url !== "string" || !url) return "";
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "";
+  }
+  if (parsed.protocol !== "https:") return "";
+  if (!IG_MEDIA_HOSTS.test(parsed.hostname)) return "";
+  return parsed.href;
+}
+
+/**
+ * A doc_id from the rule file, or null.
+ *
+ * These rotate, and the reader has to be able to paste a new one into
+ * rules/instagram.json without touching code. A rule file is editable, so what
+ * arrives here is validated rather than trusted: a digit string of a plausible
+ * length, and nothing else. Anything else disables the viewer — which leaves
+ * the row's links, so the reader still reaches the story.
+ */
+function docId(value) {
+  const id = typeof value === "number" ? String(value) : value;
+  if (typeof id !== "string") return null;
+  const trimmed = id.trim();
+  return /^\d{8,32}$/.test(trimmed) ? trimmed : null;
+}
+
+/**
+ * The viewer config a stories-row rule asks for, or null when it cannot run.
+ *
+ * One place decides whether the in-page viewer is possible at all, so the click
+ * handler has a single question to ask. null means every avatar is left as the
+ * plain link it was: no interception, no black screen, and the reader lands on
+ * /stories/<username>/ exactly as they did before this round.
+ */
+function storiesViewer(rule) {
+  const viewer = rule && rule.viewer;
+  if (!viewer || typeof viewer !== "object") return null;
+  const graphql = sameOriginPath(viewer.graphql);
+  const gallery = docId(viewer.galleryDocId);
+  if (!graphql || !gallery) return null;
+  /* The seen doc_id is allowed to be absent or rotted without costing the
+   * reader the viewer. It is the only write, and a viewer that cannot write is
+   * the lesser loss. */
+  const seen = docId(viewer.seenDocId);
+  return {
+    graphql,
+    galleryDocId: gallery,
+    seenDocId: seen,
+    galleryName: typeof viewer.galleryName === "string" ? viewer.galleryName : "",
+    seenName: typeof viewer.seenName === "string" ? viewer.seenName : "",
+    //: The variable the server requires and the ablation found. Held in the
+    //: rule beside the doc_id it travels with, because the two rotate together.
+    providerVar: typeof viewer.providerVar === "string" ? viewer.providerVar : "",
+    seenWrite: !!rule.seenWrite,
+  };
+}
+
+/* The viewer's two clocks. They live here, beside the shape rules they belong
+ * to, because the behaviour layer is not the only consumer: a check that
+ * hardcoded either of them would pass while the shipped number drifted. */
+//: How long a segment is given to show something before the reader is sent to
+//: Instagram's own story page instead. A gallery response was measured at
+//: 107-221 ms (tools/uat/scratch_gql_min.py); this is slack, not a budget.
+const STORY_TIMEOUT_MS = 8000;
+/* How long a segment must stay on screen, after it has rendered, before the
+ * seen write fires. A story the reader skipped past must not be written, and
+ * "rendered" alone does not distinguish the two: the first frame can land while
+ * the reader is already pressing on. */
+const STORY_SEEN_DWELL_MS = 900;
+
+//: An image has no duration of its own. Instagram's own viewer holds a photo
+//: for about five seconds, and this is the one number the response cannot give.
+const STORY_IMAGE_MS = 5000;
+//: A video shorter than this is held open anyway, so a one-second clip is not a
+//: flicker; longer than this is cut, so a mis-reported duration cannot strand
+//: the reader on one segment.
+const STORY_MIN_MS = 1200;
+const STORY_MAX_MS = 60000;
+
+/**
+ * The segments of one reel, or null when the response cannot be played.
+ *
+ * null is the fail-open signal and every caller treats it the same way: say why
+ * once, then navigate to /stories/<username>/, which is what worked before any
+ * of this existed. The reader is never left looking at a black screen.
+ *
+ * The shapes that must come back null, each of them a 200 measured live:
+ * a rotted doc_id (`{errors:[…]}` with no `data`), a missing required variable
+ * (`data` present, `items` empty), an expired story (every item past
+ * `expiring_at`, whose media urls 404), and a payload whose media urls are not
+ * on Instagram's CDN.
+ */
+function storiesFromReel(payload, nowSeconds) {
+  if (!payload || typeof payload !== "object") return null;
+  const data = payload.data;
+  if (!data || typeof data !== "object") return null;
+  const feed = data.xdt_api__v1__feed__reels_media;
+  const reels = feed && typeof feed === "object" ? feed.reels_media : null;
+  if (!Array.isArray(reels) || !reels.length) return null;
+  const reel = reels[0];
+  if (!reel || typeof reel !== "object") return null;
+  if (!Array.isArray(reel.items)) return null;
+
+  const now = Number(nowSeconds) || 0;
+  const out = [];
+  for (const item of reel.items) {
+    if (!item || typeof item !== "object") continue;
+    //: The media id the seen write names. `pk` is the bare id; `id` is
+    //: "<pk>_<ownerPk>", which the mutation does not accept.
+    const mediaPk = /^\d{1,25}$/.test(String(item.pk || ""))
+      ? String(item.pk)
+      : (String(item.id || "").match(/^(\d{1,25})_/) || [])[1] || "";
+    const takenAt = Number(item.taken_at) || 0;
+    const expiring = Number(item.expiring_at) || 0;
+    // An expired segment's url 404s, and a 404 inside the viewer is a black screen.
+    if (now && expiring && expiring <= now) continue;
+
+    const versions = Array.isArray(item.video_versions) ? item.video_versions : [];
+    let kind = "";
+    let url = "";
+    for (const version of versions) {
+      const candidate = igMediaUrl(version && version.url);
+      if (candidate) {
+        kind = "video";
+        url = candidate;
+        break;
+      }
+    }
+    const candidates =
+      item.image_versions2 && Array.isArray(item.image_versions2.candidates)
+        ? item.image_versions2.candidates
+        : [];
+    /* The poster is wanted whether or not this is a video: it is the photo for
+     * a photo segment and the first frame for a video one.
+     *
+     * Candidates arrive widest first — 1206, 1080, 720, 640, 480, 320 measured.
+     * The first one no wider than 1200 is a full-height story on a retina
+     * screen without pulling the original; the widest is the fallback when
+     * every candidate is bigger than that. */
+    let poster = "";
+    for (const candidate of candidates) {
+      const href = igMediaUrl(candidate && candidate.url);
+      if (!href) continue;
+      if (!poster) poster = href;
+      if (Number(candidate.width) <= 1200) {
+        poster = href;
+        break;
+      }
+    }
+    if (!url && poster) {
+      kind = "image";
+      url = poster;
+    }
+    if (!url) continue;
+
+    const seconds = Number(item.video_duration);
+    const ms =
+      kind === "video" && seconds > 0
+        ? Math.min(STORY_MAX_MS, Math.max(STORY_MIN_MS, Math.round(seconds * 1000)))
+        : STORY_IMAGE_MS;
+    out.push({
+      mediaPk,
+      kind,
+      url,
+      poster: kind === "video" ? poster : "",
+      ms,
+      takenAt,
+      alt: typeof item.accessibility_caption === "string" ? item.accessibility_caption : "",
+    });
+  }
+  /* An empty list is NOT an empty story. Measured: dropping one required
+   * variable returns a 200 whose reel carries `items: []`. Drawing that would
+   * be the black screen this whole path exists to avoid. */
+  if (!out.length) return null;
+  return {
+    reelId: /^\d{1,25}$/.test(String(reel.id || "")) ? String(reel.id) : "",
+    segments: out,
+  };
 }
 
 /**
@@ -1118,6 +1348,16 @@ function behavioursFor(pack, enabled, pathname) {
                 labelCuts: [], storiesRows: [] };
   if (!pack || !Array.isArray(pack.controls)) return out;
 
+  /* The seen write has its own switch, and the switch is a control of its own
+   * rather than a field the reader cannot reach: the options page renders one
+   * row per control, so a separate id is the only kind of switch that arrives
+   * in front of them with its own label. It is read here, before the loop, so
+   * it reaches the row whichever order the two controls sit in the pack. The
+   * doc_ids stay on the row, where the gallery one already lives. */
+  const seenWrite = pack.controls.some(
+    (c) => c && c.seenWrite && enabled[c.id] && controlApplies(c, pathname)
+  );
+
   for (const control of pack.controls) {
     if (!enabled[control.id]) continue;
     if (!controlApplies(control, pathname)) continue;
@@ -1149,7 +1389,12 @@ function behavioursFor(pack, enabled, pathname) {
      * it because the row is drawn into the page and needs an accessible name,
      * and the one place that name is already written is the control. */
     if (control.storiesRow) {
-      out.storiesRows.push({ id: control.id, label: control.label, ...control.storiesRow });
+      out.storiesRows.push({
+        id: control.id,
+        label: control.label,
+        ...control.storiesRow,
+        seenWrite,
+      });
     }
     if (control.hostRedirect) out.hostRedirects.push(control.hostRedirect);
     /* The scopes, not a flag. The swipe guard swallows keys, and the keys it
@@ -1250,6 +1495,15 @@ const UTAEngine = {
   sameOriginPath,
   queryMatches,
   storiesFromTray,
+  storiesFromReel,
+  storiesViewer,
+  igMediaUrl,
+  docId,
+  STORY_IMAGE_MS,
+  STORY_MIN_MS,
+  STORY_MAX_MS,
+  STORY_TIMEOUT_MS,
+  STORY_SEEN_DWELL_MS,
   soleWrapper,
   controlApplies,
   compileCss,

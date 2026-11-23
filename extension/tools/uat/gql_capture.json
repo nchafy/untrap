@@ -1,0 +1,70 @@
+[
+ {
+  "url": "https://www.instagram.com/api/graphql",
+  "method": "POST",
+  "hasPostData": true,
+  "postData": "av=17841446529161887&__d=www&__user=0&__a=1&__req=m&__hs=20780.HYP%3Ainstagram_web_pkg.2.1...0&dpr=2&__ccg=EXCELLENT&__rev=1055826538&__s=ikwkc9%3A7lvqug%3Anjw5ax&__hsi=7711202361660192720&__dyn=7xe5WwlEnwn8yEqxemh0no6u5U4e1ZyUW3qi7UK360CEboG4E1g8hw2nVE4W0qa321Rw8G11wBz81s8hwGxu786a3a1YwBgao6C1uwoE2swlo8od8-U2zxe2GewGw9a361qw8Xxm16wa-10w5NyES1TwVwDwHg2ZwrUK2K2WErwcW269wr84-6o5qdwBwUQp1yU426V89F8uwm8jw4kyVrx60jy7EG3aq11whE984O0XEdoR2U4u1awDwww&__csr=hQ9MogxkTilRsFlilEG2AAJpJYziZL-AlilvJFWkCQJ5bndqN4htFAPdbFltdqTWEiuHvFiRWh7qqmCheBiXWhqGq8yF7BZlhoGanlFOhBJvtsIQln9dhWKu9mFdAJ6CCvRuHCXGHRDP7Gl6mmpa8hp6mqfKuVEBK8mEqBByAu-6Km5FVecG5VUDzUnmm48aWxqCFEiyE-UBHCyVKq9KeBzS4qx6VEWEjwIAVWG7bhQKu2m2emu5oKeF28O5URzaz9d01sq00mBa786206Fpo1hx63S0KQ0LEo844e41ei1DxS14U0a7A3mpS0kG3m0ZKawTCQJ0b5wJykm4EqQ154UB3cgcwcu682I81BwWeEB3cgi0sow4m0JE1dE7eoB2FQro1jE0gyo07t-cw3CUrxm0q602Zu&__hsdp=g4yYI5A9tfqyb8O8x1l8gykWfi5z34Gi2wi42wNgx23GSS5iI9xiu_z5Bxy2h2m5k2TwgS0xScoyQUUw567ayVE88GeJ3VoB8w4m4UcEvwyzEfo5K0xEqwioowwKawGwUwlU9u0li22686qu5U9Uc8a8jw3jU3iw9G0N40qG0gKUe86K1nxu0Xolz80G-04dE5W0B8hwJO0sElw2Coqw4rg7OU1Kk0c-w5CweS1-wyw5nkwbo3no&__hblp=0hU4a1pxi5aAwEhJ7wgEbEswWwNzUyLByUOWWgGax2meypo6hw8K6-ewkDyogGbCJ1KaCDxi-5oG224Q4u8BxKu7-Q6UW7888SewGG48pw8u19xzxWUG2G2y1DwBU4a484e1BwlEC5EowRwMGi5Ugxp0LwEz9EjzEeU3lwRw6xwIACyoeE7q22q1ewh834gK3G1QweW0gKUee1FxS2e2S0Xk58O0je0nK1vyo1zE3dw8-1DwLwhUfo88cE4-4ohwJO16cxG0bExG3G1-wok1cUco1sE4p07vw5uxy0kS1MU729xG4UuwMwyBw9m1Swh582S3K0CS&__sjsp=g4yYIj2Ip2nhmEySikx1l8gykWfi5z34Gi2wi42wNgy5CS5rwGDBUN0hk&__comet_req=7&fb_dtsg=NAfwB1PeWZ-oAta696n3FGxsoDP_laJMxkLv3x4SgrUhZagMFpxuHLg%3A17853828322093762%3A1795114141&jazoest=26375&lsd=HnOyUD_skJVh2k-vrlpG_x&__spin_r=1055826538&__spin_b=trunk&__spin_t=1795404209&__crn=comet.igweb.PolarisFeedRoute&fb_api_caller_class=RelayModern&fb_api_req_friendly_name=PolarisStoriesV3ReelPageStandaloneQuery&server_timestamps=true&variables=%7B%22reel_ids_arr%22%3A%5B%2221379335673%22%5D%2C%22__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider%22%3Atrue%7D&doc_id=39989351314045574",
+  "headers": {
+   "X-IG-App-ID": "936619743392459",
+   "X-FB-LSD": "HnOyUD_skJVh2k-vrlpG_x",
+   "Content-Type": "application/x-www-form-urlencoded",
+   "X-CSRFToken": "iEBfX9Asi2H4Da2SpU3qEI9jChQepcOH",
+   "X-IG-Max-Touch-Points": "0",
+   "X-FB-Friendly-Name": "PolarisStoriesV3ReelPageStandaloneQuery",
+   "X-ASBD-ID": "359341",
+   "X-FB-Entry-Nonce": "WiG10xxU"
+  },
+  "requestId": "63825.476"
+ },
+ {
+  "url": "https://www.instagram.com/api/graphql",
+  "method": "POST",
+  "hasPostData": true,
+  "postData": "av=17841446529161887&__d=www&__user=0&__a=1&__req=p&__hs=20780.HYP%3Ainstagram_web_pkg.2.1...0&dpr=2&__ccg=EXCELLENT&__rev=1055826538&__s=ikwkc9%3A7lvqug%3Anjw5ax&__hsi=7711202361660192720&__dyn=7xe5WwlEnwn8yEqxemh0no6u5U4e1ZyUW3qi7UK360CEboG4E1g8hw2nVE4W0qa321Rw8G11wBz81s8hwGxu786a3a1YwBgao6C1uwoE2swlo8od8-U2zxe2GewGw9a361qw8Xxm16wa-10w51wLyES1TwVwDwHg2ZwrUK2K2WErwZg2fwxyo6O1fxC1mzo9oed6goK10xKi2qi7E5y4UrwfybBK4o1e8uyEcFE4616wAwj83KwRyrgK17wiE9U88&__csr=hQ9MogxkTilRsFlilEG2AAJpJYziZL-AlilvJFWkCQJ5bndqN4htFAPFbFltdqTWEiuHvFiRWh7qqmCheBiXWhqGq8yF7BZlhoGanlFOhBJvtsIQl99dhWKu9mFdAJ6CGTZnGVKWGZpYNZ5hBBCiy4mhBCzXDKq9ry5G6FpoF7LxHBxqujzaxuu9Wz8nmm48auEmFGq4EGfLDqVFXCVkqAFoymfp8OEhKqeG4U-mfCAVWG7bhQKu2mezV9pUlyUWA8DAxudoOEOjhU0m-w05FixO1ww1Gmm0kohwZwbJ0bW62113x0jAwpUtwhe02ra1HhobVDo1iEdo3SUG3uriQ0Im2S9hoixHg4kjykcN0O0NUowaMw6m3EWykcN185St3oDw55815wbq0jq1PC9gGt6S0kW048C03-G03vicw3CUrxm0q602Zu&__hsdp=g4yYI7_jSEyOcy8gli48BezQxoMXGiQ2cie5wJjqgwhJJx9iI9xiu_z5Bxy2h2m5k2TwgS0xScoyQUUw567ayVE88GeJ3VoB8w4m4UcEvwyzEfo5K0xEqwioowwKawGwUwlU9u0li22686qu5U9Uc8a8jw3jU3iw9G0N40qG0gKUe86K1nxu0Xolz80G-04dE5W0B8hwJO0sElw2Coqw4rg7OU1Kk0c-w5CweS1-wyw5nkwbo3no&__hblp=0hU4a1pxi5aAwEhJ7wgEbEswWwNzUyLByUOWWgGax2meypo6hw8Km5uewkDyueGbCJxGaCGimeLxmawwxd17y9orDx_J1KexO22dzEaGx26o27U4u6e7HyEaEkxe1DwBU4aq9wTyU5K9AwkoC5GzaBwRwMGi5QfK4A2-2ychoOqewXyE36K3m0M83wwIACyoeE7q22q1ewh834gK3G1QweW0gKUee1FxS2e2S0Xk58O0je0nK1vyo1tUmwcS0zU6u2-17wZwwwOwjUhx62T84oO6E1IU1d8qwWwvE650je360hq1rwhA0W83Sw5uxy0kS3K3jws8C6EjxW322am0Bo7q14kwboeU2ro&__sjsp=g4yYIj2IfZ5qyb8O8x1l8gykWfi5z3KFbg8N8Um2RdG49mS4BK2Gunz415g&__comet_req=7&fb_dtsg=NAfwB1PeWZ-oAta696n3FGxsoDP_laJMxkLv3x4SgrUhZagMFpxuHLg%3A17853828322093762%3A1795114141&jazoest=26375&lsd=HnOyUD_skJVh2k-vrlpG_x&__spin_r=1055826538&__spin_b=trunk&__spin_t=1795404209&__crn=comet.igweb.PolarisStoriesV3Route&fb_api_caller_class=RelayModern&fb_api_req_friendly_name=PolarisStoriesV3SeenMutation&server_timestamps=true&variables=%7B%22reelId%22%3A%2221379335673%22%2C%22reelMediaId%22%3A%224036192561428664367%22%2C%22reelMediaOwnerId%22%3A%2221379335673%22%2C%22reelMediaTakenAt%22%3A1795371661%2C%22viewSeenAt%22%3A1795404216%7D&doc_id=26234228992942885",
+  "headers": {
+   "X-IG-App-ID": "936619743392459",
+   "X-FB-LSD": "HnOyUD_skJVh2k-vrlpG_x",
+   "Content-Type": "application/x-www-form-urlencoded",
+   "X-CSRFToken": "iEBfX9Asi2H4Da2SpU3qEI9jChQepcOH",
+   "X-IG-Max-Touch-Points": "0",
+   "X-FB-Friendly-Name": "PolarisStoriesV3SeenMutation",
+   "X-ASBD-ID": "359341",
+   "X-FB-Entry-Nonce": "WiG10xxU"
+  },
+  "requestId": "63825.483"
+ },
+ {
+  "url": "https://www.instagram.com/api/graphql",
+  "method": "POST",
+  "hasPostData": true,
+  "postData": "av=17841446529161887&__d=www&__user=0&__a=1&__req=v&__hs=20780.HYP%3Ainstagram_web_pkg.2.1...0&dpr=2&__ccg=EXCELLENT&__rev=1055826538&__s=ikwkc9%3A7lvqug%3Anjw5ax&__hsi=7711202361660192720&__dyn=7xe5WwlEnwn8yEqxemh0no6u5U4e1ZyUW3qi7UK360CEboG4E1g8hw2nVE4W0qa321Rw8G11wBz81s8hwGxu786a3a1YwBgao6C1uwoE2swlo8od8-U2zxe2GewGw9a361qw8Xxm16wa-10w51wLyES1TwVwDwHg2ZwrUK2K2WErwZg2fwxyo6O1fxC1mzo9oed6goK10xKi2qi7E5y4UrwlE2xyVrx60jy7EG3aq11whE984O0XEdoCQbwhU4G2u22&__csr=hQ9MogxkTilRsFlilEG2AAJpJYziZL-AlilvJFWkCQJ5bndqN4htFAPFbFltdqTWEiuHvFiRWh7qqmCheBiXWhqGq8yF7BZlhoGanlFOhBJvtsIQl99dhWKu9mFdAJ6CGTZnGVKWGZpYNZ5hBBCiy4mhBCzXDKq9ry5G6FpoF7LxHBxqujzaxuu9Wz8nmm48auEmFGq4EGfLDqVFXCVkqAFoymfp8OEhKqeG4U-mfCAVWG7bhQKu2mezV9pUlyUWA8DAxudoOEOjhU0m-w05FixO1ww1Gmm0kohwZwbJ0bW62113x0jAwpUtwhe02ra1HhobVDo1iEdo3SUG3uriQ0Im2S9hoixHg4kjykcN0O0NUowaMw6m3EWykcN185St3oDw55815wbq0jq1PC9gGt6S0kW048C03-G03vicw3CUrxm0q602Zu&__hsdp=g4yYI7_jSEyOcy8gli48BezQxwIXGiQ2cie5wJjqgwhJJx9iI9xiu_z5Bxy2h2m5k2TwgS0xScoyQUUw567ayVE88GeJ3VoB8w4m4UcEvwyzEfo5K0xEqwioowwKawGwUwlU9u0li22686qu5U9Uc8a8jw3jU3iw9G0N40qG0gKUe86K1nxu0Xolz80G-04dE5W0B8hwJO0sElw2Coqw4rg7OU1Kk0c-w5CweS1-wyw5nkwbo3no&__hblp=0hU4a1pxi5aAwEhJ7wgEbEswWwNzUyLByUOWWgGax2meypo6hw8Km5uewkDyueGbCJxGaCGimeLxmawwxd17y9orDx_J1KexO22dzEaGx26o27U4u6e7HyEaEkxe1DwBU4aq9wTyU5K9AwkoC5GzaBwRwMGi5QfK4A2-2ychoOqewXyE36K3m0M83wwIACyoeE7q22q1ewh834gK3G1QweW0gKUee1FxS2e2S0Xk58O0je0nK1vyo1tUmwcS0zU6u2-17wZwwwOwjUhx62T84oO6E1IU1d8qwWwvE650je360hq1rwhA0W83Sw5uxy0kS3K3jws8C6EjxW322am0Bo7q14kwboeU2ro&__sjsp=g4yYIj2IfZ5qyb8O8x1l8gykWfi62PKFbg8N8Um2RdG49mS4BK2Gunz415g&__comet_req=7&fb_dtsg=NAfwB1PeWZ-oAta696n3FGxsoDP_laJMxkLv3x4SgrUhZagMFpxuHLg%3A17853828322093762%3A1795114141&jazoest=26375&lsd=HnOyUD_skJVh2k-vrlpG_x&__spin_r=1055826538&__spin_b=trunk&__spin_t=1795404209&__crn=comet.igweb.PolarisStoriesV3Route&fb_api_caller_class=RelayModern&fb_api_req_friendly_name=PolarisStoriesV3SeenMutation&server_timestamps=true&variables=%7B%22reelId%22%3A%2221379335673%22%2C%22reelMediaId%22%3A%224036192561671785047%22%2C%22reelMediaOwnerId%22%3A%2221379335673%22%2C%22reelMediaTakenAt%22%3A1795371662%2C%22viewSeenAt%22%3A1795404225%7D&doc_id=26234228992942885",
+  "headers": {
+   "X-IG-App-ID": "936619743392459",
+   "X-FB-LSD": "HnOyUD_skJVh2k-vrlpG_x",
+   "Content-Type": "application/x-www-form-urlencoded",
+   "X-CSRFToken": "iEBfX9Asi2H4Da2SpU3qEI9jChQepcOH",
+   "X-IG-Max-Touch-Points": "0",
+   "X-FB-Friendly-Name": "PolarisStoriesV3SeenMutation",
+   "X-ASBD-ID": "359341",
+   "X-FB-Entry-Nonce": "WiG10xxU"
+  },
+  "requestId": "63825.508"
+ },
+ {
+  "url": "https://www.instagram.com/api/graphql",
+  "method": "POST",
+  "hasPostData": true,
+  "postData": "av=17841446529161887&__d=www&__user=0&__a=1&__req=y&__hs=20780.HYP%3Ainstagram_web_pkg.2.1...0&dpr=2&__ccg=EXCELLENT&__rev=1055826538&__s=ikwkc9%3A7lvqug%3Anjw5ax&__hsi=7711202361660192720&__dyn=7xe5WwlEnwn8yEqxemh0no6u5U4e1ZyUW3qi7UK360CEboG4E1g8hw2nVE4W0qa321Rw8G11wBz81s8hwGxu786a3a1YwBgao6C1uwoE2swlo8od8-U2zxe2GewGw9a361qw8Xxm16wa-10w51wLyES1TwVwDwHg2ZwrUK2K2WErwZg2fwxyo6O1fxC1mzo9oed6goK10xKi2qi7E5y4UrwlE2xyVrx60jy7EG3aq11whE984O0XEdoCQbwhU4G2u22&__csr=hQ9MogxkTilRsFlilEG2AAJpJYziZL-AlilvJFWkCQJ5bndqN4htFAPFbFltdqTWEiuHvFiRWh7qqmCheBiXWhqGq8yF7BZlhoGanlFOhBJvtsIQl99dhWKu9mFdAJ6CGTZnGVKWGZpYNZ5hBBCiy4mhBCzXDKq9ry5G6FpoF7LxHBxqujzaxuu9Wz8nmm48auEmFGq4EGfLDqVFXCVkqAFoymfp8OEhKqeG4U-mfCAVWG7bhQKu2mezV9pUlyUWA8DAxudoOEOjhU0m-w05FixO1ww1Gmm0kohwZwbJ0bW62113x0jAwpUtwhe02ra1HhobVDo1iEdo3SUG3uriQ0Im2S9hoixHg4kjykcN0O0NUowaMw6m3EWykcN185St3oDw55815wbq0jq1PC9gGt6S0kW048C03-G03vicw3CUrxm0q602Zu&__hsdp=g4yYI7_jSEyOcy8gli48BezQxwIXGiQ2cie5wJjqgwhJJx9iI9xiu_z5Bxy2h2m5k2TwgS0xScoyQUUw567ayVE88GeJ3VoB8w4m4UcEvwyzEfo5K0xEqwioowwKawGwUwlU9u0li22686qu5U9Uc8a8jw3jU3iw9G0N40qG0gKUe86K1nxu0Xolz80G-04dE5W0B8hwJO0sElw2Coqw4rg7OU1Kk0c-w5CweS1-wyw5nkwbo3no&__hblp=0hU4a1pxi5aAwEhJ7wgEbEswWwNzUyLByUOWWgGax2meypo6hw8Km5uewkDyueGbCJxGaCGimeLxmawwxd17y9orDx_J1KexO22dzEaGx26o27U4u6e7HyEaEkxe1DwBU4aq9wTyU5K9AwkoC5GzaBwRwMGi5QfK4A2-2ychoOqewXyE36K3m0M83wwIACyoeE7q22q1ewh834gK3G1QweW0gKUee1FxS2e2S0Xk58O0je0nK1vyo1tUmwcS0zU6u2-17wZwwwOwjUhx62T84oO6E1IU1d8qwWwvE650je360hq1rwhA0W83Sw5uxy0kS3K3jws8C6EjxW322am0Bo7q14kwboeU2ro&__sjsp=g4yYIj2IfZ5qyb8O8x1l8gykWfi62PKFbg8N8Um2RdG49mS4BK2Gunz415g&__comet_req=7&fb_dtsg=NAfwB1PeWZ-oAta696n3FGxsoDP_laJMxkLv3x4SgrUhZagMFpxuHLg%3A17853828322093762%3A1795114141&jazoest=26375&lsd=HnOyUD_skJVh2k-vrlpG_x&__spin_r=1055826538&__spin_b=trunk&__spin_t=1795404209&__crn=comet.igweb.PolarisStoriesV3Route&fb_api_caller_class=RelayModern&fb_api_req_friendly_name=PolarisStoriesV3SeenMutation&server_timestamps=true&variables=%7B%22reelId%22%3A%2221379335673%22%2C%22reelMediaId%22%3A%224036192562468748152%22%2C%22reelMediaOwnerId%22%3A%2221379335673%22%2C%22reelMediaTakenAt%22%3A1795371663%2C%22viewSeenAt%22%3A1795404231%7D&doc_id=26234228992942885",
+  "headers": {
+   "X-IG-App-ID": "936619743392459",
+   "X-FB-LSD": "HnOyUD_skJVh2k-vrlpG_x",
+   "Content-Type": "application/x-www-form-urlencoded",
+   "X-CSRFToken": "iEBfX9Asi2H4Da2SpU3qEI9jChQepcOH",
+   "X-IG-Max-Touch-Points": "0",
+   "X-FB-Friendly-Name": "PolarisStoriesV3SeenMutation",
+   "X-ASBD-ID": "359341",
+   "X-FB-Entry-Nonce": "WiG10xxU"
+  },
+  "requestId": "63825.514"
+ }
+]

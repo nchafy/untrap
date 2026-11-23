@@ -51,7 +51,7 @@ for (const pack of packs) {
     check(`${pack.app}/${c.id}: tiers is an array`, Array.isArray(c.tiers));
     const actionable = c.selectors?.length || c.nth || c.redirect || c.hostRedirect ||
       c.blockScroll || c.stopAutoplay || c.stopAutoplayNext || c.textHide ||
-      c.pagination || c.ancestorHide || c.labelCut || c.storiesRow;
+      c.pagination || c.ancestorHide || c.labelCut || c.storiesRow || c.seenWrite;
     check(`${pack.app}/${c.id}: does something`, !!actionable);
     for (const p of c.paths || []) {
       let ok = true;
@@ -1479,8 +1479,12 @@ check("query gate: a rule with no query is unconstrained",
     check(`the ${tier} preset leaves the networked control off`, state[control.id] === false,
       "a preset must not switch on the only control that asks a site for anything");
   }
-  check("it says in the options page that it makes a request",
-    typeof control.requests === "string" && /request/i.test(control.requests),
+  /* The sentence both switch UIs render. It has to name the host it contacts:
+   * a reader deciding whether to turn the extension's networked control on is
+   * deciding who gets asked, and "makes a request" does not tell them that. */
+  check("it says in the options page who it asks",
+    typeof control.requests === "string" && /\bAsks\b/.test(control.requests) &&
+      /instagram\.com/.test(control.requests),
     JSON.stringify(control.requests));
   check("its endpoint is same-origin",
     E.sameOriginPath(control.storiesRow.endpoint) === control.storiesRow.endpoint,
@@ -1496,10 +1500,355 @@ check("query gate: a rule with no query is unconstrained",
     b.storiesRows[0].label === control.label);
   check("it is off the behaviour layer on any other path",
     E.behavioursFor(byApp.instagram, { [control.id]: true }, "/explore/").storiesRows.length === 0);
-  check("no other control in any pack makes a request",
-    packs.every((p) => p.controls.every((c) => c.id === control.id || !c.storiesRow && !c.requests)),
-    "the README's account of the network surface names exactly one");
+
+  /* Two controls touch a network now, and the pair is the whole surface
+   * README.md accounts for: the row, which reads, and the write, which is the
+   * only thing this extension has ever sent to a reader's account. A third
+   * would have to come past this line. */
+  const talkers = packs.flatMap((p) =>
+    p.controls.filter((c) => c.requests || c.storiesRow || c.seenWrite).map((c) => `${p.app}/${c.id}`)
+  );
+  check("exactly two controls in the four packs touch a network",
+    talkers.length === 2, talkers.join(","));
+  check("and they are the row and the write, both Instagram's",
+    talkers.join(",") === "instagram/stories_row_following,instagram/stories_seen_write",
+    talkers.join(","));
+  check("every control that touches a network says so where it is switched on",
+    packs.every((p) =>
+      p.controls.every(
+        (c) => !(c.storiesRow || c.seenWrite) || (typeof c.requests === "string" && c.requests.trim())
+      )
+    ),
+    "the options page and the popup both render this field and nothing else");
 }
+
+/* ---------- the write, which is the first one this extension makes ---------- */
+{
+  const pack = byApp.instagram;
+  const row = pack.controls.find((c) => c.id === "stories_row_following");
+  const write = pack.controls.find((c) => c.seenWrite);
+  check("the write has a control of its own", !!write && write.id === "stories_seen_write",
+    "a field inside storiesRow would be a switch the reader cannot reach, because " +
+    "both switch UIs render one row per control");
+  check("the write is in no preset",
+    Array.isArray(write.tiers) && write.tiers.length === 0, JSON.stringify(write.tiers));
+  for (const tier of [...TIER_NAMES, "none"]) {
+    check(`the ${tier} preset leaves the write off`,
+      E.presetState(pack, tier)[write.id] === false);
+  }
+  check("the write's label says what it does",
+    /seen/i.test(write.label), write.label);
+  check("the write's sentence says it writes to the reader's account",
+    /\baccount\b/.test(write.requests) && /\bwrites\b/.test(write.requests),
+    JSON.stringify(write.requests));
+
+  /* Default off is the point. A row with the write switch off plays stories and
+   * tells Instagram nothing; nothing but the reader's own switch turns it on. */
+  const rowOnly = E.behavioursFor(pack, { [row.id]: true }, "/");
+  check("the row alone carries no permission to write",
+    rowOnly.storiesRows[0].seenWrite === false,
+    JSON.stringify(rowOnly.storiesRows[0].seenWrite));
+  const both = E.behavioursFor(pack, { [row.id]: true, [write.id]: true }, "/");
+  check("the reader's own switch is what carries it",
+    both.storiesRows[0].seenWrite === true);
+  check("the write alone draws no row and so can write nothing",
+    E.behavioursFor(pack, { [write.id]: true }, "/").storiesRows.length === 0,
+    "with no row there is no viewer, and the write only fires inside one");
+  check("the write is off the behaviour layer on any other path",
+    E.behavioursFor(pack, { [row.id]: true, [write.id]: true }, "/explore/")
+      .storiesRows.length === 0);
+
+  /* The doc_ids, in the rule file. The reader has to be able to paste a new one
+   * in without a code change, so what arrives is validated rather than
+   * trusted. */
+  const viewer = E.storiesViewer(row.storiesRow);
+  check("the viewer config resolves from the rule file", !!viewer);
+  check("the gallery doc_id is the measured one",
+    viewer.galleryDocId === "39989351314045574",
+    "39989351314045574 answers reel_ids_arr; 41115181571413845 answers it with " +
+    "missing_required_variable_value");
+  check("the seen doc_id is the one captured from the native viewer",
+    viewer.seenDocId === "26234228992942885");
+  check("the required relay variable travels with the doc_id",
+    viewer.providerVar ===
+      "__relay_internal__pv__PolarisCommunityNoteStoriesLabelEnabledrelayprovider",
+    "without it the server returns a reel whose items array is empty");
+  check("the graphql path is same-origin",
+    viewer.graphql === "/api/graphql");
+  check("neither doc_id is written into the code",
+    !fs.readFileSync(path.join(ROOT, "src/content/apply.js"), "utf8")
+      .includes("39989351314045574") &&
+      !fs.readFileSync(path.join(ROOT, "src/shared/engine.js"), "utf8")
+        .includes("26234228992942885"),
+    "they rotate; a doc_id in a source file is a code change the reader cannot make");
+}
+
+/* ---------- doc_id validation ---------- */
+/* A doc_id is pasted in by hand, so surrounding whitespace and a trailing
+ * newline are forgiven — and nothing else is. */
+for (const good of ["39989351314045574", "26234228992942885", " 12345678 ",
+  "39989351314045574\n", 39989351314045574]) {
+  check(`doc_id: ${JSON.stringify(good)} is accepted`, E.docId(good) !== null);
+}
+/* Each of these turns the viewer off rather than being sent. A rule file is an
+ * editable file, and a doc_id is pasted in by hand. */
+for (const bad of ["", null, undefined, {}, [], "abc", "123", "3998935131404557x",
+  "399893513140455740000000000000000", "39989351314045574 OR 1=1", "3998 9351314045574",
+  "0x1234567890", "-39989351314045574", "399893513140455.74", true]) {
+  check(`doc_id: ${JSON.stringify(bad)} is refused`, E.docId(bad) === null);
+}
+check("a non-digit gallery doc_id turns the viewer off, it does not get sent",
+  E.storiesViewer({ viewer: { graphql: "/api/graphql", galleryDocId: "not-a-doc-id" } }) === null,
+  "null here means the avatars stay plain links and the reader still reaches the story");
+check("an off-origin graphql path turns the viewer off",
+  E.storiesViewer({
+    viewer: { graphql: "https://evil.example/graphql", galleryDocId: "39989351314045574" },
+  }) === null);
+check("a rotted SEEN doc_id costs the write, not the viewer",
+  (() => {
+    const cfg = E.storiesViewer({
+      viewer: { graphql: "/api/graphql", galleryDocId: "39989351314045574", seenDocId: "nope" },
+    });
+    return cfg !== null && cfg.seenDocId === null;
+  })(),
+  "a viewer that cannot write is the lesser loss");
+check("a rule with no viewer block runs no viewer",
+  E.storiesViewer({ endpoint: "/api/v1/feed/reels_tray/" }) === null);
+
+/* ---------- the row's avatars ----------
+ *
+ * The row drew names until this round, on the stated ground that
+ * profile_pic_url is on a host that is not instagram.com. It draws faces now,
+ * README.md says so, and these are the fields that carry them.
+ */
+{
+  const got = E.storiesFromTray(measuredPayload());
+  check("avatar: every entry carries the url the ring draws",
+    got.every((s) => /^https:\/\/scontent-lga3-1\.cdninstagram\.com\//.test(s.avatar)),
+    JSON.stringify(got[0]));
+  check("avatar: every entry carries the reel id the viewer asks for",
+    got.every((s) => s.pk === "1"), JSON.stringify(got[0]));
+
+  /* A url from a JSON response is not a url this extension will put in a src.
+   * An entry whose avatar is refused keeps its place in the row behind a
+   * letter: the picture is not what the reader reads. */
+  const hostile = E.storiesFromTray({
+    status: "ok",
+    tray: [
+      trayEntry("off_cdn", false, false,
+        { user: { profile_pic_url: "https://evil.example/a.jpg" } }),
+      trayEntry("plain_http", false, false,
+        { user: { profile_pic_url: "http://scontent.cdninstagram.com/a.jpg" } }),
+      trayEntry("data_uri", false, false,
+        { user: { profile_pic_url: "data:image/svg+xml,<svg onload=alert(1)>" } }),
+      trayEntry("javascript_uri", false, false,
+        { user: { profile_pic_url: "javascript:alert(1)" } }),
+      trayEntry("lookalike", false, false,
+        { user: { profile_pic_url: "https://cdninstagram.com.evil.example/a.jpg" } }),
+      trayEntry("no_pic", false, false, { user: { profile_pic_url: null } }),
+      trayEntry("fbcdn", false, false,
+        { user: { profile_pic_url: "https://scontent.xx.fbcdn.net/v/a.jpg" } }),
+    ],
+  });
+  check("avatar: all seven accounts are still in the row",
+    hostile.length === 7, hostile.map((s) => s.username).join(","));
+  check("avatar: only the one url on Instagram's own CDN over https survives",
+    hostile.filter((s) => s.avatar).map((s) => s.username).join(",") === "fbcdn",
+    hostile.map((s) => `${s.username}=${s.avatar}`).join(" "));
+  check("avatar: a lookalike host is refused",
+    !hostile.find((s) => s.username === "lookalike").avatar,
+    "cdninstagram.com.evil.example ends with evil.example");
+  check("avatar: a data: url is refused",
+    !hostile.find((s) => s.username === "data_uri").avatar);
+  check("avatar: a javascript: url is refused",
+    !hostile.find((s) => s.username === "javascript_uri").avatar);
+
+  const noPk = E.storiesFromTray({
+    status: "ok",
+    tray: [
+      trayEntry("keeper", false, false),
+      trayEntry("no_reel_id", false, false, { user: { pk: null } }),
+      trayEntry("odd_reel_id", false, false, { user: { pk: "1; DROP" } }),
+    ],
+  });
+  check("avatar: an entry with no usable reel id stays in the row",
+    noPk.length === 3, noPk.map((s) => s.username).join(","));
+  check("avatar: but carries no reel id, so nothing is fetched for it",
+    noPk[1].pk === "" && noPk[2].pk === "",
+    "its own link to /stories/<username>/ is what opens it");
+}
+
+/* ---------- media urls ---------- */
+check("media: an Instagram CDN url is accepted",
+  E.igMediaUrl("https://scontent-lga3-3.cdninstagram.com/v/t51/x.mp4") ===
+    "https://scontent-lga3-3.cdninstagram.com/v/t51/x.mp4");
+check("media: fbcdn.net is the same CDN and is accepted",
+  !!E.igMediaUrl("https://scontent.xx.fbcdn.net/v/t51/x.mp4"));
+for (const bad of ["https://evil.example/x.mp4", "http://scontent.cdninstagram.com/x.mp4",
+  "https://cdninstagram.com.evil.example/x.mp4", "https://notcdninstagram.com/x.mp4",
+  "//scontent.cdninstagram.com/x.mp4", "data:video/mp4;base64,AAAA",
+  "javascript:alert(1)", "", null, undefined, 7, {}]) {
+  check(`media: ${JSON.stringify(bad)} is refused`, E.igMediaUrl(bad) === "");
+}
+
+/* ---------- the gallery response ----------
+ *
+ * Every shape below was measured as an HTTP 200 on the live endpoint
+ * (tools/uat/scratch_gql_ablate.py, scratch_gql_min.py), which is why the
+ * status code decides nothing here. null is the fail-open signal and its only
+ * consequence is the navigation the row has always offered.
+ */
+const CDN = "https://scontent-lga3-3.cdninstagram.com";
+const NOW = 1795400000;
+const reelItem = (over = {}) => ({
+  id: "4036192561671785047_21379335673",
+  pk: "4036192561671785047",
+  taken_at: NOW - 3000,
+  expiring_at: NOW + 80000,
+  media_type: 1,
+  image_versions2: {
+    candidates: [
+      { width: 1206, height: 2144, url: CDN + "/v/1206.jpg" },
+      { width: 1080, height: 1920, url: CDN + "/v/1080.jpg" },
+      { width: 720, height: 1280, url: CDN + "/v/720.jpg" },
+    ],
+  },
+  accessibility_caption: "Photo by someone",
+  ...over,
+});
+const reelPayload = (items) => ({
+  data: {
+    xdt_api__v1__feed__reels_media: {
+      reels_media: [{ id: "21379335673", seen: 1, latest_reel_media: 2, items }],
+    },
+    xdt_viewer: {},
+  },
+});
+
+{
+  const video = reelItem({
+    id: "4036192561428664367_21379335673",
+    pk: "4036192561428664367",
+    media_type: 2,
+    video_duration: 20.015,
+    video_versions: [
+      { type: 101, width: 720, url: CDN + "/v/720.mp4" },
+      { type: 102, width: 480, url: CDN + "/v/480.mp4" },
+    ],
+  });
+  const got = E.storiesFromReel(reelPayload([reelItem(), video]), NOW);
+  check("reel: the measured payload parses", !!got && got.segments.length === 2,
+    JSON.stringify(got));
+  check("reel: the reel id comes back for the seen write",
+    got.reelId === "21379335673");
+  check("reel: a photo is a photo", got.segments[0].kind === "image");
+  check("reel: and holds for the one duration the response cannot give",
+    got.segments[0].ms === E.STORY_IMAGE_MS, String(got.segments[0].ms));
+  check("reel: the photo picked is the widest no wider than 1200",
+    got.segments[0].url === CDN + "/v/1080.jpg", got.segments[0].url);
+  check("reel: a video is a video", got.segments[1].kind === "video");
+  check("reel: the first video version is the one played",
+    got.segments[1].url === CDN + "/v/720.mp4", got.segments[1].url);
+  check("reel: a video carries a poster so the first frame is not a hole",
+    got.segments[1].poster === CDN + "/v/1080.jpg", got.segments[1].poster);
+  check("reel: the video's own duration is used",
+    got.segments[1].ms === 20015, String(got.segments[1].ms));
+  check("reel: the media id the write names is the bare pk, not <pk>_<owner>",
+    got.segments[1].mediaPk === "4036192561428664367", got.segments[1].mediaPk);
+  check("reel: taken_at travels with the segment, because the write sends it",
+    got.segments[0].takenAt === NOW - 3000);
+  check("reel: the caption becomes the image's alt text",
+    got.segments[0].alt === "Photo by someone");
+
+  // Both edges of the duration clamp.
+  const clamped = E.storiesFromReel(
+    reelPayload([
+      reelItem({ media_type: 2, video_duration: 0.2,
+                 video_versions: [{ type: 101, url: CDN + "/v/a.mp4" }] }),
+      reelItem({ media_type: 2, video_duration: 600,
+                 video_versions: [{ type: 101, url: CDN + "/v/b.mp4" }] }),
+    ]),
+    NOW
+  );
+  check("reel: a clip shorter than the floor is held open to the floor",
+    clamped.segments[0].ms === E.STORY_MIN_MS, String(clamped.segments[0].ms));
+  check("reel: a duration longer than the ceiling is cut to the ceiling",
+    clamped.segments[1].ms === E.STORY_MAX_MS,
+    "a mis-reported duration must not strand the reader on one segment");
+
+  const widest = E.storiesFromReel(
+    reelPayload([reelItem({
+      image_versions2: { candidates: [{ width: 2048, url: CDN + "/v/2048.jpg" }] },
+    })]),
+    NOW
+  );
+  check("reel: with every candidate over 1200 the widest is used",
+    widest.segments[0].url === CDN + "/v/2048.jpg", widest.segments[0].url);
+
+  const fromId = E.storiesFromReel(
+    reelPayload([reelItem({ pk: null })]), NOW);
+  check("reel: the media id falls back to the prefix of <pk>_<owner>",
+    fromId.segments[0].mediaPk === "4036192561671785047", fromId.segments[0].mediaPk);
+}
+
+/* The fail-open shapes. Each one is a 200 this code must read as unplayable. */
+check("reel: a rotted doc_id answers with errors and no data, which is no reel",
+  E.storiesFromReel({ errors: [{ message: "Exception was thrown" }] }, NOW) === null,
+  "measured: doc_id 11111111111111111 returns 200 with exactly this body");
+check("reel: a missing required variable answers with an EMPTY items array",
+  E.storiesFromReel(reelPayload([]), NOW) === null,
+  "measured: dropping the relay provider variable returns 200 and a reel with no " +
+  "items; drawing that is the black screen this path exists to avoid");
+check("reel: a reel whose items are all expired is no reel",
+  E.storiesFromReel(reelPayload([reelItem({ expiring_at: NOW - 1 })]), NOW) === null,
+  "an expired story's media url 404s");
+check("reel: an item expiring exactly now is expired",
+  E.storiesFromReel(reelPayload([reelItem({ expiring_at: NOW })]), NOW) === null);
+check("reel: an item expiring one second from now is not",
+  !!E.storiesFromReel(reelPayload([reelItem({ expiring_at: NOW + 1 })]), NOW));
+check("reel: media on a host that is not Instagram's is dropped",
+  E.storiesFromReel(
+    reelPayload([reelItem({
+      image_versions2: { candidates: [{ width: 1080, url: "https://evil.example/a.jpg" }] },
+    })]),
+    NOW
+  ) === null,
+  "a changed shape must not be able to point the reader's browser anywhere");
+check("reel: one off-host item does not cost the readable rest",
+  (() => {
+    const got = E.storiesFromReel(
+      reelPayload([
+        reelItem({
+          image_versions2: { candidates: [{ width: 1080, url: "https://evil.example/a.jpg" }] },
+        }),
+        reelItem(),
+      ]),
+      NOW
+    );
+    return got && got.segments.length === 1;
+  })());
+check("reel: an item with neither a photo nor a video is dropped",
+  E.storiesFromReel(reelPayload([reelItem({ image_versions2: null })]), NOW) === null);
+check("reel: no reels_media array is no reel",
+  E.storiesFromReel({ data: { xdt_api__v1__feed__reels_media: {} } }, NOW) === null);
+check("reel: an empty reels_media array is no reel",
+  E.storiesFromReel({ data: { xdt_api__v1__feed__reels_media: { reels_media: [] } } }, NOW)
+    === null);
+check("reel: an html error body is no reel",
+  E.storiesFromReel("<!doctype html>", NOW) === null,
+  "measured: a request missing the comet parameters is answered with the page itself");
+check("reel: null is no reel", E.storiesFromReel(null, NOW) === null);
+check("reel: a reel with no items key is no reel",
+  E.storiesFromReel({
+    data: { xdt_api__v1__feed__reels_media: { reels_media: [{ id: "1" }] } },
+  }, NOW) === null);
+check("reel: with no clock, expiry is not guessed at",
+  (() => {
+    const got = E.storiesFromReel(reelPayload([reelItem({ expiring_at: 1 })]), 0);
+    return !!got && got.segments.length === 1;
+  })(),
+  "a caller with no clock gets the segments; it is the clock that drops them");
+
 
 /* ---------- report ---------- */
 

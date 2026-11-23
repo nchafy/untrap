@@ -38,9 +38,10 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CHROME = os.environ.get(
     "CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-#: The page reports within this; it rebuilds the behaviour layer several times
-#: and each rebuild has to settle.
-PAGE_TIMEOUT = 90.0
+#: The page reports within this; it rebuilds the behaviour layer several times,
+#: each rebuild has to settle, and one case waits out the viewer's 8 s media
+#: timeout.
+PAGE_TIMEOUT = 180.0
 POLL = 0.01
 #: Modifier key: it marks a gesture like any other keydown, and no control in
 #: the suite reads it. Space and the arrows are swallowed by the swipe guard.
@@ -51,7 +52,8 @@ GESTURE_KEY = {"key": "Shift", "code": "ShiftLeft", "windowsVirtualKeyCode": 16,
 def launch(page_url, profile):
     args = [CHROME, "--headless=new", "--disable-gpu", "--no-first-run",
             "--no-default-browser-check", "--remote-debugging-port=0",
-            f"--user-data-dir={profile}", "--window-size=1200,900", page_url]
+            f"--user-data-dir={profile}", "--window-size=1200,900",
+            page_url]
     proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     port_file = pathlib.Path(profile) / "DevToolsActivePort"
     end = time.time() + 30
@@ -149,6 +151,8 @@ def main():
         cdp.emulate_focus(tab)
         served = 0
         last = None
+        progress = None
+        started = time.time()
         end = time.time() + PAGE_TIMEOUT
         while time.time() < end:
             state = tab.evaluate("""
@@ -156,6 +160,7 @@ def main():
                 const d = document.documentElement.dataset;
                 const out = document.getElementById("out");
                 return { press: d.utaPress || null, done: d.utaPressDone || null,
+                         progress: d.utaProgress || null, beat: d.utaBeat || null,
                          text: out ? out.textContent : "" };
               })()
             """)
@@ -172,6 +177,11 @@ def main():
                     return 1
                 return 0 if " PASS " in state["text"] else 1
             request = json.loads(state["press"]) if state["press"] else None
+            if state.get("progress") and state["progress"] != progress:
+                progress = state["progress"]
+                if os.environ.get("UTA_TRACE"):
+                    print("    %6.1fs %s" % (time.time() - started, progress),
+                          file=sys.stderr)
             if request and request["id"] != last and state["done"] != request["id"]:
                 why = serve(tab, request)
                 if why:
@@ -183,8 +193,12 @@ def main():
                 tab.evaluate("document.documentElement.dataset.utaPressDone = %s"
                              % json.dumps(request["id"]))
             time.sleep(POLL)
+        beats = (state or {}).get("beat")
         print(f"  FAILED: {path.name} never reported a result within {PAGE_TIMEOUT:.0f}s "
-              f"({served} presses served)", file=sys.stderr)
+              f"({served} presses served; last check was {progress!r}; "
+              f"the page's own timer ticked {beats} times, so it was "
+              f"{'running and waiting' if beats and int(beats) > 50 else 'not running'})",
+              file=sys.stderr)
         return 1
     finally:
         if proc:
