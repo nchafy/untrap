@@ -1043,7 +1043,21 @@ function storiesFromTray(payload) {
   };
 
   const entries = tray.filter((e) => e && typeof e === "object");
-  if (!entries.some((e) => mutedFlag(e) !== null)) return null;
+  /* How MANY entries can answer "am I muted", not whether any one can.
+   *
+   * `some` accepted a payload in which a single entry still carried the flag
+   * and nineteen had lost it; the per-entry test below then dropped those
+   * nineteen, leaving one name — a row a reader reads as "almost nobody has a
+   * story" rather than as the shape having moved. `every` is the other error:
+   * one odd entry would throw away a row that is otherwise entirely readable,
+   * and an entry that cannot answer is already dropped rather than assumed
+   * unmuted, so one of them costs one name and no privacy.
+   *
+   * Measured, every entry carries it — 20 of 20 on six consecutive calls and
+   * 22 of 22 live — so a minority of unanswerable entries is an oddity to drop
+   * and a majority is the shape having moved. */
+  const answerable = entries.filter((e) => mutedFlag(e) !== null).length;
+  if (!answerable || answerable * 2 < entries.length) return null;
 
   const out = [];
   for (const entry of entries) {

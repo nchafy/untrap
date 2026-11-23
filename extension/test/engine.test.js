@@ -1363,6 +1363,44 @@ const measuredPayload = () => ({
     E.storiesFromTray(trayNoMuteAnywhere) === null,
     "showing everyone is the one outcome the reader ruled out");
 
+  /* A PARTIAL loss of the flag is the likely shape change, and it used to
+   * truncate rather than suppress: the payload was accepted if ANY ONE entry
+   * still carried a flag, and the per-entry test then dropped all the others,
+   * leaving a row of one name that reads as "almost nobody has a story".
+   * Measured, every entry carries it — 20 of 20 on six calls, 22 of 22 live —
+   * so a gap is the shape moving. */
+  const trayOneFlagLeft = {
+    status: "ok",
+    tray: TRAY_MEASURED.map(([u, unseen], i) => {
+      const e = trayEntry(u, unseen, false);
+      if (i > 0) {
+        delete e.muted;
+        delete e.user.friendship_status;
+      }
+      return e;
+    }),
+  };
+  check("tray: one entry still carrying the flag does not vouch for the rest",
+    E.storiesFromTray(trayOneFlagLeft) === null,
+    `got ${JSON.stringify(E.storiesFromTray(trayOneFlagLeft))} — a truncated row reads as "nobody has a story"`);
+
+  const trayOneFlagMissing = {
+    status: "ok",
+    tray: TRAY_MEASURED.map(([u, unseen], i) => {
+      const e = trayEntry(u, unseen, false);
+      if (i === 3) {
+        delete e.muted;
+        delete e.user.friendship_status;
+      }
+      return e;
+    }),
+  };
+  const oneMissing = E.storiesFromTray(trayOneFlagMissing);
+  check("tray: one odd entry is dropped and the readable rest are kept",
+    Array.isArray(oneMissing) && oneMissing.length === TRAY_MEASURED.length - 1,
+    `got ${Array.isArray(oneMissing) ? oneMissing.length : oneMissing} of ` +
+    `${TRAY_MEASURED.length - 1} — one unanswerable entry costs one name, not the row`);
+
   /* Shape changes, each of which must be null rather than [] — the caller
    * draws nothing for both, but only null is a reason to say so in the console. */
   check("tray: a missing tray array is a changed shape",

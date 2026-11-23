@@ -53,7 +53,9 @@ Every control but one works by removing or delaying something the site already s
 
 What it asks, and of whom: one `GET /api/v1/feed/reels_tray/` on `instagram.com`, same origin, from the content script already running on the page you are looking at, carrying your own Instagram session cookie. It is the same request Instagram's own web app makes for itself on the other feed. Once per page load, never retried, never polled — moving around inside the site redraws the row from the answer already in hand rather than asking again. That answer lives in the page's memory and nowhere else: nothing is written to storage, nothing is cached to disk, nothing outlives the tab. Accounts whose stories you have muted are left out, and if the reply ever stops saying who is muted, no row is drawn at all.
 
-Nothing goes to a third party. There is no telemetry, no analytics and no reporting of any kind, in this control or anywhere else. Host permissions are still the four sites and nothing else, and an endpoint in a rule file that carries a host is refused rather than requested, so the destination cannot be moved by editing `rules/instagram.json`. Leave the control off — which is how it ships — and the extension makes no network call whatsoever.
+Nothing goes to a third party. There is no telemetry, no analytics and no reporting of any kind, in this control or anywhere else. Host permissions are still the four sites and nothing else, and an endpoint in a rule file that carries a host is refused rather than requested, so the destination cannot be moved by editing `rules/instagram.json`. Leave the control off — which is how it ships — and nothing here asks the network for anything.
+
+One other thing does reach the network, and it is not this control. **Run sweep**, the diagnostic button on the options page, opens the 23 pages listed as `validateUrls` across the four rule packs, in background tabs, signed in as you, so it can measure whether the shipped selectors still match. It loads those sites and reads the result; it sends nothing anywhere. It happens only when the button is pressed, and never on its own.
 
 ## Editing the rules
 
