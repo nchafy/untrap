@@ -443,6 +443,16 @@ by any space in the selector, and is now a bracket-aware compound walk with a
 
 ## Owed
 
+- **Two checks in `test/apply.test.html` are flaky, at about 1 run in 6.**
+  "a play the reader asked for is left alone" and "a rebuild does not pause the
+  video the reader started" both reported `pauses=1` on one run and passed the
+  next five (114/0 each time). Both depend on the timing between an injected
+  trusted press and the `play` event that follows it, so the likely cause is the
+  press landing outside the 500ms gesture window under load rather than anything
+  in `apply.js`. This is worth fixing rather than living with: a check that fails
+  when nothing is wrong teaches the reader to re-run until green, which is the
+  same habit that lets a real failure through. Reproduce with
+  `for i in 1 2 3 4 5 6; do python3 -I test/drive-apply.py; done`.
 - **A regression guard for the repair-timer teardown.** Two attempts passed with
   the fix reverted, so they asserted nothing; rather than keep a check that
   cannot fail, the gap is recorded at the site in `test/apply.test.html`. The
