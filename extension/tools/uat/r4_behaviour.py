@@ -1,7 +1,7 @@
 """Round 4: on by default, the hide switch, requests per load, other surfaces.
 
 Requests are counted off CDP `Network.requestWillBeSent` through the recorder
-in scratch_tray_net.py, attached to the tab BEFORE it navigates. The page's own
+`Net` in r4_net.py, attached to the tab BEFORE it navigates. The page's own
 resource timeline cannot answer this: a fetch from the extension's isolated
 world never appears in it.
 
@@ -141,11 +141,22 @@ def main():
     print("== 3. THE HIDE SWITCH ==")
     sw = uta.SW()
     s = sw.defaults()
-    s["enabled"]["hide_stories_tray"] = True
+    #: The stored map is nested per app. Writing enabled["hide_stories_tray"]
+    #: put the key nowhere the content script reads, so the control was never
+    #: on and the arms below measured the DEFAULT configuration while being
+    #: labelled "hide" -- a measurement of the harness, read as the reader's
+    #: one off switch being broken. r4_hide.py is the fuller version of this
+    #: arm; the read-back here must agree before anything is measured.
+    s["enabled"].setdefault("instagram", {})["hide_stories_tray"] = True
     sw.set_settings(s)
-    print("hide_stories_tray stored:",
-          sw.get_settings()["enabled"].get("hide_stories_tray"))
+    stored = (sw.get_settings().get("enabled", {})
+              .get("instagram", {}).get("hide_stories_tray"))
+    print("enabled.instagram.hide_stories_tray stored:", stored)
     sw.close()
+    if stored is not True:
+        raise SystemExit(
+            "hide_stories_tray did not read back true -- refusing to measure "
+            "a hide arm with the control off")
     time.sleep(1.0)
     for i in (1, 2):
         arm("hide rep%s following" % i, FOLLOWING, 16, out)

@@ -18,24 +18,28 @@ import uta  # noqa: E402
 
 EXT = uta.ext_id()
 
+# The packs are fetched, not held on a global: `UTAStore.loadPacks()` is the one
+# loader, and reading a `window.UTAPacks` that never existed reported "no
+# instagram pack" and measured nothing.
 JS = r"""
-(() => {
+(async () => {
   const E = window.UTAEngine;
   if (!E) return { error: "no engine on the options page" };
-  const packs = window.UTAPacks || (window.UTARules && window.UTARules.packs);
-  const pack = (packs && (packs.instagram ||
-    [].concat(packs).find((p) => p && p.app === "instagram"))) || null;
-  if (!pack) return { error: "no instagram pack", keys: Object.keys(window) };
+  const packs = await window.UTAStore.loadPacks();
+  const pack = [].concat(packs).find((p) => p && p.app === "instagram");
+  if (!pack) return { error: "no instagram pack" };
   const on = {};           /* a default install: nothing stored */
   const raw = pack.controls.filter((c) => on[c.id]).length;
   const live = pack.controls.filter((c) => E.isOn(c, on)).length;
   const beh = E.behavioursFor(pack, on, "/");
+  /* What the report itself says, from the one definition the report uses. */
+  const report = window.UTAProbe(pack, "/", on);
   return {
     rawMapCount: raw,
     isOnCount: live,
+    reportEnabledCount: report.enabledCount,
     alwaysOn: pack.controls.filter((c) => c.alwaysOn === true).map((c) => c.id),
     storiesRows: (beh.storiesRows || []).length,
-    probeHasEnabledCount: typeof window.UTAProbe === "object",
   };
 })()
 """

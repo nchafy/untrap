@@ -100,7 +100,8 @@ SUITES = {
         text=True,
         timeout=300,
     ).stdout,
-    "dom": lambda: _dom(),
+    "dom": lambda: _page("test/dom.test.html", regen=True),
+    "probe": lambda: _page("test/probe.test.html"),
     "rules": lambda: subprocess.run(
         [sys.executable, "-I", "tools/check-rules.py"],
         cwd=ROOT,
@@ -111,8 +112,10 @@ SUITES = {
 }
 
 
-def _dom():
-    regen_fixture()
+def _page(rel, regen=False):
+    """A --dump-dom page suite. `regen` for pages that read the rules fixture."""
+    if regen:
+        regen_fixture()
     r = subprocess.run(
         [
             CHROME,
@@ -120,7 +123,7 @@ def _dom():
             "--disable-gpu",
             "--virtual-time-budget=3000",
             "--dump-dom",
-            f"file://{ROOT}/test/dom.test.html",
+            f"file://{ROOT}/{rel}",
         ],
         capture_output=True,
         text=True,
@@ -519,7 +522,8 @@ CASES = [
         replace="      if (!story.avatar) return cell;\n",
         suites=["stories"],
         expect=["an off-host avatar draws the initial instead",
-                "a missing avatar draws the initial too"],
+                "a missing avatar draws the initial too",
+                "a refused host costs the face and keeps the account"],
     ),
     dict(
         name="failed-face-leaves-a-hole",
@@ -566,6 +570,137 @@ CASES = [
         replace="    item: 96,\n    itemHeight: 110,",
         suites=["stories"],
         expect=["item: 90x102, as the native item is"],
+    ),
+    # ---- the spacing between items, and inside one ----
+    # These three were all true while every box was the size the spec gave, so
+    # the suite was 60/60 green with the row visibly unlike the tray it copies.
+    dict(
+        name="items-laid-end-to-end",
+        why="native spaces items 104 apart; at 90 the faces touch",
+        file=APPLY,
+        find="`gap:${STORY.itemGap}px;",
+        replace="`gap:0px;",
+        suites=["stories"],
+        expect=["pitch: 104px from one item to the next",
+                "pitch: 14px of air between two faces"],
+    ),
+    dict(
+        name="avatar-not-offset-from-the-item-top",
+        why="the 4px above the face is what puts the name at 86, flush to the bottom",
+        file=APPLY,
+        find="`margin:${STORY.avatarTop}px 0 ${STORY.faceGap}px`",
+        replace="`margin:0 0 ${STORY.faceGap}px`",
+        suites=["stories"],
+        expect=["vstack: the avatar sits at 4..78 inside the item",
+                "vstack: the name sits at 86..102, flush to the item's bottom",
+                "vstack: and no dead space under the name",
+                "vstack: the air below the face is the avatar cell's own margin"],
+    ),
+    dict(
+        name="no-air-below-the-face",
+        why="the 8px under the face is also the ring's 0.5px of clearance over the name",
+        file=APPLY,
+        find="`margin:${STORY.avatarTop}px 0 ${STORY.faceGap}px`",
+        replace="`margin:${STORY.avatarTop}px 0 0`",
+        suites=["stories"],
+        expect=["vstack: the avatar sits at 4..78 inside the item",
+                "vstack: the name sits at 86..102, flush to the item's bottom",
+                "vstack: 8px of air between the face and the name",
+                "vstack: and no dead space under the name",
+                "vstack: the ring box ends above the name, as the native one does",
+                "vstack: clearing it by the measured 0.5px",
+                "vstack: the air below the face is the avatar cell's own margin"],
+    ),
+    dict(
+        name="name-left-aligned-in-a-fixed-box",
+        why="native's box is shrink-to-fit; a fixed 66px box needs the text centred",
+        file=APPLY,
+        find="white-space:nowrap;text-align:center;margin-top:0;",
+        replace="white-space:nowrap;text-align:start;margin-top:0;",
+        suites=["stories"],
+        expect=["name: a short name's glyph run is centred on the item"],
+    ),
+    dict(
+        name="air-moved-onto-the-name",
+        why="native's name has no margin; the same gap on the name is a different box tree",
+        file=APPLY,
+        find="text-align:center;margin-top:0;",
+        replace="text-align:center;margin-top:8px;",
+        suites=["stories"],
+        #: The avatar does not move: 4+74+8+8+16 overflows the 102 item, so the
+        #: name is what the flex line shrinks, from 16 tall to 8.
+        expect=["vstack: the name carries no margin, as the native name does not",
+                "vstack: the name sits at 86..102, flush to the item's bottom",
+                "vstack: 8px of air between the face and the name",
+                "name: 66x16, as the native name box is"],
+    ),
+    dict(
+        name="seen-name-drawn-in-the-unseen-ink",
+        why="Instagram greys a seen username; one ink for both states is the spec's own gap",
+        file=APPLY,
+        find="color:${story.unseen ? STORY.ink : STORY.inkSeen}",
+        replace="color:${STORY.ink}",
+        suites=["stories"],
+        expect=["name: a seen account's name is the native grey, not the ink",
+                "name: the two states are not the same colour",
+                "name: the state the ring shows is the state the ink shows"],
+    ),
+    dict(
+        name="scrollbar-allowed-to-take-the-band",
+        why="the list always overflows, and a space-consuming scrollbar made the band 139",
+        file=APPLY,
+        find="scrollbar-width:none;",
+        replace="",
+        suites=["stories"],
+        expect=["scroller: a space-consuming scrollbar takes nothing from the band",
+                "scroller: so the row is still 124 tall with one forced on"],
+    ),
+    dict(
+        name="title-tooltip-restored",
+        why="a hover surface the native tray has no equivalent of",
+        file=APPLY,
+        find="        link.appendChild(avatarCell(story));\n",
+        replace='        link.title = story.username.toUpperCase();\n'
+                "        link.appendChild(avatarCell(story));\n",
+        suites=["stories"],
+        expect=["item: no title tooltip, which the native tray has no equivalent of"],
+    ),
+    # ---- the gate names one host, and the README says so ----
+    dict(
+        name="avatar-host-list-widened-again",
+        why="fbcdn.net is a different registrable domain the row has never used",
+        file=ENGINE,
+        find='const AVATAR_HOSTS = [".cdninstagram.com"];',
+        replace='const AVATAR_HOSTS = [".cdninstagram.com", ".fbcdn.net"];',
+        suites=["engine", "stories"],
+        #: Not the fallback check: a face the widened gate lets through fails to
+        #: load in this suite and is replaced by the same initial, so only
+        #: whether the url was ever REQUESTED separates the two gates.
+        expect=["fbcdn, a different registrable domain, is refused",
+                "and it is the only host on the list",
+                "avatar: nor the one on fbcdn, which is a different registrable domain"],
+    ),
+    # ---- what the report says is running ----
+    dict(
+        name="enabled-count-off-the-raw-map",
+        why="a control that ships on has no stored entry, so the report called it off",
+        file="src/shared/probe.js",
+        find="enabledCount: pack.controls.filter((c) => live(c.id)).length,",
+        replace="enabledCount: pack.controls.filter((c) => on[c.id]).length,",
+        suites=["probe"],
+        expect=["a control with no stored entry is still counted as on",
+                "a tick adds to the count rather than replacing it"],
+    ),
+    dict(
+        name="off-view-row-stamps-the-page",
+        why="an attribute naming the extension on a feed where it does nothing",
+        file=APPLY,
+        find="      if (!E.queryMatches(location.search, rule.query)) continue;",
+        replace="      if (!E.queryMatches(location.search, rule.query)) {\n"
+                '        stamp[rule.id] = { state: "off-feed", reason: `needs ?${rule.query}` };\n'
+                "        continue;\n      }",
+        suites=["apply"],
+        expect=["row: a control that is off this view stamps nothing onto the page"],
     ),
 ]
 

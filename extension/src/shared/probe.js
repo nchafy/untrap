@@ -256,16 +256,24 @@ function probe(pack, pathname, enabled) {
         );
       } catch {}
       const st = stamped && stamped[c.id];
+      /* Asked of the engine rather than read off the page. The behaviour no
+       * longer stamps a row that is off this view — an attribute naming the
+       * extension on a feed where it does nothing — so "off-feed" has to be
+       * derived from the same rule the behaviour gates on, or a row that is
+       * simply on the wrong feed reads as one whose behaviour never ran. */
+      const offFeed = !E.queryMatches(location.search, c.storiesRow.query);
       const notes = [
         nodes.length ? `row present, ${names} name(s), ${unseen} unseen` : "no row",
-        st
-          ? `state ${st.state}${st.reason ? " — " + st.reason : ""}`
-          : "the row behaviour never ran on this page",
+        offFeed
+          ? `off this view — needs ?${c.storiesRow.query}`
+          : st
+            ? `state ${st.state}${st.reason ? " — " + st.reason : ""}`
+            : "the row behaviour never ran on this page",
         `would request ${c.storiesRow.endpoint}`,
       ];
       rows.push({
         ...base,
-        state: nodes.length ? "works" : st ? "absent" : "no-match",
+        state: nodes.length ? "works" : offFeed ? "off-screen" : st ? "absent" : "no-match",
         hits: names,
         share: 0,
         note: notes.join("; "),
@@ -405,7 +413,13 @@ function probe(pack, pathname, enabled) {
     env,
     samples,
     conflicts,
-    enabledCount: pack.controls.filter((c) => on[c.id]).length,
+    /* Through `live`, which is `E.isOn`, for the same reason the per-row
+     * `on` field is: the raw map has no entry for a control that ships on, so
+     * counting it said "0 control(s) switched on" and "(nothing enabled)" on a
+     * default install while the stories row was drawing and had already made
+     * its one cookie-bearing request. Measured: raw map 0, E.isOn 1
+     * (tools/uat/r4_probe_count.py). */
+    enabledCount: pack.controls.filter((c) => live(c.id)).length,
   };
 }
 

@@ -638,3 +638,215 @@ the feed's url.
 Suite at the end of this round, all green: 1,927 scope assertions, 17 predicate
 cases, 221 wiring, 17 service worker, 1,043 engine, 188 DOM, 114 content-script
 behaviour, 60 stories row, 4 redirect destination, 28 probe verdicts.
+
+---
+
+# Round 4 — the three differences, and five findings
+
+Round 3 shipped a row the suite called identical at 60/60 green while it was
+visibly unlike Instagram's tray. Everything the suite asserted was a **size**,
+and all three differences were **positions**. This round closes them, answers
+five findings from the adversarial pass, and adds the assertions that would have
+caught each.
+
+Build proved before every measurement: `tools/uat/r4_build_proof.py <launcher-pid>`
+hashes eleven files out of `chrome-extension://<id>/` against the bytes on disk
+and refuses any file modified after the launcher started. Two earlier rounds
+nearly reported off a stale browser and one did.
+
+## 1. Item spacing: a 90px pitch against Instagram's 104
+
+| | native | ours, before | ours, after |
+|---|---|---|---|
+| pitch, item left to item left | 104 | 90 | **104** |
+| distinct pitches across the tray | 1 over 11 intervals | 1 | 1 over 18 intervals |
+| gap between two faces | 14 | 0 | **14** |
+
+`tools/uat/r4_pitch.py`, both trays in one session. Our faces touched where
+Instagram has air. The fix is `gap: 14px` on the scroller, derived as
+`STORY.pitch - STORY.item` so the two measured numbers are the only ones to keep
+true.
+
+## 2. The vertical stack: the ring was drawn over the name
+
+Native gives the item's 12px of slack to the face, not to the middle. Every box
+was already the size the spec named; only the edges differed.
+`tools/uat/r4_vstack.py`, measured from the item's own top:
+
+| edge | native | ours, before | ours, after |
+|---|---|---|---|
+| avatar | 4 .. 78 | 6 .. 80 | **4 .. 78** |
+| ring box | -3.5 .. 85.5 | -1.5 .. 87.5 | **-3.5 .. 85.5** |
+| name box | 86 .. 102 | 80 .. 96 | **86 .. 102** |
+| glyph run | 87 .. 101 | 81 .. 95 | **87 .. 101** |
+| face to name | 8 | 0 | **8** |
+| below the name | 0 | 6 | **0** |
+| ring against the name | clears by 0.5 | **overlaps by 7.5** | clears by 0.5 |
+
+The ring is 89px behind a 74px face, so it overhangs by 7.5px: a name starting at
+80 had the stroke drawn across it, and a ray straight down at the stroke's radius
+read name ink in ours where it reads ring grey in native.
+
+Both numbers sit on the avatar cell's margin (`4px 0 8px`) rather than on the
+name. Native carries the air inside an 86-tall avatar wrapper and its name
+element has no margin at all; putting the 8px on the name reproduced every edge
+but left `name.marginTop` as a standing difference in `r4_compare.py`. Two
+margins on the 74px cell hold the same four edges with one node fewer than the
+wrapper, and the name's computed style now matches native property for property.
+
+## 3. The seen name colour
+
+`tools/uat/r4_name_colour.py`, per state in both trays:
+
+| state | native | ours, before | ours, after |
+|---|---|---|---|
+| unseen | rgb(12,16,20) | rgb(12,16,20) | rgb(12,16,20) |
+| seen | **rgb(106,113,122)** | rgb(12,16,20) | **rgb(106,113,122)** |
+
+9 of 12 native items were in the seen state, and 15 of 18 of ours on the load
+measured here (16 of 19 the round before), so this was the majority of the row. The spec carried one name colour and it was the unseen one,
+which is why building to the spec could not catch it. The grey measures
+**4.93:1** against white, so it still reads.
+
+`test/stories.test.html` asserted `rgb(12, 16, 20)` unconditionally and so locked
+the wrong value in for the seen state. That assertion is now two, one per state,
+plus one that every item's ink agrees with its own ring state — extending the
+unconditional check would have left the same hole.
+
+## The ring is undisturbed
+
+`tools/uat/r4_side_by_side.py` + `r4_compare.py`, 24 angles off screenshots of
+both trays, after all of the above: **worst channel difference 9/255 at 240°**,
+exactly equal at 4 of 24 angles, within 5/255 at 20 of 24 — the same numbers as
+round 3. Differences remaining in that table, all three deliberate: our item is
+an `<a>` where native's is a `div`, our ring is a masked gradient where native's
+is a `canvas`, and our name box is a fixed 66px with the text centred where
+native's is shrink-to-fit under a 66px cap and left-aligned inside itself.
+
+That last one renders identically, measured rather than argued: for the same
+username the glyph run lands on the same hundredth of a pixel in both trays —
+`wwake` 25.95..64.05, `sisiseow` 21.11..68.89, `amber_pollack` 12..94.91 —
+because the item centres native's narrower box. `test/stories.test.html` asserts
+the run's centre, not the alignment property.
+
+## The five findings
+
+**A. The report called the row off while it was drawing. Fixed.**
+`src/shared/probe.js` computed `enabledCount` from the raw stored map, which has
+no entry for a control that ships on. Measured on the live extension
+(`tools/uat/r4_probe_count.py`): raw map **0**, `E.isOn` **1**, `storiesRows`
+running **1**, so the Validate report said "0 control(s) switched on" while the
+row was drawn and had made its one cookie-bearing request. `enabledCount` now
+goes through the same `live()` the per-row `on` field uses.
+`src/options/options.js` held a second copy of the same mistake in the copied
+diagnostics — "Instagram: 0 enabled / (nothing enabled)" — and now reads the
+control list through `E.isOn`, labelling a default apart from a tick rather than
+merging them.
+
+**B. An extension-identifying attribute on a surface that declared itself off.
+Removed.** On plain `/` with defaults the row wrote
+`data-uta-stories-state={"stories_row_following":{"state":"off-feed",…}}` onto
+`<html>` on every load of the algorithmic feed, where the control draws nothing
+and asks for nothing. Decision: an off-view control publishes nothing. The stamp
+exists to tell an absent row apart from a failed one, and off-view is neither —
+it is the engine's answer to `queryMatches`, which `src/shared/probe.js` now asks
+for itself (`off this view — needs ?variant=following`) instead of reading it
+back off the page. The attribute appears only where the row is asking, ready,
+shown or failed.
+
+**C. The README was softer than the code about hosts. The gate narrowed.**
+`AVATAR_HOSTS` accepted `.cdninstagram.com` **or** `.fbcdn.net`, a different
+registrable domain and Meta's shared CDN, which README.md named nowhere while
+claiming "the only hosts reached are instagram.com and its own image CDN".
+Measured off the live payload: **21 of 21** avatar urls on
+`scontent-*.cdninstagram.com`, and 19 of 19 the round before — the fbcdn arm was
+never exercised. It is removed rather than documented: an arm nothing uses is an
+arm nobody checks. README.md now names `scontent-*.cdninstagram.com` in that
+sentence and points at `AVATAR_HOSTS` with the count behind it. If Instagram ever
+moves faces there the row draws initials, which is the fallback this gate already
+has — the cost is a photograph, never an account or a row.
+
+**D. A scrollbar could not eat the name, but it could cost the band. Fixed.**
+The finding's mechanism is real — no `scrollbar-width`, no `scrollbar-gutter` and
+no `::-webkit-scrollbar` anywhere in `src/`, items `flex:0 0 90px` that never
+shrink, and 19 accounts overflowing a 470px column — but its stated consequence
+is not. Measured on the live row with a space-consuming scrollbar forced on by a
+`::-webkit-scrollbar` rule: the name stayed at 107px from the row's top and the
+band grew from **124 to 139**, because the scroller has no height of its own and
+the scrollbar is added to the box rather than taken out of it. So the cost is the
+one number this row exists to match, not the username. `scrollbar-width: none`
+holds the band at 124 with that scrollbar still forced on, and leaves the list
+scrollable (`scrollLeft` moved to 200) — which is also what Instagram's own tray
+does, drawing no scrollbar either.
+
+**E. The broken CDP recorder. Already gone, and now said so.**
+`tools/uat/scratch_tray_net.py` is not in the tree and is in no git revision — it
+was deleted in round 3, and `tools/uat/r4_net.py`, the recorder that works,
+carried the reason in a docstring pointing at the dead path. That docstring now
+states the fact without the dangling filename. The rest of the directory was
+audited for the same defect: every other `Network.enable` (`uta.py`,
+`stories_row_live.py`, `face_cost.py`, `r4_net.py`) is sent on a page target or
+with a session id, so no recorder here can raise "Network.enable was not found".
+
+## The two smaller things
+
+**Our item is an `<a>` where native's is a `div`. Kept, and recorded where it is
+built.** Instagram's item is a button into a modal this extension does not have;
+a story is reachable here only by url, and the link brings keyboard focus,
+middle-click and copy-link with no script. Geometry and `aria-label` are the
+native item's either way.
+
+**`title="WWAKE"`. Removed.** The native tray has no hover surface, and a tooltip
+is a visible difference a reader meets by accident. `full_name` went with it: the
+title was the only thing that read it, so `storiesFromTray` no longer carries the
+field — a field nothing renders is a field that drifts.
+
+## The checks that would have caught all three
+
+`test/stories.test.html`, each shown to fail by reverting exactly one line of
+`src/content/apply.js` (`tools/negative-controls.py`, which now also drives
+`test/probe.test.html`):
+
+| check | reverted | red |
+|---|---|---|
+| pitch 104, one value for every interval; 14px gap | `gap: 14px` → `gap: 0` | 2 |
+| avatar 4..78, name 86..102, no dead space | the cell's 4px top margin | 4 |
+| face-to-name 8px, ring clears the name by 0.5px | the cell's 8px bottom margin | 7 |
+| the name carries no margin of its own | the 8px moved onto the name | 5 |
+| a short name's glyph run is centred on the item | `text-align: center` → `start` | 1 |
+| a seen name is grey, and every ink matches its ring | the per-state colour | 3 |
+| the band stays 124 under a forced classic scrollbar | `scrollbar-width: none` | 2 |
+| no `title` tooltip | the title restored | 1 |
+| an fbcdn url is never requested | `.fbcdn.net` put back | 2 engine, 1 stories |
+| the report counts a control that ships on | `E.isOn` → the raw map | 2 probe |
+| an off-view control stamps nothing | the off-feed stamp restored | 1 apply |
+
+Two harness defects found while proving those, each of which had already produced
+a false reading:
+
+- **`Range.selectNodeContents(null)` throws**, so the glyph-run check killed
+  `test/stories.test.html` outright under the mutation that removes the always-on
+  read. The page reported nothing, no `RESULT` line was parsed, and the
+  pre-existing `always-on-not-read` control read as MISSED — a check that did not
+  notice. Guarded, and `box(null)` now carries all four edges so a bottom-edge
+  check fails by name instead of comparing NaN.
+- **`test/probe.test.html` printed its failures unmarked**, so
+  `negative-controls.py` could not see them and any case naming a check on that
+  page would have read as MISSED however red the page went. It prints `FAILURE`
+  now, as the other three pages do.
+
+## What this round did not establish
+
+- **The classic-scrollbar case on a classic-scrollbar platform.** macOS draws
+  overlay scrollbars. Both the live measurement and the suite's check force a
+  space-consuming scrollbar with a `::-webkit-scrollbar` rule, which Chrome
+  honours on any platform; no Windows or Linux browser was used.
+- **That Instagram's seen grey is the same in dark mode.** Every colour here was
+  read on the light feed.
+- **A second signed-in account**, and **a live avatar 404**. Unchanged from
+  round 3.
+
+Suite at the end of this round, all green: 1,928 scope assertions, 17 predicate
+cases, 224 wiring, 17 service worker, 1,055 engine, 188 DOM, 115 content-script
+behaviour, 83 stories row, 4 redirect destination, 34 probe verdicts. Every floor
+in `test/run.sh` raised to those counts, and 52 of 52 negative controls caught.

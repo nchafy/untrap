@@ -75,6 +75,10 @@ globalThis.fetch = (url, opts) => {
     // cost a face and keep the account.
     entry("bravo", false, false, "https://faces.example/bravo.jpg"),
     entry("charlie", true, false, undefined),
+    // fbcdn.net is Meta's shared CDN and a different registrable domain. The
+    // gate used to accept it without the row ever using it; this is the arm
+    // that proves it no longer does, at the DOM rather than in the engine.
+    entry("echo", false, false, "https://scontent.xx.fbcdn.net/v/echo.jpg"),
     entry("delta", true, true, CDN),
   ];
   return Promise.resolve({
@@ -130,11 +134,25 @@ globalThis.fetch = (url, opts) => {
    * and the one that made a negative control read as "the check did not
    * notice". */
   const cs = (el, prop) => (el ? getComputedStyle(el)[prop] : "(no element)");
+  //: Every edge, not just the two: `box(null).bottom` was undefined, so a
+  //: check on a bottom edge compared NaN and said so in a detail line nobody
+  //: could read.
   const box = (el) =>
-    el ? el.getBoundingClientRect() : { width: -1, height: -1, left: -1, top: -1 };
+    el ? el.getBoundingClientRect()
+       : { width: -1, height: -1, left: -1, top: -1, right: -1, bottom: -1 };
   const attr = (el, name) => (el ? el.getAttribute(name) : "(no element)");
   const txt = (el) => (el ? el.textContent : "(no element)");
   const q = (el, sel) => (el ? el.querySelector(sel) : null);
+  /* The glyph run's box. `Range.selectNodeContents(null)` THROWS, which killed
+   * the whole page under the mutation that removes the always-on read — the
+   * suite reported nothing at all and the negative control read as a check that
+   * did not notice. */
+  const runBox = (el) => {
+    if (!el || !el.firstChild) return box(null);
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    return r.getBoundingClientRect();
+  };
 
   /* The face, recorded as it is inserted.
    *
@@ -211,11 +229,12 @@ globalThis.fetch = (url, opts) => {
   check("row: the muted account is not in it", !/delta/.test(names("row_always")),
     names("row_always"));
   check("row: the rest are, in the order they arrived",
-    names("row_always") === "alpha,bravo,charlie", names("row_always"));
+    names("row_always") === "alpha,bravo,charlie,echo", names("row_always"));
 
   const alpha = itemFor("row_always", "alpha");
   const bravo = itemFor("row_always", "bravo");
   const charlie = itemFor("row_always", "charlie");
+  const echo = itemFor("row_always", "echo");
   const itemBox = box(alpha);
   check("item: 90x102, as the native item is",
     Math.round(itemBox.width) === 90 && Math.round(itemBox.height) === 102,
@@ -229,6 +248,34 @@ globalThis.fetch = (url, opts) => {
     `${cs(alpha, "margin")} / ${cs(alpha, "padding")}`);
   check("item: it links to the story viewer route",
     attr(alpha, "href") === "/stories/alpha/", attr(alpha, "href"));
+  /* The native item is a div and this is an <a>, which is the one element this
+   * row does not copy. The tooltip it used to carry is not: the native tray has
+   * no hover surface, so neither has this. */
+  check("item: no title tooltip, which the native tray has no equivalent of",
+    !items("row_always").some((a) => a.hasAttribute("title")),
+    items("row_always").map((a) => attr(a, "title")).join(","));
+
+  /* ---------- the pitch ----------
+   * Measured at one distinct value of 104 across all eleven intervals of a
+   * 12-item native tray, with 14px between one face's box and the next
+   * (tools/uat/r4_pitch.py). Laid end to end at 90 the faces touch, which is
+   * the difference between a tray and a strip — and nothing here saw it,
+   * because every box was the size the spec gave.
+   */
+  {
+    const ordered = items("row_always");
+    const lefts = ordered.map((e) => box(e).left);
+    const pitches = [...new Set(lefts.slice(1).map((l, i) =>
+      Math.round((l - lefts[i]) * 100) / 100))];
+    const gaps = [...new Set(ordered.slice(1).map((e, i) =>
+      Math.round((box(e).left - box(ordered[i]).right) * 100) / 100))];
+    check("pitch: at least two intervals to measure", lefts.length >= 3,
+      `${lefts.length} item(s)`);
+    check("pitch: 104px from one item to the next, and one value for all of them",
+      pitches.length === 1 && pitches[0] === 104, JSON.stringify(pitches));
+    check("pitch: 14px of air between two faces, as the native tray has",
+      gaps.length === 1 && gaps[0] === 14, JSON.stringify(gaps));
+  }
 
   /* The label carries the state, because a ring is not a fact a screen reader
    * can read. The wording is the native tray's own. */
@@ -291,29 +338,153 @@ globalThis.fetch = (url, opts) => {
   check("avatar: the off-host face was never requested",
     !inserted.some((i) => /faces\.example/.test(i.src || "")),
     "a url from a response body must not be loaded from any host but the CDN");
+  check("avatar: nor the one on fbcdn, which is a different registrable domain",
+    !inserted.some((i) => /fbcdn\.net/.test(i.src || "")),
+    inserted.map((i) => i.src).join(" | "));
 
   const nameOf = (item) => q(item, "[data-uta-story-name]");
   const nameBox = box(nameOf(alpha));
   check("name: 66x16, as the native name box is",
     Math.round(nameBox.width) === 66 && Math.round(nameBox.height) === 16,
     `${Math.round(nameBox.width)}x${Math.round(nameBox.height)}`);
-  check("name: 12px/16px, weight 400, in the native ink",
+  check("name: 12px/16px, weight 400",
     cs(nameOf(alpha), "fontSize") === "12px" && cs(nameOf(alpha), "lineHeight") === "16px" &&
-      cs(nameOf(alpha), "fontWeight") === "400" &&
-      cs(nameOf(alpha), "color") === "rgb(12, 16, 20)",
+      cs(nameOf(alpha), "fontWeight") === "400",
     [cs(nameOf(alpha), "fontSize"), cs(nameOf(alpha), "lineHeight"),
-     cs(nameOf(alpha), "fontWeight"), cs(nameOf(alpha), "color")].join(" "));
+     cs(nameOf(alpha), "fontWeight")].join(" "));
+  /* The ink is per state, not one colour.
+   *
+   * Instagram greys a seen account's username and keeps the ink for an unseen
+   * one; the spec carried a single name colour, which was the unseen one. An
+   * unconditional assertion on it passed while 16 of our 19 items — the seen
+   * ones — were drawn in the wrong colour, so asserting the unseen value here
+   * and extending nothing would leave the same hole. Both states, named.
+   */
+  check("name: an unseen account's name is the native ink",
+    cs(nameOf(alpha), "color") === "rgb(12, 16, 20)", cs(nameOf(alpha), "color"));
+  check("name: a seen account's name is the native grey, not the ink",
+    cs(nameOf(bravo), "color") === "rgb(106, 113, 122)", cs(nameOf(bravo), "color"));
+  check("name: the two states are not the same colour",
+    cs(nameOf(alpha), "color") !== cs(nameOf(bravo), "color"),
+    "one ink for both states is what the single-colour spec locked in");
+  check("name: the state the ring shows is the state the ink shows",
+    items("row_always").every((a) =>
+      (cs(q(a, "[data-uta-story-name]"), "color") === "rgb(12, 16, 20)") ===
+      (attr(a, "data-uta-story") === "unseen")),
+    items("row_always").map((a) =>
+      `${attr(a, "data-uta-story")}=${cs(q(a, "[data-uta-story-name]"), "color")}`).join(" "));
   check("name: one line, clipped with an ellipsis",
     cs(nameOf(alpha), "whiteSpace") === "nowrap" &&
       cs(nameOf(alpha), "overflow") === "hidden" &&
       cs(nameOf(alpha), "textOverflow") === "ellipsis",
     [cs(nameOf(alpha), "whiteSpace"), cs(nameOf(alpha), "overflow"),
      cs(nameOf(alpha), "textOverflow")].join(" "));
+  /* Where the glyphs land, not how they are aligned. Native's name box is
+   * shrink-to-fit under a 66px cap and left-aligned inside itself; ours is a
+   * fixed 66px box with the text centred. Measured on the live trays, the run
+   * is identical to the hundredth of a pixel for the same username — "wwake"
+   * 25.95..64.05 in both — because the item centres native's narrower box. The
+   * run is what the reader sees, so the run is what this asserts. */
+  {
+    const run = runBox(nameOf(alpha));
+    const mid = (run.left + run.right) / 2 - box(alpha).left;
+    check("name: a short name's glyph run is centred on the item",
+      Math.abs(mid - 45) < 0.1, `${Math.round(mid * 100) / 100} from the item's left`);
+  }
   check("name: the native font stack",
     cs(nameOf(alpha), "fontFamily").startsWith("-apple-system"),
     cs(nameOf(alpha), "fontFamily"));
-  check("name: no top margin, as measured",
-    cs(nameOf(alpha), "marginTop") === "0px", cs(nameOf(alpha), "marginTop"));
+  /* ---------- the vertical stack ----------
+   * Where the item's 12px of slack goes. Native puts the avatar at 4..78 and
+   * the name at 86..102, flush to the bottom (tools/uat/r4_vstack.py). Centring
+   * 74+16 in 102 instead leaves the face touching the name, 6px of dead space
+   * under it, and — because the 89px ring box is centred on the avatar — a ring
+   * that runs over the name by 7.5px. Every box was the size the spec gave
+   * while all of that was true, so these assert the edges, not the sizes.
+   */
+  {
+    const itemTop = box(alpha).top;
+    const rel = (el) => ({
+      top: Math.round((box(el).top - itemTop) * 100) / 100,
+      bottom: Math.round((box(el).bottom - itemTop) * 100) / 100,
+    });
+    const face = rel(clip);
+    const label = rel(nameOf(alpha));
+    const ringRel = rel(ringOf(alpha));
+    check("vstack: the avatar sits at 4..78 inside the item",
+      face.top === 4 && face.bottom === 78, `${face.top}..${face.bottom}`);
+    check("vstack: the name sits at 86..102, flush to the item's bottom",
+      label.top === 86 && label.bottom === 102, `${label.top}..${label.bottom}`);
+    check("vstack: 8px of air between the face and the name",
+      label.top - face.bottom === 8, `${label.top - face.bottom}px`);
+    check("vstack: and no dead space under the name",
+      Math.round(box(alpha).bottom - box(nameOf(alpha)).bottom) === 0,
+      `${box(alpha).bottom - box(nameOf(alpha)).bottom}px below the name`);
+    /* The ring is the reason the distribution matters. It is 89px on a 74px
+     * avatar, so it overhangs the face by 7.5px top and bottom; a name that
+     * starts before the ring ends has the stroke drawn across it, and a ray
+     * straight down at the stroke's radius reads name ink instead of ring. */
+    check("vstack: the ring box ends above the name, as the native one does",
+      ringRel.bottom <= label.top,
+      `ring ends ${ringRel.bottom}, name starts ${label.top}`);
+    check("vstack: clearing it by the measured 0.5px",
+      Math.abs((label.top - ringRel.bottom) - 0.5) < 0.1,
+      `${Math.round((label.top - ringRel.bottom) * 100) / 100}px of clearance`);
+    /* The air is the avatar cell's bottom margin, not the name's top one:
+     * native's name element carries no margin, and a comparison against its
+     * computed style reported that as a difference while every edge agreed. */
+    check("vstack: the name carries no margin, as the native name does not",
+      cs(nameOf(alpha), "marginTop") === "0px" &&
+        cs(nameOf(alpha), "marginBottom") === "0px",
+      `${cs(nameOf(alpha), "marginTop")} / ${cs(nameOf(alpha), "marginBottom")}`);
+    check("vstack: the air below the face is the avatar cell's own margin",
+      cs(clip ? clip.parentElement : null, "marginBottom") === "8px" &&
+        cs(clip ? clip.parentElement : null, "marginTop") === "4px",
+      `${cs(clip ? clip.parentElement : null, "marginTop")} / ` +
+        `${cs(clip ? clip.parentElement : null, "marginBottom")}`);
+  }
+
+  /* ---------- the scroller cannot cost the band ----------
+   * Items are flex:0 0 90px and never shrink, so six unmuted accounts already
+   * overflow a 470px column and the list is always scrolled. The list has no
+   * height of its own, so a platform that draws a space-consuming scrollbar
+   * adds it to the box: measured on the live row with one forced on, the band
+   * went from 124 to 139 — the one number this row exists to match.
+   *
+   * macOS draws overlay scrollbars, which take no space, so the default here
+   * cannot show the difference. Styling `::-webkit-scrollbar` switches Chrome
+   * to a classic space-consuming scrollbar on any platform, which is what
+   * makes this measurable rather than assumed.
+   */
+  {
+    const list = row ? row.querySelector("ul") : null;
+    const feed = document.getElementById("feed");
+    feed.style.width = "200px";
+    const sheet = document.createElement("style");
+    sheet.textContent =
+      "[data-uta-stories] ul::-webkit-scrollbar{height:15px;background:#000}";
+    document.head.appendChild(sheet);
+    const stolen = list ? list.offsetHeight - list.clientHeight : -1;
+    check("scroller: three 90px items in a 200px column overflow it",
+      !!list && list.scrollWidth > list.clientWidth,
+      list ? `${list.scrollWidth} into ${list.clientWidth}` : "(no list)");
+    check("scroller: a space-consuming scrollbar takes nothing from the band",
+      stolen === 0, `${stolen}px taken out of the list's own height`);
+    check("scroller: so the row is still 124 tall with one forced on",
+      Math.round(box(row).height) === 124, `${box(row).height}px`);
+    check("scroller: and the name is still inside the row",
+      !!list && box(nameOf(alpha)).bottom <= box(row).bottom + 0.01,
+      `name ends ${box(nameOf(alpha)).bottom}, row ends ${box(row).bottom}`);
+    /* Friction, never denial: hiding the scrollbar must not make an account
+     * unreachable. The list still scrolls, as Instagram's own tray does with no
+     * scrollbar on it either. */
+    check("scroller: every account is still reachable by scrolling",
+      !!list && (() => { list.scrollLeft = 120; const got = list.scrollLeft;
+        list.scrollLeft = 0; return got > 0; })(),
+      "a hidden scrollbar must not mean a hidden account");
+    sheet.remove();
+    feed.style.width = "";
+  }
 
   /* ---------- a face that will not load ----------
    * The one failure a reader sees rather than reads about. It must leave
@@ -326,6 +497,14 @@ globalThis.fetch = (url, opts) => {
   check("fallback: and no image element at all", !q(bravo, "img"));
   check("fallback: a missing avatar draws the initial too",
     txt(initialOf(charlie)) === "C", txt(initialOf(charlie)));
+  /* The refused host keeps its account. Not `!q(echo, "img")`: an <img> the
+   * gate let through would fail to load here and be replaced by this same
+   * initial, so that clause passed with the gate widened. Whether the url was
+   * ever requested is the `inserted` check above; this is what the reader is
+   * left with. */
+  check("fallback: a refused host costs the face and keeps the account",
+    txt(initialOf(echo)) === "E" && !!ringOf(echo) && txt(nameOf(echo)) === "echo",
+    `${txt(initialOf(echo))} ${!!ringOf(echo)} ${txt(nameOf(echo))}`);
   check("fallback: the initial belongs to the account it stands for",
     attr(initialOf(bravo), "data-uta-story-initial") === "bravo" &&
       attr(initialOf(charlie), "data-uta-story-initial") === "charlie");

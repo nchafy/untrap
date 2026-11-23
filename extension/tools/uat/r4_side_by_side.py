@@ -81,9 +81,14 @@ GEOM_JS = r"""
     item.querySelector(ringSel) ||
     (item.parentElement && item.parentElement.querySelector(ringSel));
 
+  /* `/(?<!not)\s*seen$/` matched ", not seen" — \s* takes zero characters and
+   * the lookbehind then reads "ot " — so the seen arm returned the same item
+   * as the unseen arm and every per-state difference read as zero. Tested on
+   * the whole suffix instead. */
   const byState = (wantUnseen) => items.find((e) => {
     const l = (e.getAttribute("aria-label") || "");
-    return wantUnseen ? /,\s*not seen$/.test(l) : /(?<!not)\s*seen$/.test(l);
+    return wantUnseen ? l.endsWith(", not seen")
+                      : l.endsWith(", seen") && !l.endsWith(", not seen");
   });
 
   const detail = (item) => {
@@ -98,7 +103,25 @@ GEOM_JS = r"""
                   "padding", "justifyContent"])),
       ring: ring ? Object.assign(box(ring),
         { centre: centreOf(ring), cssWidth: ring.getBoundingClientRect().width,
-          tag: ring.tagName.toLowerCase() }) : null,
+          tag: ring.tagName.toLowerCase(),
+          /* Viewport-relative, so the sampler can tell that its clip falls
+           * outside the viewport. Both trays sort every unseen account ahead
+           * of every seen one, so the first seen item sits near x=624 and is
+           * off-viewport on a 470px column. */
+          vcentre: (() => { const r = ring.getBoundingClientRect();
+            return [r.left + r.width / 2, r.top + r.height / 2]; })(),
+          /* And being inside the viewport is not enough either: an item past
+           * the 470px post column is clipped by the scroller, so the clip
+           * samples the page behind the row. Hit-test the stroke's four
+           * sides. */
+          hitAll: (() => {
+            const r = ring.getBoundingClientRect();
+            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            return [[0, 0], [41, 0], [-41, 0], [0, 41], [0, -41]].every(
+              ([dx, dy]) => { const e = document.elementFromPoint(cx + dx, cy + dy);
+                return !!e && (item.contains(e) || e.contains(item) || e === ring); });
+          })(),
+          vw: innerWidth, vh: innerHeight }) : null,
       img: img ? Object.assign(box(img),
         cs(img, ["objectFit", "borderRadius"]), {
           loaded: img.complete && img.naturalWidth > 0,
@@ -174,7 +197,25 @@ SAMPLE_JS = r"""
 CLIP_HALF_PX = CLIP_HALF
 
 
-def sample_ring(tab, centre, css_width):
+def sample_ring(tab, ring):
+    """Sample the stroke, or refuse.
+
+    `captureBeyondViewport:false` returns WHITE for a clip outside the layout
+    viewport, and white-against-white reads as two rings agreeing. The seen
+    ring was reported identical that way. Use tools/uat/r5_ring_seen.py, which
+    scrolls the item into view, for the seen state.
+    """
+    centre, vc = ring["centre"], ring["vcentre"]
+    if not (CLIP_HALF_PX <= vc[0] <= ring["vw"] - CLIP_HALF_PX
+            and CLIP_HALF_PX <= vc[1] <= ring["vh"] - CLIP_HALF_PX):
+        return {"error": "ring window outside the viewport -- refusing to "
+                         "sample; run r5_ring_seen.py",
+                "vcentre": vc, "vw": ring["vw"], "vh": ring["vh"]}
+    if not ring.get("hitAll"):
+        return {"error": "the item is not what paints at the ring's own "
+                         "coordinates (clipped or covered) -- refusing to "
+                         "sample; run r5_ring_seen.py, which scrolls it in",
+                "vcentre": vc}
     shot = tab.t.call("Page.captureScreenshot", {
         "format": "png",
         "clip": {"x": centre[0] - CLIP_HALF_PX, "y": centre[1] - CLIP_HALF_PX,
@@ -182,8 +223,14 @@ def sample_ring(tab, centre, css_width):
                  "scale": 1},
         "captureBeyondViewport": False,
     })
-    return tab.ev(SAMPLE_JS % (json.dumps(shot["data"]), CLIP_HALF_PX * 2,
-                               RING_FROM, RING_TO))
+    out = tab.ev(SAMPLE_JS % (json.dumps(shot["data"]), CLIP_HALF_PX * 2,
+                              RING_FROM, RING_TO))
+    out["darkest"] = max(max(255 - v for v in out["ring"][str(d)][:3])
+                         for d in range(0, 360, 15))
+    if out["darkest"] < 8:
+        out["error"] = ("window holds nothing but white (darkest %d/255) -- "
+                        "no stroke in the sampled ring" % out["darkest"])
+    return out
 
 
 def measure(url, sels, settle):
@@ -198,8 +245,7 @@ def measure(url, sels, settle):
         for state in ("unseen", "seen"):
             d = geom.get(state)
             if d and d.get("ring"):
-                d["ringPx"] = sample_ring(t, d["ring"]["centre"],
-                                          d["ring"]["cssWidth"])
+                d["ringPx"] = sample_ring(t, d["ring"])
         return geom
     finally:
         t.close()

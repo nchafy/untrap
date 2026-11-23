@@ -1106,11 +1106,18 @@ function queryMatches(search, want) {
 /**
  * Hosts a face may be fetched from. Instagram's own image CDN, and nothing else.
  *
- * Measured: the native tray's avatars load from scontent-lga3-1.cdninstagram.com
- * (tools/uat/native_tray_geom.py, 2026-11-23). `fbcdn.net` is the same CDN
- * under its other name and is accepted for the same reason.
+ * One suffix, because one is what the row uses: every avatar url in the tray
+ * payload was on `scontent-*.cdninstagram.com` — 21 of 21 entries on
+ * 2026-11-23, and 19 of 19 the round before. `.fbcdn.net` was accepted here
+ * too and never exercised; it is a different registrable domain and Meta's
+ * shared CDN, and README.md's "the only hosts reached are instagram.com and
+ * its own image CDN" was not true of it. An arm nothing uses is an arm nobody
+ * checks, so the gate is what the measurement says and the README is exactly
+ * that. If Instagram ever moves faces to fbcdn.net the row shows initials —
+ * the cost is a photograph, which is the fallback this gate already has, and
+ * not an account or a row.
  */
-const AVATAR_HOSTS = [".cdninstagram.com", ".fbcdn.net"];
+const AVATAR_HOSTS = [".cdninstagram.com"];
 
 /**
  * The avatar url a tray entry names, or null.
@@ -1211,9 +1218,11 @@ function storiesFromTray(payload) {
     if (mutedFlag(entry) !== false) continue;
     const seen = Number(entry.seen) || 0;
     const latest = Number(entry.latest_reel_media) || 0;
+    /* `full_name` is in the payload and is deliberately not carried: the only
+     * thing that ever read it was a `title` tooltip the native tray has no
+     * equivalent of, and a field nothing renders is a field that drifts. */
     out.push({
       username,
-      name: typeof user.full_name === "string" ? user.full_name.trim() : "",
       unseen: latest > seen,
       href: `/stories/${username}/`,
       /* null is a usable answer here, unlike a missing username: the row falls

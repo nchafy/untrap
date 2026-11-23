@@ -1014,8 +1014,14 @@ globalThis.fetch = (url, opts) => {
       globalThis.UTA_FETCHES.length === beforeGate,
       globalThis.UTA_FETCHES.slice(beforeGate).map((f) => f.url).join(","));
     check("row: the wrong feed draws no row", !rowOf("row_gated"));
-    check("row: the wrong feed says why", rowState("row_gated").state === "off-feed",
-      JSON.stringify(rowState("row_gated")));
+    /* And says nothing in the page's own DOM. The stamp names the extension,
+     * and on a feed where the control does nothing and asks for nothing it was
+     * an identifying attribute on <html> for every reader. "Off this view" is
+     * the engine's answer to `queryMatches`, which src/shared/probe.js asks for
+     * itself; nothing needs it written onto the page. */
+    check("row: a control that is off this view stamps nothing onto the page",
+      !document.documentElement.hasAttribute("data-uta-stories-state"),
+      document.documentElement.getAttribute("data-uta-stories-state"));
 
     /* A feed with no post yet: the row waits rather than attaching itself to
      * the page's first element, and arrives when the first post does. */

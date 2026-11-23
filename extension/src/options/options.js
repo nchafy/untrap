@@ -302,10 +302,16 @@
       "",
     ];
 
+    /* Through E.isOn, not the stored map. A control that ships on has no entry
+     * of its own, so reading the map alone reported "Instagram: 0 enabled" and
+     * "(nothing enabled)" on a default install while the stories row was
+     * drawing and had made its one request. The reader still needs to tell a
+     * tick from a default, so the two are labelled apart rather than merged. */
     for (const pack of packs) {
-      const on = Object.entries(settings.enabled[pack.app] || {})
-        .filter(([, v]) => v)
-        .map(([k]) => k);
+      const stored = settings.enabled[pack.app] || {};
+      const on = pack.controls
+        .filter((c) => E.isOn(c, stored))
+        .map((c) => `${c.id}${stored[c.id] ? "" : "  (on by default, no switch)"}`);
       lines.push(`${pack.label}: ${on.length} enabled`);
       for (const id of on) lines.push(`    on  ${id}`);
       if (!on.length) lines.push("    (nothing enabled)");

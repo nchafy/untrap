@@ -84,6 +84,13 @@ for state in ("unseen", "seen"):
           % (n["name"]["w"], n["name"]["h"], o["name"]["w"], o["name"]["h"]))
 
     print("  -- ring pixels, %s, 24 angles (R,G,B) --" % state)
+    #: An unsampled window must not be printed as a number. Off-viewport clips
+    #: come back white, and white-vs-white reads as the two rings agreeing.
+    if n["ringPx"].get("error") or o["ringPx"].get("error"):
+        print("    NOT SAMPLED  native: %s" % n["ringPx"].get("error"))
+        print("    NOT SAMPLED  ours:   %s" % o["ringPx"].get("error"))
+        print("    run tools/uat/r5_ring_seen.py for this state")
+        continue
     nr, orr = n["ringPx"]["ring"], o["ringPx"]["ring"]
     worst = 0
     worst_at = None

@@ -1470,9 +1470,9 @@
    * by tools/uat/native_tray_geom.py, on the signed-in feed at `/`. The reader
    * asked for the row to be identical to the one they already know, so every
    * number here is a measurement and not a taste: the container 630x124, the
-   * item 90x102, the avatar 74x74 with the circle on its parent rather than on
-   * the image, the ring box 89x89 concentric with it, the name 12px/16px in
-   * rgb(12,16,20) in a fixed 66px box (66x16 on 4 of 4 items, long names and
+   * item 90x102 on a 104px pitch, the avatar 74x74 with the circle on its
+   * parent rather than on the image, the ring box 89x89 concentric with it, the
+   * name 12px/16px in a fixed 66px box (66x16 on 4 of 4 items, long names and
    * short), and the system font stack.
    *
    * The ring is a LINEAR gradient, not a conic one. Sampled at 24 angles on the
@@ -1487,12 +1487,32 @@
   const STORY = {
     item: 90,
     itemHeight: 102,
+    //: One item's left edge to the next's, measured at one distinct value of 104
+    //: across all eleven intervals of a 12-item native tray (r4_pitch.py). The
+    //: item is 90 wide, so 14px of air sits between two faces. Laid end to end
+    //: the row reads as a strip rather than as a tray.
+    pitch: 104,
     ring: 89,
     ringInner: 40,
     ringOuter: 42.5,
     avatar: 74,
     nameWidth: 66,
+    /* Where the item's 12px of slack goes. Native puts the avatar at 4..78 and
+     * the name at 86..102, flush to the bottom (r4_vstack.py): 8px of air
+     * between face and name and none below it. Centring 74+16 in 102 instead
+     * puts the name at 80..96, which leaves the face touching it, 6px of dead
+     * space under it, and the 89px ring box overlapping the name by 7.5px —
+     * a ray straight down at the stroke's radius reads name ink instead of ring.
+     * With these the ring runs -3.5..85.5 and clears the name by 0.5px, and the
+     * name's own 16px line-height carries it to the item's 102. Both numbers
+     * sit on the avatar cell: native's name element carries no margin. */
+    avatarTop: 4,
+    nameTop: 86,
     ink: "rgb(12, 16, 20)",
+    //: A seen account's username, which Instagram greys where it keeps the ink
+    //: for an unseen one. 4.93:1 against the rgb(255,255,255) measured behind
+    //: the name on the light feed, so it still reads.
+    inkSeen: "rgb(106, 113, 122)",
     //: The flat ring Instagram draws for a story already seen, and the tile a
     //: missing face falls back to. One measured grey, used for both.
     seen: "rgb(219, 223, 228)",
@@ -1500,6 +1520,9 @@
   };
   //: The middle of the stroke: where the ring's colour was read.
   STORY.ringRadius = (STORY.ringInner + STORY.ringOuter) / 2;
+  //: Derived, so the two measured edges stay the only numbers to keep true.
+  STORY.itemGap = STORY.pitch - STORY.item;
+  STORY.faceGap = STORY.nameTop - STORY.avatarTop - STORY.avatar;
 
   /* The native stroke's colour, read off its canvas at 15° steps from the
    * gradient's own axis to the other end of it (225° round to 45°, with 0°
@@ -1634,10 +1657,22 @@
    */
   function storiesRow(rules) {
     let torndown = false;
+    /* What this behaviour decided, for the validation report — and only where
+     * it decided something. A control that is off this view publishes nothing:
+     * the stamp names the extension, and writing it onto the page's own <html>
+     * on every load of the algorithmic feed put an identifying attribute on a
+     * surface where the control does nothing and asks for nothing. The report
+     * does not lose the fact — `off-feed` is the engine's answer to
+     * `queryMatches`, which src/shared/probe.js now asks for itself rather than
+     * reading it back off the page. */
     const stamp = {};
     const publish = () => {
       if (torndown) return;
       try {
+        if (!Object.keys(stamp).length) {
+          document.documentElement.removeAttribute(STORIES_STATE);
+          return;
+        }
         document.documentElement.setAttribute(STORIES_STATE, JSON.stringify(stamp));
       } catch {}
     };
@@ -1666,9 +1701,16 @@
      * would be a ring the clip ate. */
     const avatarCell = (story) => {
       const cell = document.createElement("span");
+      /* Both margins are the item's slack, not decoration. The ring is centred
+       * on this box, so the 4px above moves the ring with the face and keeps
+       * its 0.5px of clearance over the name. The 8px below belongs here and
+       * not on the name: native's name carries no margin at all, and the air
+       * is inside its 86-tall avatar wrapper. Two margins hold the same four
+       * edges with one node fewer. */
       cell.style.cssText =
         `position:relative;display:flex;align-items:center;justify-content:center;` +
-        `width:${STORY.avatar}px;height:${STORY.avatar}px;flex:0 0 auto`;
+        `width:${STORY.avatar}px;height:${STORY.avatar}px;flex:0 0 auto;` +
+        `margin:${STORY.avatarTop}px 0 ${STORY.faceGap}px`;
 
       const ring = document.createElement("span");
       ring.setAttribute(STORIES_RING, story.unseen ? "unseen" : "seen");
@@ -1724,16 +1766,33 @@
       /* The 22px the native container's 124px height holds over its 102px
        * items, and the scroller. Instagram pages its tray with an arrow
        * button; this scrolls, which reaches the same accounts with no state to
-       * get wrong, and nothing is unreachable either way. */
+       * get wrong, and nothing is unreachable either way.
+       *
+       * `scrollbar-width:none` is load-bearing, not taste. Items are
+       * `flex:0 0 90px` and never shrink, so six unmuted accounts already
+       * overflow a 470px column and the scroller is always scrolled. Where the
+       * platform draws a space-consuming scrollbar instead of an overlay one,
+       * `height:auto` adds it to the box: measured on the live row with a
+       * space-taking scrollbar forced on, the band went from 124 to 139, which
+       * is the one number this row exists to match. Wheel, trackpad and
+       * keyboard focus all still scroll it, as they do on Instagram's own tray,
+       * which draws no scrollbar either. */
       const list = document.createElement("ul");
       list.style.cssText =
-        `list-style:none;margin:0;padding:11px 0;display:flex;gap:0;` +
+        `list-style:none;margin:0;padding:11px 0;display:flex;` +
+        `gap:${STORY.itemGap}px;scrollbar-width:none;` +
         `overflow-x:auto;overscroll-behavior-x:contain`;
 
       for (const story of stories) {
         const item = document.createElement("li");
         item.style.cssText = `flex:0 0 ${STORY.item}px;margin:0;padding:0`;
 
+        /* An `<a>` where the native item is a `div`, which is the one element
+         * this row does not copy. Instagram's item is a button into a modal
+         * this extension does not have; a story is reachable here only by url,
+         * so the link is what the route needs — and it brings keyboard focus,
+         * middle-click and copy-link with no script of its own. Geometry and
+         * label are the native item's either way. */
         const link = document.createElement("a");
         link.setAttribute(STORIES_ITEM, story.unseen ? "unseen" : "seen");
         link.href = story.href;
@@ -1745,7 +1804,6 @@
           "aria-label",
           `Story by ${story.username}, ${story.unseen ? "not seen" : "seen"}`
         );
-        if (story.name) link.title = story.name;
         link.style.cssText =
           `display:flex;flex-direction:column;align-items:center;justify-content:center;` +
           `width:${STORY.item}px;height:${STORY.itemHeight}px;` +
@@ -1758,7 +1816,8 @@
         name.style.cssText =
           `display:block;width:${STORY.nameWidth}px;max-width:100%;overflow:hidden;` +
           `text-overflow:ellipsis;white-space:nowrap;text-align:center;margin-top:0;` +
-          `font:400 12px/16px ${STORY.sans};color:${STORY.ink}`;
+          `font:400 12px/16px ${STORY.sans};` +
+          `color:${story.unseen ? STORY.ink : STORY.inkSeen}`;
         link.appendChild(name);
 
         item.appendChild(link);
@@ -1791,10 +1850,7 @@
     for (const rule of rules) {
       /* The row belongs on one of the two feeds that share this pathname. The
        * other one has Instagram's own tray on it. */
-      if (!E.queryMatches(location.search, rule.query)) {
-        stamp[rule.id] = { state: "off-feed", reason: `needs ?${rule.query}` };
-        continue;
-      }
+      if (!E.queryMatches(location.search, rule.query)) continue;
       if (!(rule.id in trayByRule)) {
         stamp[rule.id] = { state: "asking", requested: rule.endpoint };
         trayByRule[rule.id] = fetchTray(rule);

@@ -6,11 +6,13 @@ connection `uta.Tab` drives on cannot also be the one that records
 socket and pumps frames on a thread, so a navigation driven through the Tab is
 measured rather than guessed at.
 
-Why this is not tools/uat/scratch_tray_net.py: that one sends
-`Network.enable` with no `sessionId`, so it reaches the BROWSER target, which
-has no Network domain. It raises
-`RuntimeError: Network.enable: 'Network.enable' wasn't found` on construction
-and cannot record anything. Every command here carries the session id.
+Every command here carries the session id. The recorder this replaced did not:
+`Network.enable` with no `sessionId` reaches the BROWSER target, which has no
+Network domain, and raises
+`RuntimeError: Network.enable: 'Network.enable' wasn't found` on construction —
+so it could not be built, recorded nothing, and no request claim can ever have
+come out of it. It is deleted rather than kept; a tool that looks like evidence
+and is not is worse than no tool. This is the only recorder in this directory.
 """
 
 import json

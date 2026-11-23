@@ -1649,8 +1649,16 @@ check("query gate: a rule with no query is unconstrained",
 {
   const ok = "https://scontent-lga3-1.cdninstagram.com/v/t51.2885-19/x.jpg?_nc_ht=y";
   check("the measured CDN host is accepted", E.avatarUrl(ok) === ok, String(E.avatarUrl(ok)));
-  check("so is fbcdn, the same CDN's other name",
-    !!E.avatarUrl("https://scontent.xx.fbcdn.net/v/x.jpg"));
+  /* fbcdn.net is Meta's shared CDN and a different registrable domain, and no
+   * avatar url measured has ever been on it (21 of 21 on cdninstagram.com,
+   * 2026-11-23). The gate names one host so README.md's "the only hosts
+   * reached are instagram.com and its own image CDN" is exactly true. */
+  check("fbcdn, a different registrable domain, is refused",
+    E.avatarUrl("https://scontent.xx.fbcdn.net/v/x.jpg") === null,
+    String(E.avatarUrl("https://scontent.xx.fbcdn.net/v/x.jpg")));
+  check("and it is the only host on the list",
+    E.AVATAR_HOSTS.length === 1 && E.AVATAR_HOSTS[0] === ".cdninstagram.com",
+    JSON.stringify(E.AVATAR_HOSTS));
   check("another host is refused",
     E.avatarUrl("https://evil.example/x.jpg") === null);
   check("a host merely containing the CDN's name is refused",

@@ -219,6 +219,49 @@
     document.documentElement.removeAttribute("data-uta-pager-state");
   }
 
+  /* ---- a control that ships on must not be counted off ----
+     The count is what the Validate report and the copied diagnostics print as
+     "N control(s) switched on". Read off the raw stored map it said 0 on a
+     default install while the always-on stories row was drawing and had made
+     its one cookie-bearing request — the reader told something false about
+     what is running. The question is the engine's: E.isOn. */
+  {
+    const shipsOn = [
+      { id: "row_on", label: "A stories row", op: "ADD", alwaysOn: true,
+        storiesRow: { endpoint: "/tray", query: "variant=following",
+                      scope: "#feed", above: "article" } },
+      { id: "ticked", label: "Hide the sidebar", op: "HIDE", selectors: ["#side"] },
+    ];
+    const feed = `<div id="feed"><article>a post</article></div><div id="side"></div>`;
+    const empty = runWith(shipsOn, feed, {}, "/");
+    check("a control with no stored entry is still counted as on",
+      empty.res.enabledCount === 1, `${empty.res.enabledCount} counted`);
+    check("and its own row says so",
+      empty.byId.row_on.on === true, JSON.stringify(empty.byId.row_on));
+    check("a control nobody ticked is not counted",
+      empty.byId.ticked.on === false, JSON.stringify(empty.byId.ticked));
+    const both = runWith(shipsOn, feed, { ticked: true }, "/");
+    check("a tick adds to the count rather than replacing it",
+      both.res.enabledCount === 2, `${both.res.enabledCount} counted`);
+
+    /* The row's own verdict on a view its query excludes. The behaviour no
+       longer stamps the page there, so the probe has to derive it or a row on
+       the wrong feed reads as one whose behaviour never ran. */
+    check("a row off this view is off-screen, with the query named",
+      empty.byId.row_on.state === "off-screen" &&
+        /off this view — needs \?variant=following/.test(empty.byId.row_on.note),
+      JSON.stringify(empty.byId.row_on));
+    /* The negative control: on the view the query names, with no row drawn and
+       nothing stamped, the same control must NOT read as off-screen. */
+    history.replaceState({}, "", location.pathname + "?variant=following");
+    const onFeed = runWith(shipsOn, feed, {}, "/");
+    history.replaceState({}, "", location.pathname);
+    check("on the view it belongs to, a missing row is not called off-screen",
+      onFeed.byId.row_on.state === "no-match" &&
+        /the row behaviour never ran/.test(onFeed.byId.row_on.note),
+      JSON.stringify(onFeed.byId.row_on));
+  }
+
   /* ---- paths still gate before anything else ---- */
 
   check("an off-path control is off-screen, not failing",
@@ -228,7 +271,10 @@
 
   document.getElementById("out").textContent =
     `RESULT ${failures.length === 0 ? "PASS" : "FAIL"} ${pass} passed ${failures.length} failed\n` +
-    failures.map((f) => `  ${f}`).join("\n");
+    //: `FAILURE`, as the other pages print it. Unmarked lines are invisible to
+    //: tools/negative-controls.py, so a case naming a check on this page could
+    //: never match it and read as MISSED however red the page went.
+    failures.map((f) => `FAILURE ${f}`).join("\n");
 })();
 </script>
 </body>

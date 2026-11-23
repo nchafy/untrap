@@ -57,6 +57,14 @@ def main():
 
     t = uta.Tab("chrome-extension://%s/src/options/options.html" % EXT)
     t.activate()
+    # The tab is created AT the extension url rather than navigated to it: a
+    # hop from about:blank to chrome-extension:// is ERR_BLOCKED_BY_CLIENT. The
+    # creation returns before the document exists, and fetching a file from a
+    # page that has not loaded raises "TypeError: Failed to fetch", which reads
+    # exactly like a missing file.
+    if not t.wait_ready():
+        t.close()
+        raise SystemExit("the options page never finished loading -- nothing was compared")
     bad_hash, newer = [], []
     for f in FILES:
         p = os.path.join(ROOT, f)

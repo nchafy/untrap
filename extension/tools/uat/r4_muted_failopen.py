@@ -163,8 +163,13 @@ def main():
     # ---- 5. images blocked ----------------------------------------------
     print()
     print("== 5. IMAGES BLOCKED (Network.setBlockedURLs on the CDN) ==")
+    #: `*cdninstagram.com*` also blocks static.cdninstagram.com, which serves
+    #: Instagram's own application bundles: the page then renders no feed at
+    #: all, the row never draws, and "HOLES: []" is printed about a row that
+    #: does not exist. Only the image hosts are blocked here, and the arm
+    #: refuses below if it has no items to look at.
     read, _, reqs, _, logs = run("blocked", 16,
-                                 blocked_urls=["*cdninstagram.com*",
+                                 blocked_urls=["*scontent*cdninstagram.com*",
                                                "*fbcdn.net*"])
     out["blocked"] = {"read": read,
                       "cdn_img": sum(1 for r in reqs if r["type"] == "Image"
@@ -185,6 +190,10 @@ def main():
     print("  cdn image requests that failed: %s of %s"
           % (out["blocked"]["cdn_failed"], out["blocked"]["cdn_img"]))
     print("  feed articles=%s dialogs=%s" % (read["articles"], read["dialogs"]))
+    if not read["rows"] or not read["order"]:
+        print("  NOT MEASURED: no row drew under the block, so nothing above "
+              "says anything about the fallback. The block reached something "
+              "the page needs.")
 
     # ---- 6. fail open ---------------------------------------------------
     print()
