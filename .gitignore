@@ -21,3 +21,6 @@ extension/tools/uat/*.log
 # scanned before the first commit for session material — cookie names appear
 # only inside the sites' own cookie-config metadata, with no values, and there
 # are no bearer or Google auth tokens. Re-scan before adding a new capture.
+
+# Worktrees created by EnterWorktree. They are checkouts of this repo, not content.
+.claude/worktrees/
