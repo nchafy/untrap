@@ -562,6 +562,48 @@ globalThis.fetch = (url, opts) => {
         "no click arrived at all");
     check("click: and it is the reader's, not the page's",
       !!got && got.isTrusted === true);
+
+    /* THE CHAIN. A story opened by url plays one account and stops: measured on
+     * the live site, /stories/<user>/ loads a 362-node stub with no video, no
+     * progress bar and no arrows, and a pushState + popstate boots the viewer
+     * with one account in context where no Next control ever appears. Only
+     * entering through Instagram's own tray chains, and a scripted click on
+     * that tray chains exactly as a trusted one does.
+     *
+     * So a plain left click leaves a marker and goes to the feed that has a
+     * tray. The navigation itself cannot be exercised here — it would end the
+     * run, which is why the capture listener above prevents the default — but
+     * the marker is the whole state the next page load reads, so the marker is
+     * what is asserted.
+     */
+    check("hop: a plain press records the account to open through the tray",
+      sessionStorage.getItem("uta-story-hop") === "alpha",
+      String(sessionStorage.getItem("uta-story-hop")));
+
+    /* And the other ways of using a link are left alone, which is why the item
+     * is an `a` with a real href: a modified click, a middle click and Copy
+     * link address go straight to that one account's story. */
+    sessionStorage.removeItem("uta-story-hop");
+    const modified = (init) => {
+      let arrived = null;
+      const grab = (e) => { e.preventDefault(); arrived = e; };
+      document.addEventListener("click", grab, true);
+      alpha.dispatchEvent(new MouseEvent("click", {
+        bubbles: true, cancelable: true, view: window, ...init }));
+      document.removeEventListener("click", grab, true);
+      return { arrived, mark: sessionStorage.getItem("uta-story-hop") };
+    };
+    check("hop: a command-click is not hijacked",
+      modified({ button: 0, metaKey: true }).mark === null,
+      String(sessionStorage.getItem("uta-story-hop")));
+    sessionStorage.removeItem("uta-story-hop");
+    check("hop: a middle click is not hijacked",
+      modified({ button: 1 }).mark === null,
+      String(sessionStorage.getItem("uta-story-hop")));
+    sessionStorage.removeItem("uta-story-hop");
+    check("hop: the href is still the story, so Copy link address works",
+      !!alpha && /^\/stories\/alpha\/?$/.test(alpha.getAttribute("href") || ""),
+      alpha ? String(alpha.getAttribute("href")) : "no item");
   }
 
   /* ---------- one switch, both trays ----------

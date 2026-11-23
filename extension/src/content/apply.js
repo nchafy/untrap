@@ -161,6 +161,147 @@
     return (settings?.enabled && settings.enabled[pack.app]) || {};
   }
 
+  /* Opening a story from the injected row, in Instagram's own viewer.
+   *
+   * The Following feed is never sent a stories tray, which is why the row
+   * exists; it is also why a story opened from the row cannot chain. Measured
+   * on the live site:
+   *
+   *   native tray click     viewer boots, 2,166 nodes, chains artemer ->
+   *                         prattfinearts on its own, Next and Previous
+   *   /stories/<user>/      362-node stub: no video, no progress bar, no arrows
+   *   pushState + popstate  viewer boots with ONE account in context; no Next
+   *                         control appears, because there is nothing next
+   *   SCRIPTED tray click   identical to the trusted one: boots and chains
+   *
+   * So the chain comes from entering the viewer through the tray, and an
+   * untrusted click does that just as well. The row therefore hands the reader
+   * to the feed that HAS a tray, clicks the account they asked for, and lets
+   * Instagram do the rest. Nothing private is called: no doc_id, no mutation,
+   * nothing that can rotate.
+   *
+   * The marker is in `sessionStorage` rather than the url because the url
+   * cannot carry it: `resolveRedirect` matches `^/$` against the path as well
+   * as the whole string, so `/?anything` on the home feed is still redirected
+   * to the Following feed by `land_on_following` and the tray is never reached.
+   *
+   * The loop closes itself. When the reader shuts the viewer the url returns to
+   * `/`, the marker is long gone, and `land_on_following` — if they have it on —
+   * carries them back to the Following feed without this knowing anything
+   * about it. */
+  //: Instagram's own tray item, which is what the hop clicks. The pagelet
+  //: name is the same attribute `hide_stories_tray` hides, and the label prefix
+  //: is Instagram's own wording, measured.
+  const STORY_TRAY_ITEM =
+    "div[data-pagelet='story_tray'] div[aria-label^='Story by ']";
+  const HOP_KEY = "uta-story-hop";
+  //: The tray is fetched after first paint. Measured clickable at about six
+  //: seconds on a cold load, so this is comfortable slack rather than a guess;
+  //: past it the reader is left on a feed that has a tray they can click
+  //: themselves, which is the fail-open direction.
+  const HOP_WAIT_MS = 12000;
+  const HOP_POLL_MS = 400;
+  const HOP_HIDE = "data-uta-hop";
+
+  function hopPending() {
+    try {
+      return sessionStorage.getItem(HOP_KEY);
+    } catch {
+      return null; // a page that denies storage simply never hops
+    }
+  }
+
+  function clearHop() {
+    try {
+      sessionStorage.removeItem(HOP_KEY);
+    } catch {}
+  }
+
+  /** Ask for a story in the tray the way a pointer would. */
+  function clickTrayItem(username) {
+    let items = [];
+    try {
+      items = [...document.querySelectorAll(STORY_TRAY_ITEM)];
+    } catch {
+      return false;
+    }
+    const want = `story by ${String(username).toLowerCase()},`;
+    const pick = items.find((el) =>
+      (el.getAttribute("aria-label") || "").toLowerCase().startsWith(want)
+    );
+    if (!pick) return false;
+    /* The image, not the wrapper: the handler is delegated, and the wrapper is
+     * what carries the label rather than what a pointer lands on. */
+    const target = pick.querySelector("img") || pick;
+    const r = target.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    const opts = {
+      bubbles: true,
+      cancelable: true,
+      view: window,
+      button: 0,
+      clientX: r.left + r.width / 2,
+      clientY: r.top + r.height / 2,
+    };
+    try {
+      target.dispatchEvent(new PointerEvent("pointerdown", opts));
+      target.dispatchEvent(new MouseEvent("mousedown", opts));
+      target.dispatchEvent(new PointerEvent("pointerup", opts));
+      target.dispatchEvent(new MouseEvent("mouseup", opts));
+      target.dispatchEvent(new MouseEvent("click", opts));
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
+  /* Run the hop if one is pending. Returns true while it owns the page, so the
+   * caller leaves the redirect alone — otherwise `land_on_following` sends the
+   * reader to the feed with no tray and the story never opens. */
+  function runStoryHop() {
+    const username = hopPending();
+    if (!username) return false;
+    if (location.pathname !== "/") return false;
+
+    /* The feed is hidden for the hop, not because it must be, but because a
+     * tool whose subject is the recommender should not flash the recommender on
+     * the way to a story. It is a hide, not a block: the hop clears it. */
+    const veil = document.createElement("style");
+    veil.setAttribute(HOP_HIDE, username);
+    veil.textContent = "main article { visibility: hidden !important }";
+    (document.head || document.documentElement).appendChild(veil);
+
+    const started = Date.now();
+    const give_up = () => {
+      clearHop();
+      veil.remove();
+    };
+    const tick = () => {
+      if (!hopPending()) return; // another pass got there first
+      if (clickTrayItem(username)) {
+        clearHop();
+        /* Left in place for a moment: the viewer paints over the feed, and
+         * removing the veil in the same frame shows the recommender behind it. */
+        setTimeout(() => veil.remove(), 1500);
+        return;
+      }
+      if (Date.now() - started > HOP_WAIT_MS) {
+        /* No tray, or the account is not in it any more — a story expires in
+         * 24 hours. The reader is left on a feed that has a tray, which is
+         * something they can act on, rather than anything refused. */
+        console.warn(
+          `[UnTrap for All] could not open ${username}'s story from the tray; ` +
+            `the tray is on this page if it is still there`
+        );
+        give_up();
+        return;
+      }
+      setTimeout(tick, HOP_POLL_MS);
+    };
+    tick();
+    return true;
+  }
+
   let lastSentCss = "";
 
   /**
@@ -1884,6 +2025,28 @@
           `display:flex;flex-direction:column;align-items:center;justify-content:center;` +
           `width:${STORY.item}px;height:${STORY.itemHeight}px;` +
           `text-decoration:none;color:${P.ink}`;
+        /* A plain left click hops through the tray so the story chains; every
+         * other way of using a link is left alone, which is why this is an `a`
+         * with a real href and not a button. A modified click, a middle click
+         * and Copy link address all still go straight to the story — one
+         * account, no chain, which is what that url can do.
+         *
+         * The href is the fallback, not the plan: if storage is denied the
+         * preventDefault never happens and the link behaves as a link. */
+        link.addEventListener("click", (e) => {
+          if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          try {
+            sessionStorage.setItem(HOP_KEY, story.username);
+          } catch {
+            return; // no storage, no hop: the plain link still works
+          }
+          /* If something else has already handled this click, it owns it; the
+           * page is not taken away underneath it. The marker is still set, so
+           * a caller that navigates itself gets the chain. */
+          if (e.defaultPrevented) return;
+          e.preventDefault();
+          location.assign("/");
+        });
         link.appendChild(avatarCell(story, P));
 
         const name = document.createElement("span");
@@ -2012,6 +2175,12 @@
      * to Home drops the parameter and this re-fires, so without the query in
      * the input every return would be a reload of a reload. */
     const here = location.pathname + location.search;
+    /* A hop to the tray outranks a redirect away from it, or the story the
+     * reader asked for never opens. One navigation only: the marker is cleared
+     * as soon as the tray is clicked or the wait runs out, so the next load
+     * redirects as usual. */
+    if (runStoryHop()) return;
+
     const to = E.resolveRedirect(b.redirects, here);
     if (to) {
       location.replace(to + location.hash);
