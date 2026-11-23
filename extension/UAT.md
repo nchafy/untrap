@@ -835,6 +835,47 @@ a false reading:
   page would have read as MISSED however red the page went. It prints `FAILURE`
   now, as the other three pages do.
 
+## Two findings answered rather than fixed
+
+**The empty stylesheet identifies the extension on every page, which is broader
+than the attribute that was removed.** `src/content/apply.js:155-158` appends
+`<style id="uta-style">` to the page's own head at `document_start` on every load
+of all four hosts, before any setting has been read and whether or not a single
+control is enabled. Any page script can find it with
+`document.getElementById("uta-style")`. That is a strictly wider version of the
+`data-uta-stories-state` write that finding B removed from the algorithmic feed,
+and removing it is not free: the element is synchronous by design, so nothing can
+be painted above it later, and `tools/uat/runner.py:335,366`,
+`tools/uat/diag.py:162-164` and `tools/uat/measure.js:56-57` all read it to tell
+whether the extension is live at all.
+
+Kept, deliberately, and the reason is the shape of the alternative. An
+anonymous stylesheet still announces itself by its rules the moment a control is
+on, so hiding the id buys nothing once the extension is doing anything; and a
+harness that cannot tell whether the extension is installed is the condition
+under which this suite reported clean against a browser that had never loaded
+the build, twice. The cost is paid on the pages where the extension does
+nothing, and it is one empty element with a stable name, not a value derived
+from anything about the reader.
+
+**One check in the scroller block cannot be made to fail.**
+`test/stories.test.html` asserts that the name is still inside the row with a
+space-consuming scrollbar forced on. It is structurally unreachable rather than
+merely hard to break: the list has no height of its own, so a scrollbar is added
+to the box rather than taken out of it, which makes `name.bottom <= row.bottom`
+true however the scroller is styled. It is left in place because the invariant
+is the one the reader cares about and the two checks beside it do go red when
+`scrollbar-width:none` is removed, so the block is not inert — but it is not
+evidence on its own, and a later change to the list's height would make it
+meaningful again rather than newly broken.
+
+A second check in that block was weaker than its name and has been fixed rather
+than answered: "every account is still reachable by scrolling" stayed green with
+`overflow-x:hidden`, because an `overflow:hidden` box is still a scroll
+container and the `scrollLeft` assignment sticks. It now also asserts the
+computed `overflow-x`, which is the part a wheel, a trackpad and a drag depend
+on.
+
 ## What this round did not establish
 
 - **The classic-scrollbar case on a classic-scrollbar platform.** macOS draws
