@@ -444,8 +444,17 @@
       `  gate       delay=${settings.gate.delay}/${settings.gate.delaySeconds}s confirm=${settings.gate.confirm}`,
       "",
     ];
+    /* Through E.isOn, for the reason the diagnostics above are: a control
+      * that ships on has no entry in the stored map, so this printed
+      * "Instagram: 0 enabled" under "settings in force" while the stories row
+      * was drawing. It matters more here than anywhere else, because the sweep
+      * opens the Following feed itself — `validateUrls` names it — so the row
+      * runs and makes its request during the very run this header describes. */
     for (const pack of packs) {
-      const on = Object.entries(settings.enabled[pack.app] || {}).filter(([, v]) => v).map(([k]) => k);
+      const stored = settings.enabled[pack.app] || {};
+      const on = pack.controls
+        .filter((c) => E.isOn(c, stored))
+        .map((c) => `${c.id}${stored[c.id] ? "" : " (on by default)"}`);
       lines.push(`${pack.label}: ${on.length} enabled${on.length ? " — " + on.join(", ") : ""}`);
     }
     lines.push("");

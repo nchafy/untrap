@@ -88,10 +88,17 @@ function probe(pack, pathname, enabled) {
   //: Which controls another on control has taken over, so a suppressed one is
   //: reported as switched off by its switch rather than as a dead selector.
   const suppressed = E.suppressedIds(pack, on, pathname);
+  /* A suppressed control is not running, so it cannot be cancelling anything.
+    * One click of Strict turns on hide_feed and hide_stories_tray, and the
+    * stories row is on by default — which reported "Both of these are on and
+    * cancel each other: Hide the feed + A stories row on the Following feed"
+    * directly above that control's own row reading "switched off", for a row
+    * that is never built and makes no request. */
+  const running = (id) => live(id) && !suppressed.has(id);
   for (const c of pack.controls) {
-    if (!live(c.id) || !Array.isArray(c.conflictsWith)) continue;
+    if (!running(c.id) || !Array.isArray(c.conflictsWith)) continue;
     for (const other of c.conflictsWith) {
-      if (!live(other)) continue;
+      if (!running(other)) continue;
       const pair = [c.id, other].sort().join(" + ");
       if (!conflicts.some((x) => x.pair === pair)) {
         const o = pack.controls.find((x) => x.id === other);

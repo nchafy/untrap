@@ -181,6 +181,50 @@
   check("an off control says it is off", oneOn.byId.page_x.on === false);
   check("the enabled count follows the map", oneOn.res.enabledCount === 1);
 
+  /* A suppressed control cannot be cancelling anything, because it is not
+   * running. One click of Strict turns on hide_feed and hide_stories_tray while
+   * the stories row is on by default, which reported "Both of these are on and
+   * cancel each other" directly above that control's own row reading "switched
+   * off" — for a row that is never built and makes no request. */
+  const suppressedPair = [
+    { id: "hide_x", label: "Hide the sidebar", op: "HIDE",
+      selectors: ["#side"], conflictsWith: ["page_x"],
+      suppresses: ["page_x"] },
+    { id: "page_x", label: "Load more for the sidebar", op: "LIMIT",
+      pagination: { item: "#side .item", anchor: "#side", loader: ["#more"] },
+      conflictsWith: ["hide_x"] },
+  ];
+  const bothWithSuppress = runWith(suppressedPair, html,
+    { hide_x: true, page_x: true });
+  check("a control its partner suppresses is not reported as a conflict",
+    bothWithSuppress.res.conflicts.length === 0,
+    JSON.stringify(bothWithSuppress.res.conflicts));
+
+  /* An always-on control, which has no entry in the stored map at all, is the
+   * case that actually shipped. */
+  const alwaysPair = [
+    { id: "hide_x", label: "Hide the sidebar", op: "HIDE",
+      selectors: ["#side"], suppresses: ["row_x"] },
+    { id: "row_x", label: "A stories row", op: "ADD", alwaysOn: true,
+      conflictsWith: ["hide_x"] },
+  ];
+  const alwaysSuppressed = runWith(alwaysPair, html, { hide_x: true });
+  check("an always-on control its suppressor cancels raises no conflict",
+    alwaysSuppressed.res.conflicts.length === 0,
+    JSON.stringify(alwaysSuppressed.res.conflicts));
+
+  /* Negative control for the two above: with no suppression declared, the same
+   * pair MUST still be reported, or those checks prove only that conflicts were
+   * switched off wholesale. */
+  const alwaysNoSuppress = runWith(
+    [{ id: "hide_x", label: "Hide the sidebar", op: "HIDE", selectors: ["#side"] },
+     { id: "row_x", label: "A stories row", op: "ADD", alwaysOn: true,
+       conflictsWith: ["hide_x"] }],
+    html, { hide_x: true });
+  check("an always-on control nothing suppresses still conflicts",
+    alwaysNoSuppress.res.conflicts.length === 1,
+    JSON.stringify(alwaysNoSuppress.res.conflicts));
+
   // A matching selector must not imply the control is on — the confusion this
   // whole addition exists to remove.
   check("a control can match while switched off",

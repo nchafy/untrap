@@ -1518,6 +1518,78 @@
     seen: "rgb(219, 223, 228)",
     sans: '-apple-system, "system-ui", "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
   };
+  /* Instagram's own values on a dark feed, measured against its tray with
+   * `prefers-color-scheme: dark` emulated (tools/uat/r6_dark_native.py):
+   * background rgb(12,16,20), unseen name rgb(245,245,245) at 17.51:1, seen
+   * name rgb(168,168,168) at 8.03:1, and the flat seen ring rgb(39,43,50).
+   *
+   * Without this the row shipped the light ink unconditionally and the unseen
+   * username — the one thing the row exists to surface — was painted
+   * rgb(12,16,20) on a rgb(12,16,20) background: contrast 1.00, invisible,
+   * while the deliberately de-emphasised seen names stayed readable. The
+   * unseen ring is NOT here: its gradient is opaque where the stroke is and
+   * transparent inside, so it reads the same on either theme, which is why the
+   * mask is an annulus rather than a disc. */
+  const STORY_DARK = {
+    ink: "rgb(245, 245, 245)",
+    inkSeen: "rgb(168, 168, 168)",
+    seen: "rgb(39, 43, 50)",
+  };
+
+  /* Which palette the feed is in, read off the page rather than off
+   * `prefers-color-scheme`.
+   *
+   * Instagram has its own appearance setting, so a reader can be on a dark feed
+   * with the OS in light mode; a media query would then paint a light row onto
+   * a dark page. The background the row is actually drawn against answers both
+   * cases at once, and answering it the same way the row is drawn is what
+   * "identical" means here.
+   *
+   * No hysteresis, because the input is not continuous in practice: the two
+   * measured backgrounds are rgb(255,255,255) and rgb(12,16,20), relative
+   * luminance 1.0 and 0.006, with nothing in between to oscillate around. Both
+   * edges are checked in test/stories.test.html. A theme changed after the row
+   * is drawn is picked up on the next redraw, not instantly. */
+  const DARK_LUMA_BELOW = 0.5;
+
+  function channelLuma(v) {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }
+
+  /** The nearest ancestor background that is not transparent, as [r,g,b]. */
+  function paintedBehind(el) {
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      let bg = "";
+      try {
+        bg = getComputedStyle(node).backgroundColor || "";
+      } catch {
+        return null;
+      }
+      const m = bg.match(/rgba?\(([^)]+)\)/);
+      if (!m) continue;
+      const parts = m[1].split(",").map((n) => parseFloat(n));
+      if (parts.length > 3 && parts[3] === 0) continue; // transparent: keep going
+      if (parts.length >= 3 && parts.every((n) => Number.isFinite(n))) {
+        return [parts[0], parts[1], parts[2]];
+      }
+    }
+    return null;
+  }
+
+  /** Instagram's palette for the theme the feed is actually in. */
+  function feedPalette(anchor) {
+    const rgb = paintedBehind(anchor || document.body);
+    // A background we cannot read is treated as light, which is what the row
+    // shipped as: the failure direction is the one already in the field.
+    if (!rgb) return STORY;
+    const luma =
+      0.2126 * channelLuma(rgb[0]) +
+      0.7152 * channelLuma(rgb[1]) +
+      0.0722 * channelLuma(rgb[2]);
+    return luma < DARK_LUMA_BELOW ? { ...STORY, ...STORY_DARK } : STORY;
+  }
+
   //: The middle of the stroke: where the ring's colour was read.
   STORY.ringRadius = (STORY.ringInner + STORY.ringOuter) / 2;
   //: Derived, so the two measured edges stay the only numbers to keep true.
@@ -1683,13 +1755,13 @@
      * hole: the item keeps its 74px circle, its ring and its name, and loses
      * only the photograph. Built fresh on each call because the same node
      * cannot sit in two items. */
-    const initialTile = (story) => {
+    const initialTile = (story, P) => {
       const tile = document.createElement("span");
       tile.setAttribute(STORIES_INITIAL, story.username);
       tile.textContent = (story.username[0] || "?").toUpperCase();
       tile.style.cssText =
         `display:flex;align-items:center;justify-content:center;width:100%;height:100%;` +
-        `font:400 30px/1 ${STORY.sans};color:${STORY.ink}`;
+        `font:400 30px/1 ${STORY.sans};color:${P.ink}`;
       return tile;
     };
 
@@ -1699,7 +1771,7 @@
      * purpose: the native canvas is 89px behind a 74px avatar, so the layout
      * box is the avatar's and the ring overhangs it. A ring inside the clip
      * would be a ring the clip ate. */
-    const avatarCell = (story) => {
+    const avatarCell = (story, P) => {
       const cell = document.createElement("span");
       /* Both margins are the item's slack, not decoration. The ring is centred
        * on this box, so the 4px above moves the ring with the face and keeps
@@ -1717,7 +1789,7 @@
       ring.style.cssText =
         `position:absolute;left:50%;top:50%;width:${STORY.ring}px;height:${STORY.ring}px;` +
         `margin:${-STORY.ring / 2}px 0 0 ${-STORY.ring / 2}px;` +
-        `background:${story.unseen ? STORY_RING_UNSEEN : STORY.seen};` +
+        `background:${story.unseen ? STORY_RING_UNSEEN : P.seen};` +
         `-webkit-mask-image:${STORY_RING_MASK};mask-image:${STORY_RING_MASK};` +
         `pointer-events:none`;
       cell.appendChild(ring);
@@ -1725,11 +1797,11 @@
       const clip = document.createElement("span");
       clip.style.cssText =
         `display:block;width:${STORY.avatar}px;height:${STORY.avatar}px;` +
-        `border-radius:50%;overflow:hidden;background:${STORY.seen}`;
+        `border-radius:50%;overflow:hidden;background:${P.seen}`;
       cell.appendChild(clip);
 
       if (!story.avatar) {
-        clip.appendChild(initialTile(story));
+        clip.appendChild(initialTile(story, P));
         return cell;
       }
       const img = document.createElement("img");
@@ -1743,7 +1815,7 @@
       img.addEventListener(
         "error",
         () => {
-          if (img.parentElement === clip) clip.replaceChild(initialTile(story), img);
+          if (img.parentElement === clip) clip.replaceChild(initialTile(story, P), img);
         },
         { once: true }
       );
@@ -1753,6 +1825,10 @@
     };
 
     const build = (rule, stories) => {
+      /* Read before the row is in the document, off the surface it will be
+       * drawn onto, so the names are Instagram's own ink for the theme the
+       * reader is actually in rather than the light ink unconditionally. */
+      const P = feedPalette(document.querySelector(rule.scope || "main"));
       const row = document.createElement("nav");
       row.setAttribute(STORIES_MARK, rule.id);
       /* The landmark's name is what the row IS, not what a switch is called.
@@ -1807,8 +1883,8 @@
         link.style.cssText =
           `display:flex;flex-direction:column;align-items:center;justify-content:center;` +
           `width:${STORY.item}px;height:${STORY.itemHeight}px;` +
-          `text-decoration:none;color:${STORY.ink}`;
-        link.appendChild(avatarCell(story));
+          `text-decoration:none;color:${P.ink}`;
+        link.appendChild(avatarCell(story, P));
 
         const name = document.createElement("span");
         name.setAttribute(STORIES_NAME, "1");
@@ -1817,7 +1893,7 @@
           `display:block;width:${STORY.nameWidth}px;max-width:100%;overflow:hidden;` +
           `text-overflow:ellipsis;white-space:nowrap;text-align:center;margin-top:0;` +
           `font:400 12px/16px ${STORY.sans};` +
-          `color:${story.unseen ? STORY.ink : STORY.inkSeen}`;
+          `color:${story.unseen ? P.ink : P.inkSeen}`;
         link.appendChild(name);
 
         item.appendChild(link);

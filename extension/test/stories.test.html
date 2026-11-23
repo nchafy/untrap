@@ -478,6 +478,14 @@ globalThis.fetch = (url, opts) => {
     /* Friction, never denial: hiding the scrollbar must not make an account
      * unreachable. The list still scrolls, as Instagram's own tray does with no
      * scrollbar on it either. */
+    /* `scrollLeft` is not enough on its own: an `overflow:hidden` box is still
+     * a scroll container with a scrollport, so the assignment below sticks and
+     * this check stayed green with `overflow-x:hidden` — which takes away every
+     * kind of scrolling a reader can actually perform. The computed value is
+     * the part a wheel, a trackpad and a drag depend on. */
+    check("scroller: the list is a scroller the reader can drive",
+      !!list && cs(list, "overflowX") === "auto",
+      list ? cs(list, "overflowX") : "no list");
     check("scroller: every account is still reachable by scrolling",
       !!list && (() => { list.scrollLeft = 120; const got = list.scrollLeft;
         list.scrollLeft = 0; return got > 0; })(),
@@ -602,6 +610,88 @@ globalThis.fetch = (url, opts) => {
   check("ticked: the control behind a switch asks once it is ticked",
     fetches("/tray/ticked") === 1, `${fetches("/tray/ticked")} request(s)`);
   check("ticked: and draws its row", !!rowOf("row_ticked"));
+
+  /* ---------- the same row on a dark feed ----------
+   *
+   * Instagram has a dark theme and the row shipped one hardcoded palette, so
+   * the unseen username — the one thing the row exists to surface — was painted
+   * rgb(12,16,20) on Instagram's own rgb(12,16,20) background: contrast 1.00,
+   * invisible, while the deliberately de-emphasised seen names stayed readable.
+   * Measured against Instagram's own dark tray by tools/uat/r6_dark_native.py:
+   * unseen name rgb(245,245,245), seen name rgb(168,168,168), flat seen ring
+   * rgb(39,43,50).
+   *
+   * BOTH edges are checked, because the choice is a threshold on the
+   * background's relative luminance and a threshold checked on one side is
+   * half a check.
+   */
+  /* Re-enabling with the same settings leaves an already-drawn row in place,
+   * so a palette change is only visible on a row built after it. Removing the
+   * row first makes each block below measure a freshly drawn one — without it
+   * the light edge read the dark row and the threshold was checked on one side
+   * only. */
+  const redrawRow = async () => {
+    document.querySelectorAll("[data-uta-stories]").forEach((n) => n.remove());
+    await enable([], 700);
+  };
+
+  const feedEl = document.getElementById("feed");
+  const darkBg = "rgb(12, 16, 20)";
+  feedEl.style.background = darkBg;
+  await redrawRow();
+  {
+    const a = itemFor("row_always", "alpha");
+    const b = itemFor("row_always", "bravo");
+    check("dark: the row is still drawn", !!a && !!b);
+    check("dark: an unseen name is Instagram's dark ink, not the light ink",
+      cs(nameOf(a), "color") === "rgb(245, 245, 245)", cs(nameOf(a), "color"));
+    check("dark: a seen name is Instagram's dark grey",
+      cs(nameOf(b), "color") === "rgb(168, 168, 168)", cs(nameOf(b), "color"));
+    check("dark: the unseen name is not the background colour",
+      cs(nameOf(a), "color") !== darkBg,
+      `name ${cs(nameOf(a), "color")} on ${darkBg} — this is the defect itself`);
+    check("dark: the seen ring is the dark grey, not a near-white disc",
+      cs(ringOf(b), "backgroundColor") === "rgb(39, 43, 50)",
+      cs(ringOf(b), "backgroundColor"));
+    check("dark: the unseen ring is still the gradient, which does not change",
+      /gradient/.test(cs(ringOf(a), "backgroundImage")),
+      cs(ringOf(a), "backgroundImage").slice(0, 40));
+    check("dark: the two name states are still different colours",
+      cs(nameOf(a), "color") !== cs(nameOf(b), "color"));
+  }
+
+  /* The other edge: back to a light feed, same row, Instagram's light values.
+   * Without this the dark branch could simply be unconditional. */
+  feedEl.style.background = "rgb(255, 255, 255)";
+  await redrawRow();
+  {
+    const a = itemFor("row_always", "alpha");
+    const b = itemFor("row_always", "bravo");
+    check("light: an unseen name is back to the light ink",
+      cs(nameOf(a), "color") === "rgb(12, 16, 20)", cs(nameOf(a), "color"));
+    check("light: a seen name is back to the light grey",
+      cs(nameOf(b), "color") === "rgb(106, 113, 122)", cs(nameOf(b), "color"));
+    check("light: the seen ring is back to the light grey",
+      cs(ringOf(b), "backgroundColor") === "rgb(219, 223, 228)",
+      cs(ringOf(b), "backgroundColor"));
+  }
+
+  /* A scope with no background of its own must read through to whatever is
+   * painted behind it, rather than falling back to light while sitting on a
+   * dark page. A transparent ancestor chain is the ordinary case: Instagram's
+   * own feed container paints nothing. */
+  feedEl.style.background = "transparent";
+  document.body.style.background = darkBg;
+  await redrawRow();
+  {
+    const a = itemFor("row_always", "alpha");
+    check("dark: a transparent scope reads the colour painted behind it",
+      cs(nameOf(a), "color") === "rgb(245, 245, 245)",
+      `${cs(nameOf(a), "color")} with #feed transparent on a dark body`);
+  }
+  document.body.style.background = "";
+  feedEl.style.background = "";
+  await redrawRow();
 
   /* ---------- a feed with nothing in it ----------
    * Fail open: the answer is held and the row waits for a post rather than
