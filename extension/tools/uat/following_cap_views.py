@@ -114,16 +114,55 @@ STATE = r"""
 })()
 """
 
-FIND_BUTTON = r"""
+AIM = r"""
 (() => {
   const b = document.querySelector('[data-uta-pager]');
   if (!b) return null;
-  b.scrollIntoView({ block: 'center' });
   const r = b.getBoundingClientRect();
-  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2),
-           text: (b.textContent || '').trim().slice(0, 20) };
+  const x = Math.round(r.left + r.width / 2);
+  const y = Math.round(r.top + r.height / 2);
+  const at = document.elementFromPoint(x, y);
+  return { x, y, text: (b.textContent || '').trim().slice(0, 24),
+           hit: !!at && (at === b || b.contains(at)) };
 })()
 """
+
+SCROLL_TO_BUTTON = r"""
+(() => {
+  const b = document.querySelector('[data-uta-pager]');
+  if (!b) return false;
+  b.scrollIntoView({ block: 'center', behavior: 'instant' });
+  return true;
+})()
+"""
+
+
+def press(t, tab_state):
+    """Press Load more once, and say whether `pages` moved.
+
+    The button MOVES between reading its rect and clicking it: measured at
+    2,756px in under a second while scrollY did not change, because Instagram
+    injects posts ABOVE it (tools/uat/press_probe.py). So the aim is hit-tested
+    with elementFromPoint and the click follows with no sleep in between; a
+    pause there is what made four straight presses miss and read as a broken
+    button.
+    """
+    before = t.ev(tab_state)
+    want = (before["pages"] or 1) + 1
+    for _ in range(6):
+        if not t.ev(SCROLL_TO_BUTTON):
+            time.sleep(1.0)
+            continue
+        time.sleep(0.4)
+        aim = t.ev(AIM)
+        if not aim or not aim["hit"]:
+            continue
+        t.click_at(aim["x"], aim["y"])   # trusted, immediately after the aim
+        time.sleep(6.0)
+        after = t.ev(tab_state)
+        if (after["pages"] or 1) >= want:
+            return after, True
+    return t.ev(tab_state), False
 
 
 def main():
@@ -141,52 +180,31 @@ def main():
         sw.close()
         print("  no_infinite_feed on, everything else default")
 
-        # A press raises `pages` only if the feed has not already grown past a
-        # page on its own: fetchOnePage returns early when the cumulative node
-        # count already exceeds what the press asked for. Measured failing on
-        # about half of loads in BOTH arms, correlated with how many articles the
-        # feed came up with rather than with the arm (tools/uat/loadmore_ab.py),
-        # so it is not this change — but it makes any single load an unreliable
-        # place to stand. So the press lives INSIDE the reload loop: a press that
-        # does not raise `pages` means load again, not report anyway.
-        #
-        # This matters because the value a failed press leaves behind, pages=1,
-        # is also exactly what a working fix looks like on the next feed. A run
-        # that cannot raise pages on `/` must refuse to answer.
+        # The press is retried across fresh loads: the button is a moving
+        # target while the site injects posts above it, and a press that does
+        # not raise `pages` must not be reported as anything.
         t = None
         st = None
-        for load in range(8):
+        pressed = False
+        for load in range(5):
             if t:
                 t.close()
                 t = None
             t = uta.Tab("https://www.instagram.com/")
             t.activate()
             t.goto("https://www.instagram.com/", settle=True)
-            time.sleep(4)
+            time.sleep(5)
             st = t.ev(STATE)
             if not st["articles"]:
                 sys.exit("no articles on `/` — logged out or not rendered")
-            want = (st["pages"] or 1) + 1
-            b = t.ev(FIND_BUTTON)
+            st, pressed = press(t, STATE)
             print(f"  [1] `/` load {load + 1}: pages={st['pages']} "
-                  f"articles={st['articles']} given={st['given']} "
-                  f"button={bool(b)}")
-            if not b:
-                print("      no button yet; loading again")
-                continue
-            time.sleep(0.8)
-            t.click_at(b["x"], b["y"])   # trusted
-            time.sleep(6.0)
-            st = t.ev(STATE)
-            if (st["pages"] or 1) >= want:
-                print(f"      press took: pages={st['pages']} limit={st['limit']} "
-                      f"visible={st['visible']}")
+                  f"limit={st['limit']} given={st['given']} pressed={pressed}")
+            if pressed:
                 break
-            print(f"      press did not take (pages still {st['pages']}, "
-                  f"given {st['given']}); loading again")
-        else:
-            sys.exit("could not raise pages on `/` in 8 loads — the measurement "
-                     "cannot discriminate, so it proves nothing")
+        if not pressed:
+            sys.exit("could not raise pages on `/` — the measurement cannot "
+                     "discriminate, so it proves nothing")
 
         pages_other = st["pages"]
         if pages_other < 2:

@@ -83,3 +83,17 @@ They are worth knowing before adding a case.
   — the time log, `sw.js` — reads zero no matter how long you wait. Measure the
   heartbeat's cadence instead (`alarmrate.py`) and say plainly that the
   end-to-end accrual needs a human at the keyboard.
+- **A click at a button's measured centre misses it.** The feed injects posts
+  above the Load more button, so it moves between the `getBoundingClientRect`
+  that aims the click and the click itself: measured at 2,756px in under a
+  second with `scrollY` unchanged (`press_probe.py`). Hit-test the point with
+  `elementFromPoint` and click with no sleep after the aim, then assert the
+  press took — `pages.set` is the first statement in the handler, so a click
+  that lands always raises `pages`. Four presses missing in a row read as a
+  broken Load more button for a while, which it is not.
+- **A missed press and a working fix leave the same number behind.** The test
+  for per-view pagination stands on `pages` being 1 on the second feed; a press
+  that silently missed on the first feed also leaves 1 there. Any arm that
+  cannot raise `pages` on the first feed must refuse to report rather than
+  pass. Do not stand on `ranked` instead: the two home feeds share most
+  permalinks, so a shared rank table and a fresh one both drift upward.

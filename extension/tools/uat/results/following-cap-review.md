@@ -123,9 +123,48 @@ happened.
    the first occurrence. Which feed Instagram serves for a repeated `variant` is
    not known, so neither key can be called the wrong one yet.
 
-## Not confirmed
+## Confirmed live
 
-Whether `show.some(visible)` is in fact false on the live Following feed deep in
-a capped scroll. That premise comes from the bug report and the code's own
-comments. Every number above is from the engine and the browser harness; none is
-from the live site. The live confirmation is owed.
+`tools/uat/following_cap_views.py`, signed in, `no_infinite_feed` on and
+everything else default, both arms run the same sequence: load `/`, press Load
+more once, then switch to `/?variant=following` with `history.pushState` and no
+document load.
+
+| arm | `/` ends at | Following starts at | limit there | capped |
+| --- | --- | --- | --- | --- |
+| `viewParams` declared | pages 2 | **pages 1** | 10 | 1 |
+| `viewParams` removed | pages 2 | **pages 2** | 20 | 0 |
+
+The removed arm is the reported bug: the Following feed inherits the other
+feed's Load-more progress and caps nothing. An earlier run of the same control
+reached pages 3 on `/` and handed Following limit 30 with 0 capped.
+
+A longer run with the fix in place (`tools/uat/following_cap_live.py`) scrolled
+the Following feed to the bottom six times after spending 23 ranks on `/`:
+`capped` rose 7 -> 30, the document stopped growing at 9,191 px from the second
+scroll onward, the only control at the end was the Load more button, and no
+loading spinner was ever visible.
+
+Still not confirmed: whether `show.some(visible)` is false on the live feed deep
+in a capped scroll, which is the premise of the open findings above rather than
+of the fix.
+
+## Two ways this measurement lied before it worked
+
+Both cost a wrong answer that looked like a result, and both are now guarded in
+the script rather than remembered.
+
+**The press missed, and a missed press reads exactly like a working fix.**
+`pages.set` is the first statement in the click handler, so a click that lands
+always raises `pages`; four straight presses left it at 1. The cause is that the
+button MOVES between reading its rect and clicking it — measured at 2,756 px in
+under a second with `scrollY` unchanged, because the site injects posts above it
+(`tools/uat/press_probe.py`). The aim is now hit-tested with `elementFromPoint`
+and the click follows with no sleep in between. Before that, `pages=1` on the
+second feed was read as the fix working when it was the harness failing.
+
+**`ranked` cannot answer the question.** The two feeds share most permalinks, so
+a shared rank table and a fresh one both show a number that drifts upward: the
+first live run read 23 on `/` and 25 after the switch, which is consistent with
+either. `pages` has exactly one correct value per view, which is why the test
+stands on it.
