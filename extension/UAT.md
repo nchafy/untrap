@@ -1,6 +1,6 @@
 # Browser UAT
 
-Round 1 measured build 0.12.0; round 2 carries the Instagram overhaul and ships 0.13.0; round 3, at the end of this file, measures the stories tray against Instagram's own, turns it on by default and ships 0.15.0.
+Round 1 measured build 0.12.0; round 2 carries the Instagram overhaul and ships 0.13.0; round 3, at the end of this file, measures the stories tray against Instagram's own, turns it on by default and ships 0.15.0; round 4 keys per-view state by the view, matches the native tray in both themes and chains a story through the tray, and ships 0.16.0.
 
 What the installed extension was observed to do to the live sites, as opposed to
 whether its selectors match captured markup. That distinction is the point of
