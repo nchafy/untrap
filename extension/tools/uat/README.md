@@ -97,3 +97,10 @@ They are worth knowing before adding a case.
   cannot raise `pages` on the first feed must refuse to report rather than
   pass. Do not stand on `ranked` instead: the two home feeds share most
   permalinks, so a shared rank table and a fresh one both drift upward.
+- **A logged-out profile reads as a clean run.** Instagram's login page is 524
+  nodes with zero articles, and a scroll or cap measurement taken against it
+  reports no jank, no growth and no violations — all true of a page with no
+  feed. Every script that measures the feed MUST assert it rendered (articles
+  above zero, and no "log in" text in the first 400 characters of body text) and
+  exit non-zero otherwise. `scroll_jank.py` reported "0 jank events" against
+  that page before it did.
