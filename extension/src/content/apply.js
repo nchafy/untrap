@@ -1292,19 +1292,56 @@
 
     sync();
     let pending = null;
-    const obs = new MutationObserver(() => {
+    let dirty = false;
+    /* Coalesced to the next animation frame, not a 300ms timer.
+     *
+     * The timer is how long the document stays as tall as everything the site
+     * has loaded before the cap shrinks it back, and scroll anchoring reacts to
+     * layout. Measured with the timer, scrolling the Following feed: height
+     * oscillating 11,898 -> 6,420, 15,803 -> 6,186 and 10,802 -> 5,463, worst
+     * single shrink 9,617px, and the reader's offset pulled back 583px. With
+     * the control off the worst shrink is 626px, which is the site's own
+     * unmounting. A frame callback runs before the browser paints, so the tall
+     * layout is never one the reader's position is resolved against.
+     *
+     * Our own hides are attribute and style writes, which this observer does
+     * not watch, and our own button and capped marks are ignored below, so a
+     * pass cannot feed itself. */
+    const ours = (n) =>
+      n.nodeType === 1 &&
+      (n.hasAttribute(PAGER_MARK) || n.hasAttribute(CAPPED_MARK));
+    const obs = new MutationObserver((records) => {
+      let touched = false;
+      for (const r of records) {
+        if ([...r.addedNodes].some((n) => !ours(n)) ||
+            [...r.removedNodes].some((n) => !ours(n))) {
+          touched = true;
+          break;
+        }
+      }
+      if (!touched) return;
+      /* A mutation arriving while a frame is already pending must not be
+       * dropped. `if (pending) return` alone lost it: the queued pass had
+       * already read the DOM, so the posts that arrived after it stayed
+       * uncapped until some later mutation happened to schedule another pass.
+       * Live, that showed as mounted posts climbing 25 -> 33 -> 40 while the
+       * capped count lagged at 21 -> 29 -> 36. */
+      dirty = true;
       if (pending) return;
-      pending = setTimeout(() => {
+      const run = () => {
         pending = null;
+        dirty = false;
         sync();
-      }, 300);
+        if (dirty && !torndown) pending = requestAnimationFrame(run);
+      };
+      pending = requestAnimationFrame(run);
     });
     obs.observe(document.documentElement, { childList: true, subtree: true });
 
     return () => {
       torndown = true;
       obs.disconnect();
-      if (pending) clearTimeout(pending);
+      if (pending) cancelAnimationFrame(pending);
       sheet.remove();
       document.documentElement.removeAttribute(PAGER_STATE);
       document.querySelectorAll(`[${PAGER_MARK}]`).forEach((b) => b.remove());

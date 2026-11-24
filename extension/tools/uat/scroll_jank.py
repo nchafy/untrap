@@ -111,7 +111,13 @@ def main():
     t = uta.Tab(FEED)
     t.activate()
     t.goto(FEED, settle=True)
-    time.sleep(7)
+    # Poll for the feed rather than guessing a duration: a fixed 7s settle
+    # caught a load that had rendered nothing yet and the run refused, which
+    # looked like a logged-out profile and was not one.
+    for _ in range(30):
+        time.sleep(1)
+        if t.ev("document.querySelectorAll('main article').length") > 0:
+            break
 
     # A run with no feed proves nothing, and silence reads as a pass: this
     # script first reported "0 jank events" against Instagram's LOGIN page,

@@ -1,0 +1,115 @@
+# The scroll bugging out on the Following feed
+
+Reported with a screen recording: the scrollbar thumb jumps and the posts on
+screen change while scrolling. At 0s the thumb sits near y=350; 1.5s later it is
+at y=165 with entirely different posts. A thumb moving up while the reader
+scrolls down means the document is being re-measured, not just moved.
+
+## Reproduced
+
+`tools/uat/scroll_jank.py`, signed in, defaults except the named control. A real
+wheel event per step, then 1.2s of sampling every 200ms with nothing scrolling,
+so any change in that window is the page moving on its own. Three counters:
+DRIFT (offset moved), SHRINK (document got shorter), SWAP (the post under the
+middle of the viewport changed).
+
+Three reps per arm, 14 steps each, with both fixes below already in:
+
+| arm | jank events | SHRINK count | worst single shrink |
+| --- | --- | --- | --- |
+| `no_infinite_feed` on | 6, 9, 9 | 5, 7, 8 | 4,800 / 4,852 / **10,359** px |
+| off (control) | 1, 1, 0 | 0, 1, 0 | 0 / 627 / 0 px |
+
+The control arm is Instagram's own unmounting: a few hundred pixels, once or
+twice in fourteen steps. The cap turns that into thousands of pixels, five to
+eight times a run. **It is the cap, and it is not fixed.**
+
+## The mechanism, measured
+
+The end state of every run with the cap on:
+
+```
+step 11  y=3562  h=4762  vis=4  arts=25  capped=21   limit=10
+step 12  y=3562  h=4762  vis=4  arts=25  capped=21
+step 13  y=3562  h=4762  vis=4  arts=25  capped=21
+step 14  y=3562  h=4762  vis=4  arts=25  capped=21
+```
+
+Two things are wrong there and only one of them is jitter.
+
+**The reader is pinned.** The document collapses to 4,762px, so the maximum
+scroll offset is about 3,562px, which is where the offset sits and stays. Wheel
+events do nothing. The site keeps fetching — mounted posts climb to 25 — and
+every arrival grows the document to 10,000-16,000px before the cap collapses it
+again, which is the oscillation the reader sees as jumping.
+
+**Four posts are shown against a limit of ten.** Rank is assigned once per
+permalink and remembered, so the first ten posts keep their ranks — but
+Instagram unmounts them as the reader scrolls past, and nothing re-shows them.
+Everything still mounted is ranked past the limit and hidden. So the page the
+reader was promised shrinks as they move through it, from ten posts to four,
+while twenty-one sit hidden around them.
+
+This is the same root as the open stand-down findings in
+`following-cap-review.md`: the cap ranks identities but the site owns which
+identities exist in the DOM, and the two disagree as soon as the reader moves.
+
+## Two fixes that are in, and do not fix this
+
+Both are real and both now have checks that fail without them. Neither closes
+the gap to the control arm.
+
+**The cap is coalesced to a frame, not a 300ms timer.** The timer is how long
+the document stays as tall as everything loaded before the cap shrinks it, and
+scroll anchoring resolves against layout. This change was tried once before and
+reverted because no check could be made to fail for it; the check that can is
+`test/apply.test.html`, "a batch arriving past the cap does not leave the page
+tall" — twelve 300px posts are appended and the height is read two frames later.
+With the timer restored it reports the document 2,976px taller with all twelve
+still shown.
+
+**A mutation arriving while a frame is pending is no longer dropped.**
+`if (pending) return` lost it: the queued pass had already read the DOM, so posts
+arriving after it stayed uncapped until some later mutation happened to schedule
+another pass. Live, that showed as mounted posts climbing 25 -> 33 -> 40 while
+the capped count lagged at 21 -> 29 -> 36.
+
+An early measurement suggested these took the run from 12 jank events to 3. That
+was variance, not improvement: three reps give 6, 9 and 9. The single-run
+comparison should not have been reported as a result and is corrected here.
+
+## What would actually fix it, untried
+
+Both are design changes rather than adjustments, and neither has been measured.
+
+1. **Hold the reader's position across the cap's own reflow.** The paginator
+   already does this for a Load-more press, with `E.holdPosition(anchor)`
+   against an element rather than an offset. Doing it around the hide pass would
+   absorb the height change instead of preventing it. Risk: `sync()` runs
+   continuously rather than on a discrete press, so anchoring every pass may
+   fight the reader's own scrolling. It needs the same A/B as above before it
+   can be claimed.
+
+2. **Stop the page from shrinking below what the reader was promised.** If the
+   cap showed the first ten posts and six of them have been unmounted, the
+   honest options are to reserve their space or to let the window re-rank. The
+   second is what `capSeenTargets` exists to prevent, so this wants thought
+   rather than a patch.
+
+## Harness defects found on the way
+
+**A logged-out profile read as a clean run.** The first run of this script
+reported "0 jank events" against Instagram's login page: 524 nodes, zero
+articles. No jank, no growth and no violations are all true of a page with no
+feed. The script now asserts the feed rendered and exits non-zero otherwise.
+
+**A fixed settle caught a load that had rendered nothing.** Seven seconds was
+not enough on one load, the guard above fired, and it looked like a logged-out
+profile when the profile was fine. It now polls for the first article instead of
+guessing a duration.
+
+**A check was inserted after the control was switched off.** The first version
+of the frame-landing check sat below `await enable([], 450)`, so nothing was
+capped and the check failed for a reason unrelated to what it names. The
+timeline probe that caught it read 0 posts hidden at every sample out to 800ms —
+"not running", not "running late".

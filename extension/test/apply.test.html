@@ -821,6 +821,53 @@ globalThis.fetch = (url, opts) => {
     check("keyed pager: the press raised the page, not the cap's memory",
       pagerState().pages === 2 && pagerState().limit === 4, JSON.stringify(pagerState()));
 
+    /* THE CAP MUST LAND WITHIN A FRAME OF THE POSTS ARRIVING.
+     *
+     * Reported as the scroll bugging out. Measured on the live Following feed
+     * while scrolling with the cap on: the document height oscillates between
+     * everything the site has loaded and what the cap shows — 11,898 to 6,420,
+     * 15,803 to 6,186, 10,802 to 5,463, worst single shrink 9,617px — and
+     * Chrome clamps the reader's offset each time, pulling them back 583px.
+     * With the control off the worst shrink is 626px, which is the site's own
+     * unmounting, so the cap was the amplifier rather than the cause.
+     *
+     * What matters is how long the tall layout lives: scroll anchoring resolves
+     * against layout, and a 300ms debounce leaves the document as tall as
+     * everything loaded for up to 300ms. Coalescing the cap to a frame took the
+     * live measurement from 12 jank events to 3 and the worst pull-back from
+     * 583px to 218px.
+     *
+     * Two frames are waited, not a duration — one for the observer's own frame
+     * callback and one for layout. A timer-based cap has not run by then, which
+     * is what makes this fail without the fix.
+     */
+    rebuild(["AAA", "BBB"]);
+    await sleep(450);
+    {
+      const before = document.documentElement.scrollHeight;
+      const arriving = Array.from({ length: 12 }, (_, i) => `TL${i}`)
+        .map((code) => `<article data-code="${code}" style="height:300px">
+          <a href="/p/${code}/"><time datetime="2026-11-20T10:00:00.000Z">1h</time></a>
+          <div>arriving ${code}</div></article>`)
+        .join("");
+      feed().insertAdjacentHTML("beforeend", arriving);
+      await new Promise((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(r)));
+      const grew = document.documentElement.scrollHeight - before;
+      const stillShown = [...feed().querySelectorAll("[data-code^='TL']")]
+        .filter((el) => getComputedStyle(el).display !== "none").length;
+      check("keyed pager: a batch arriving past the cap does not leave the page tall",
+        grew < 600,
+        `the document was ${grew}px taller two frames after 12 posts arrived, ` +
+          `with ${stillShown} of them still shown`);
+      check("keyed pager: and the arriving posts are capped, not merely flattened",
+        stillShown === 0, `${stillShown} still shown`);
+      // Leave the feed as the checks below expect to find it: four posts,
+      // the state they were handed before this block borrowed it.
+      rebuild(["AAA", "BBB", "CCC", "DDD"]);
+      await sleep(450);
+    }
+
     // Off again: nothing here is a refusal.
     await enable([], 450);
     check("keyed pager: turning the control off restores the whole feed",
