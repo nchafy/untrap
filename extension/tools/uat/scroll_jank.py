@@ -33,6 +33,8 @@ import uta  # noqa: E402
 
 ARM = (sys.argv[1] if len(sys.argv) > 1 else "on").lower()
 STEPS = int(sys.argv[2]) if len(sys.argv) > 2 else 14
+#: Which reflow strategy the cap is asked to use: off, anchor or reserve.
+STEADY = sys.argv[3] if len(sys.argv) > 3 else "off"
 if ARM not in ("on", "off"):
     sys.exit("usage: scroll_jank.py [on|off] [steps]")
 
@@ -101,10 +103,12 @@ def main():
     s = sw.defaults()
     if ARM == "on":
         s["enabled"]["instagram"]["no_infinite_feed"] = True
+    s["display"]["capSteady"] = STEADY
     sw.set_settings(s)
     got = sw.get_settings()["enabled"]["instagram"].get("no_infinite_feed")
     sw.close()
-    print(f"  no_infinite_feed: {got!r} (arm {ARM})")
+    back = sw_display = None
+    print(f"  no_infinite_feed: {got!r} (arm {ARM}, capSteady {STEADY})")
     if (ARM == "on") != (got is True):
         sys.exit("the control is not in the state this arm needs")
 

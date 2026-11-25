@@ -78,7 +78,62 @@ An early measurement suggested these took the run from 12 jank events to 3. That
 was variance, not improvement: three reps give 6, 9 and 9. The single-run
 comparison should not have been reported as a result and is corrected here.
 
-## What would actually fix it, untried
+## Both built, and measured
+
+`display.capSteady` in the options page, under the feed numbers: **Let it move**
+(`off`, the default), **Keep your place** (`anchor`), **Hold the page length**
+(`reserve`). Off stays the default because the other two move the reader's
+viewport, which is not a decision a default gets to make.
+
+Two reps each, 14 steps, cap on throughout, same script:
+
+| strategy | jank events | SHRINK count | worst single shrink | worst backwards jump |
+| --- | --- | --- | --- | --- |
+| `off` | 9, 7 | 6, 7 | 10,612 / 8,000 px | 626 px |
+| `anchor` | 11, 10 | 5, 8 | 11,200 / 11,200 px | 350 / 110 px |
+| `reserve` | **2, 1** | **1, 1** | 4,852 px | 706 / 0 px |
+| cap off, for reference | 1, 1, 0 | 0, 1, 0 | 627 px | — |
+
+**`reserve` is the one that works.** It brings the feed to the control arm's
+level: one shrink per run instead of six or seven, and one or two jank events
+against the control's nought to one.
+
+**`anchor` does not.** It reduces the SIZE of each yank — worst backwards jump
+350px and 110px against 626px with nothing — but it does not stop the document
+oscillating, and each correction is itself an offset change, so it scores worse
+overall than doing nothing. It is kept because it is a real and different
+behaviour that a reader may prefer on a slower machine, not because it fixes
+this. Anyone choosing it should know what it does and does not do.
+
+Why the difference: `anchor` treats the symptom at the reader's end, after the
+height has already moved; `reserve` removes the thing being clamped against. A
+spacer holds the document at the tallest the capped page has been, per view and
+per Load-more page, so the scrollable range stops moving.
+
+## What the checks can and cannot see
+
+The harness page does not scroll: its `scrollHeight` equals its `innerHeight` at
+813px and the maximum offset is 0. Both strategies absorb a clamp, which needs a
+scrollable document, so their EFFECT cannot be checked there — and two checks
+written as though it could ("the post the reader was on does not move", "the page
+does not get shorter than it has been") passed with `restore()` disabled and with
+the spacer forced to zero height. They were removed rather than kept.
+
+What the suite does check is that the reader's choice reaches the behaviour layer
+and leaves the right artifact: a spacer under `reserve`, none under `anchor` or
+`off`, capping still happening under all three, and the spacer never announced to
+a screen reader. Breaking `capSteady` so it always reads `off` reds two of those.
+The effect itself is measured only by the table above.
+
+## What is still not fixed
+
+Four posts are shown against a limit of ten, and that is untouched by either
+strategy. Rank is remembered per permalink, the site unmounts the ranked
+page-one posts as the reader scrolls past, and nothing re-shows them, so the
+page the reader was promised shrinks as they move through it. `reserve` keeps
+the document from collapsing; it does not put the posts back.
+
+## What was considered and not built
 
 Both are design changes rather than adjustments, and neither has been measured.
 

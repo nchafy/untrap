@@ -868,6 +868,88 @@ globalThis.fetch = (url, opts) => {
       await sleep(450);
     }
 
+    /* THE TWO WAYS OF ABSORBING THE CAP'S OWN REFLOW.
+     *
+     * Hiding posts shortens the document, and the browser clamps the reader's
+     * offset when it does: measured live, worst single shrink 10,359px with the
+     * cap on against 627px with it off, and the reader pulled backwards 583px
+     * (tools/uat/results/scroll-jank.md).
+     *
+     * `anchor` holds the post they were reading still. `reserve` stops the
+     * document shortening at all. Both are off by default, so each arm below
+     * sets the setting and rebuilds.
+     */
+    //: Each arm sets the strategy and keeps the pager on; `enable` resets the
+    //: display settings every call, so an arm cannot inherit the last one's.
+    const setDisplay = (d) => enable(["pager_keyed"], 450, d);
+    const tallBatch = (n, prefix) =>
+      Array.from({ length: n }, (_, i) => `${prefix}${i}`)
+        .map((code) => `<article data-code="${code}" style="height:300px">
+          <a href="/p/${code}/"><time datetime="2026-11-20T10:00:00.000Z">1h</time></a>
+          <div>batch ${code}</div></article>`)
+        .join("");
+
+    /* WHAT THIS PAGE CANNOT WITNESS, stated so it is not mistaken for covered.
+     *
+     * Both strategies absorb a CLAMP: the browser moving the reader because the
+     * document got shorter than their offset. This page cannot produce one —
+     * measured, its scrollHeight equals its innerHeight at 813px and the
+     * maximum offset is 0, so nothing here ever scrolls. Checks written against
+     * "the reader did not move" and "the page did not get shorter" both passed
+     * with `restore()` disabled and with the spacer forced to zero height, so
+     * they were removed rather than kept.
+     *
+     * What is checked here is what this page can see: which strategy is in
+     * force leaves which artifact, and that capping still happens under both.
+     * The strategies themselves are measured on the live feed by
+     * tools/uat/scroll_jank.py, which is where a clamp exists.
+     */
+    {
+      await setDisplay({ capSteady: "anchor" });
+      rebuild(["AAA", "BBB"]);
+      await sleep(450);
+      feed().insertAdjacentHTML("beforeend", tallBatch(10, "AO"));
+      await sleep(450);
+      check("steady anchor: the arriving posts are still capped",
+        [...feed().querySelectorAll("[data-code^='AO']")]
+          .every((el) => getComputedStyle(el).display === "none"),
+        [...feed().querySelectorAll("[data-code^='AO']")]
+          .filter((el) => getComputedStyle(el).display !== "none").length + " shown");
+      check("steady anchor: and it reserves nothing, which is the other strategy",
+        document.querySelectorAll("[data-uta-reserve]").length === 0,
+        `${document.querySelectorAll("[data-uta-reserve]").length} spacers`);
+    }
+
+    {
+      // RESERVE. The document must not fall below the height it has had.
+      await setDisplay({ capSteady: "reserve" });
+      rebuild(["AAA", "BBB"]);
+      await sleep(450);
+      feed().insertAdjacentHTML("beforeend", tallBatch(10, "RA"));
+      await sleep(450);
+      check("steady reserve: a spacer is holding the page length",
+        document.querySelectorAll("[data-uta-reserve]").length === 1,
+        `${document.querySelectorAll("[data-uta-reserve]").length} spacers`);
+      feed().insertAdjacentHTML("beforeend", tallBatch(10, "RB"));
+      await sleep(450);
+      check("steady reserve: the spacer survives a second batch arriving",
+        document.querySelectorAll("[data-uta-reserve]").length === 1,
+        `${document.querySelectorAll("[data-uta-reserve]").length} spacers`);
+      check("steady reserve: the spacer is not announced to a screen reader",
+        [...document.querySelectorAll("[data-uta-reserve]")]
+          .every((el) => el.getAttribute("aria-hidden") === "true"));
+    }
+
+    {
+      // OFF. Neither strategy leaves anything behind.
+      await setDisplay({ capSteady: "off" });
+      rebuild(["AAA", "BBB", "CCC", "DDD"]);
+      await sleep(450);
+      check("steady off: no spacer remains",
+        document.querySelectorAll("[data-uta-reserve]").length === 0,
+        `${document.querySelectorAll("[data-uta-reserve]").length} left`);
+    }
+
     // Off again: nothing here is a refusal.
     await enable([], 450);
     check("keyed pager: turning the control off restores the whole feed",

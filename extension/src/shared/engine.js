@@ -1061,6 +1061,31 @@ function sameOriginPath(endpoint) {
  * and everything else in the query is ignored. Adding the next such site is a
  * line of data in a rule file.
  */
+/* How the cap is asked to absorb its own reflow.
+ *
+ * The cap hides posts after the browser has laid them out, so the document
+ * height swings between everything the site has loaded and what the cap shows.
+ * Measured while scrolling the Following feed: worst single shrink 10,359px
+ * with the cap on against 627px with it off, five to eight times per run, and
+ * the reader's offset clamped each time
+ * (tools/uat/results/scroll-jank.md).
+ *
+ *   "off"      what shipped: the height moves and so does the reader
+ *   "anchor"   hold an element's position across the pass, so the reader stays
+ *              where they were reading and the height change happens around them
+ *   "reserve"  keep the document from collapsing below the height the capped
+ *              page has already had, so there is nothing to clamp against
+ *
+ * An unknown value is "off" rather than an error: a settings blob from a newer
+ * build must not break the cap on an older one.
+ */
+const CAP_STEADY = ["off", "anchor", "reserve"];
+
+function capSteady(display) {
+  const want = display && display.capSteady;
+  return CAP_STEADY.includes(want) ? want : "off";
+}
+
 function viewKey(pathname, search, params) {
   const path = String(pathname || "");
   const names = Array.isArray(params) ? params.filter((n) => typeof n === "string" && n) : [];
@@ -1407,6 +1432,8 @@ const UTAEngine = {
   sameOriginPath,
   queryMatches,
   viewKey,
+  capSteady,
+  CAP_STEADY,
   storiesFromTray,
   avatarUrl,
   AVATAR_HOSTS,

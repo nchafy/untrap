@@ -1193,6 +1193,36 @@ check("a path redirect still fires when a query rides along",
     !partial.stoodDown && partial.hide.length === 1);
 }
 
+/* ---------- how the cap absorbs its own reflow ---------- */
+
+{
+  /* Off is the default and an unknown value is off, because a settings blob
+   * from a newer build must not break the cap on an older one. */
+  check("cap steady: the default is off", E.capSteady({}) === "off");
+  check("cap steady: a missing display is off", E.capSteady(undefined) === "off");
+  check("cap steady: anchor is accepted",
+    E.capSteady({ capSteady: "anchor" }) === "anchor");
+  check("cap steady: reserve is accepted",
+    E.capSteady({ capSteady: "reserve" }) === "reserve");
+  check("cap steady: a value from a newer build falls back to off",
+    E.capSteady({ capSteady: "levitate" }) === "off");
+  check("cap steady: a non-string falls back to off",
+    E.capSteady({ capSteady: true }) === "off" &&
+      E.capSteady({ capSteady: 1 }) === "off");
+  check("cap steady: the three names are the whole vocabulary",
+    E.CAP_STEADY.join() === "off,anchor,reserve", E.CAP_STEADY.join());
+  /* The shipped default must be "off": the other two move the reader's
+   * viewport, which is not a decision a default gets to make. Read out of the
+   * store's source rather than asserted here, so changing one does not leave
+   * the other saying something false. */
+  const storeSrc = fs.readFileSync(path.join(ROOT, "src/shared/store.js"), "utf8");
+  const shipped = (storeSrc.match(/capSteady:\s*"([a-z]+)"/) || [])[1];
+  check("cap steady: the shipped default is off",
+    shipped === "off", String(shipped));
+  check("cap steady: and it is one the engine recognises",
+    E.CAP_STEADY.includes(shipped), String(shipped));
+}
+
 /* ---------- view identity ---------- */
 
 {

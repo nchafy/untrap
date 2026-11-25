@@ -59,6 +59,12 @@
         <label class="field"><span>LinkedIn: posts per Load more</span><input type="number" id="feedPosts-linkedin" min="1" max="50" step="1"></label>
         <label class="field"><span>Instagram: posts per Load more</span><input type="number" id="feedPosts-instagram" min="1" max="50" step="1"></label>
         <label class="field"><span>Maximum Load more presses per visit</span><input type="number" id="feedPages" min="1" max="50" step="1"></label>
+        <label class="field"><span>When the cap shortens the page</span><select id="capSteady">
+          <option value="off">Let it move</option>
+          <option value="anchor">Keep your place</option>
+          <option value="reserve">Hold the page length</option>
+        </select></label>
+        <p class="hint">Hiding posts shortens the page, which can pull you backwards as you scroll. <b>Keep your place</b> holds the post you are reading still. <b>Hold the page length</b> stops the page shortening instead.</p>
       </div>
     </div>
   </section>

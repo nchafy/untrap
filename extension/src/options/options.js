@@ -111,6 +111,7 @@
     $("blurPx").value = settings.display.blurPx;
     for (const app of S.APPS) $(`feedPosts-${app}`).value = settings.display.feedPosts[app];
     $("feedPages").value = settings.display.feedPages;
+    $("capSteady").value = E.capSteady(settings.display);
     $("degradeOpacity").value = Math.round(settings.display.degradeOpacity * 100);
   }
 
@@ -129,6 +130,7 @@
       });
     }
     bind("feedPages", () => (settings.display.feedPages = Math.max(1, Number($("feedPages").value) || 10)));
+    bind("capSteady", () => (settings.display.capSteady = $("capSteady").value));
     bind("degradeOpacity", () => (settings.display.degradeOpacity = Number($("degradeOpacity").value) / 100));
   }
 

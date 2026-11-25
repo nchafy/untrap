@@ -19,6 +19,10 @@ const DEFAULTS = {
   // single-column photo feed. A value of 1 chosen for Instagram emptied
   // YouTube's home feed.
   display: {
+    /* How the cap absorbs its own reflow. Off is what shipped, and stays the
+     * default: the other two move the reader's viewport, which is not something
+     * a default should decide. See CAP_STEADY in src/shared/engine.js. */
+    capSteady: "off",
     blurPx: 6,
     degradeOpacity: 0.55,
     feedPages: 10,

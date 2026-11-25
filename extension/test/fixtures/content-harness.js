@@ -42,11 +42,16 @@ globalThis.UTAHarness = (() => {
       deepDefaults: (s) => s,
     };
 
-    /** Turn a set of controls on the way the options page does: through storage. */
-    return async function enable(ids, settleMs = 200) {
+    /* Turn a set of controls on the way the options page does: through storage.
+     *
+     * `display` carries the same per-reader numbers and choices the options page
+     * writes there, so a behaviour that reads one can be exercised. It is reset
+     * on every call rather than merged: a test that forgets to pass it gets the
+     * defaults, not whatever the previous arm left behind. */
+    return async function enable(ids, settleMs = 200, display = {}) {
       settings = {
         enabled: { harness: Object.fromEntries(ids.map((id) => [id, true])) },
-        display: {},
+        display: { ...display },
         gate: {},
         time: {},
       };

@@ -980,6 +980,54 @@
       }
     }
 
+    /* Keep the document from collapsing below the height this capped page has
+     * already had.
+     *
+     * The reader is clamped because the document shrinks under them: the site
+     * appends, the page grows to 10,000-16,000px, the cap hides what arrived
+     * and the height drops back to about 4,700px. A spacer that holds the
+     * high-water mark means the scrollable range stops moving, so there is
+     * nothing for the browser to clamp against.
+     *
+     * The mark is per view and per rule, and is reset when the cap's own page
+     * changes — a Load-more press is a deliberate growth and must not be
+     * measured against the old page's height.
+     */
+    const RESERVE_MARK = "data-uta-reserve";
+    const reserveHigh = Object.create(null);
+
+    function reserveFor(rule) {
+      const anchor = document.querySelector(rule.anchor || "main") || document.body;
+      let pad = anchor.querySelector(`[${RESERVE_MARK}="${rule.id}"]`);
+      if (!pad) {
+        pad = document.createElement("div");
+        pad.setAttribute(RESERVE_MARK, rule.id);
+        pad.setAttribute("aria-hidden", "true");
+        pad.style.cssText = "display:block;width:100%;pointer-events:none";
+        anchor.appendChild(pad);
+      }
+      return pad;
+    }
+
+    function reserveHeight(rule) {
+      const pad = reserveFor(rule);
+      //: Measured without our own spacer in it, or the mark chases itself
+      //: upward one pass at a time.
+      pad.style.height = "0px";
+      const bare = document.documentElement.scrollHeight;
+      const key = `${rule.id}@${pages.get(rule.id) || 1}`;
+      const high = Math.max(reserveHigh[key] || 0, bare);
+      reserveHigh[key] = high;
+      const fill = Math.max(0, high - bare);
+      pad.style.height = `${fill}px`;
+    }
+
+    function dropReserve(rule) {
+      document
+        .querySelectorAll(`[${RESERVE_MARK}="${rule.id}"]`)
+        .forEach((el) => el.remove());
+    }
+
     function button(rule) {
       const el = document.createElement("button");
       el.type = "button";
@@ -1155,6 +1203,7 @@
             limit: pageSize(rule) * (pages.get(rule.id) || 1),
             exhausted: false,
             usesFeedSetting: !!rule.usesFeedSetting,
+            steady: E.capSteady(settings.display),
           };
           continue;
         }
@@ -1198,6 +1247,31 @@
             : E.capTargets(all, limit, slotVisible);
         const { show, hide, stoodDown } = decision;
 
+        /* Absorbing the cap's own reflow, if the reader asked for it.
+         *
+         * The anchor is read BEFORE anything is hidden and restored after, so
+         * the element they were reading keeps its place on screen while the
+         * height changes around it. The one they are reading is the last
+         * visible item starting above the middle of the viewport — not the
+         * first in the feed, which may be far above them.
+         *
+         * `holdPosition` returns a no-op for an anchor it cannot measure, and
+         * corrects nothing when the drift is zero, so the quiet passes cost a
+         * `getBoundingClientRect` and nothing else. */
+        const steady = E.capSteady(settings.display);
+        let restore = null;
+        if (steady === "anchor") {
+          const mid = window.innerHeight / 2;
+          const onScreen = all.filter(slotVisible);
+          let anchor = null;
+          for (const el of onScreen) {
+            const top = el.getBoundingClientRect().top;
+            if (top <= mid) anchor = el;
+            else break;
+          }
+          restore = E.holdPosition(anchor || onScreen[0] || null);
+        }
+
         for (const el of show) {
           if (el.hasAttribute(CAPPED_MARK)) releaseHide(el, CAPPED_MARK);
         }
@@ -1207,6 +1281,9 @@
             el.style.setProperty("display", "none", "important");
           }
         }
+        if (restore) restore();
+        if (steady === "reserve") reserveHeight(rule);
+        else dropReserve(rule);
         if (stoodDown && !warned.has(rule.id + ":blank")) {
           warned.add(rule.id + ":blank");
           console.warn(
@@ -1343,6 +1420,7 @@
       obs.disconnect();
       if (pending) cancelAnimationFrame(pending);
       sheet.remove();
+      document.querySelectorAll(`[${RESERVE_MARK}]`).forEach((el) => el.remove());
       document.documentElement.removeAttribute(PAGER_STATE);
       document.querySelectorAll(`[${PAGER_MARK}]`).forEach((b) => b.remove());
       document.querySelectorAll(`[${CAPPED_MARK}]`).forEach((el) => releaseHide(el, CAPPED_MARK));
