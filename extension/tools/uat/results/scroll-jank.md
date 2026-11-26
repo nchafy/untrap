@@ -168,3 +168,43 @@ of the frame-landing check sat below `await enable([], 450)`, so nothing was
 capped and the check failed for a reason unrelated to what it names. The
 timeline probe that caught it read 0 posts hidden at every sample out to 800ms —
 "not running", not "running late".
+
+## Why "always keep ten on screen" cannot work here
+
+Asked for, built, measured and reverted in one pass, because it silently
+disables the control.
+
+The change drew the page from the limit's worth of posts that are PRESENT,
+refilling slots as the site unmounts earlier ones. Live, the end state was:
+
+```
+before   y=3562 (pinned)  h=4762  vis=4  arts=25  capped=21
+after    y=5394           h=9596  vis=8  arts=8   capped=0
+```
+
+`capped=0`. Nothing was hidden at any point in the run.
+
+Instagram keeps about eight or nine posts in the DOM. A page drawn from "the ten
+lowest-ranked posts present" therefore always holds everything present, so the
+cap never bites. **The cap can only hide what is present, so it only bites when
+the mounted window exceeds the limit** — the window is ~9, the default limit is
+10, and refill at any limit of 9 or more is no cap at all. This is the same
+arithmetic that made the earlier bounded-promotion attempt a no-op.
+
+One thing that measurement also settled: the `arts=25` in the pinned state was
+inflated by the extension's own hidden posts. `display:none` keeps them in the
+DOM, so the site never unmounts them. With nothing hidden, the real window is 8.
+
+So the two properties a reader might want are mutually exclusive while the DOM
+belongs to the site:
+
+- **always ten on screen** needs refill, which is unbounded in distinct posts,
+  and at the default limit is indistinguishable from having no cap;
+- **a hard end** needs the set frozen, which shows fewer than ten as the site
+  unmounts members — four, in the worst case measured.
+
+A frozen page plus `reserve` is the combination that gives the hard end without
+the collapse: the set does not churn, so nothing pops in, and the spacer stops
+the document shrinking, so the reader is not clamped. It shows fewer than ten
+posts by the end of a long scroll, and that is the cost of the bound rather than
+a defect to fix.
