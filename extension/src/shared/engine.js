@@ -976,13 +976,31 @@ function batchTargets(items, current, memory = {}, opts = {}) {
     if (!memory.batch.has(key)) fresh.push(key);
   }
 
-  /* Everything new in this pass is one batch. A pass is what the site's own
-   * insertion looks like from here: it appends a response's worth of posts in
-   * one mutation, which this behaviour sees as one pass. Two arrivals in the
-   * same pass being called one batch is the point, not a rounding error. */
+  /* Everything new in this pass joins a batch, and a batch keeps taking
+   * arrivals until it holds `floor` of them.
+   *
+   * One pass per batch alone was faithful to "the size of a service load" and
+   * unusable: measured on the live Following feed, the first response was two
+   * posts and the next page was one, so the reader got a page of one post and a
+   * row of numbers to walk through. The site's unit is the floor of a page, not
+   * the whole of it.
+   *
+   * This is also what `feedPosts` now means — the fewest posts a page may hold,
+   * rather than the most. It is the reader's number again, but on the side where
+   * it cannot fight the site: a floor can always be met by waiting for the next
+   * response, where a ceiling drifted against a mounted window the site owns. */
   if (fresh.length) {
-    const id = memory.next++;
-    for (const key of fresh) memory.batch.set(key, id);
+    if (!memory.sizes) memory.sizes = Object.create(null);
+    const floor = Number.isFinite(opts.floor) && opts.floor > 0 ? Math.floor(opts.floor) : 1;
+    let id = memory.next - 1;
+    if (id < 0 || (memory.sizes[id] || 0) >= floor) {
+      id = memory.next++;
+      memory.sizes[id] = 0;
+    }
+    for (const key of fresh) {
+      memory.batch.set(key, id);
+      memory.sizes[id] = (memory.sizes[id] || 0) + 1;
+    }
   }
 
   for (const { el, key } of named) {

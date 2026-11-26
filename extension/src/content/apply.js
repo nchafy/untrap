@@ -769,6 +769,14 @@
   //: rather than in a closure because a closure keyed by the view let the press
   //: and the report read different objects.
   const PAGE_AT = "data-uta-page-at";
+  /* The row every pager control sits in, and what placement manages. Controls
+   * as siblings could not work: `misplaced` requires the pager to be directly
+   * after the feed, so whichever one was not there got re-placed every pass and
+   * the two rewrote each other at frame rate. */
+  const PAGER_BOX = "data-uta-pager-box";
+  //: One page number in the row, carrying the page it goes to.
+  const PAGER_PAGE = "data-uta-page-to";
+  const PAGER_PREV = "data-uta-pager-prev";
   /* A name for an item on a feed that keeps its nodes, so its batch can be
    * remembered against something. Instagram needs a permalink instead, because
    * it recreates the nodes; the other three do not. */
@@ -1086,6 +1094,72 @@
      * may override it for a surface where "page" is the wrong word. */
     const NEXT_LABEL = "Next page";
 
+    /* One page number, Previous, or Next: the same control with a different
+     * errand, so they are built from one place and cannot drift apart. */
+    function pageLink(rule, label, to, mark) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.setAttribute(mark, mark === PAGER_PAGE ? String(to) : rule.id);
+      el.dataset.utaWired = pageKey;
+      el.textContent = label;
+      const plain = mark === PAGER_PAGE;
+      el.style.cssText =
+        "display:inline-block;margin:0 6px;padding:" +
+        (plain ? "2px 4px" : "6px 12px") +
+        `;font:${plain ? "400" : "600"} 14px/1 system-ui,sans-serif;` +
+        `color:${INK.signal};background:transparent;` +
+        `border:${plain ? "none" : `1px solid ${INK.rule}`};cursor:pointer`;
+      el.addEventListener("click", () => {
+        pages.set(rule.id, Math.max(1, Math.min(to, maxPages(rule))));
+        sync();
+        //: They asked for a particular page, so start them at the top of it
+        //: rather than wherever a differently sized one leaves them.
+        window.scrollTo({ top: 0, behavior: "auto" });
+      });
+      return el;
+    }
+
+    /** The page the reader is on, as ink rather than as a link. */
+    function pageHere(n) {
+      const el = document.createElement("span");
+      el.setAttribute(PAGER_PAGE, String(n));
+      el.dataset.utaHere = "1";
+      el.textContent = String(n);
+      el.setAttribute("aria-current", "page");
+      el.style.cssText =
+        "display:inline-block;margin:0 6px;padding:2px 4px;" +
+        `font:700 14px/1 system-ui,sans-serif;color:${INK.ink}`;
+      return el;
+    }
+
+    /* The row the reader navigates with: Previous, every load that has arrived,
+     * and Next. A load that has not arrived has no number, because there is
+     * nothing to show for it — Next is how more arrive. */
+    function fillRow(rule, box, current, batches, canNext) {
+      const upTo = Math.min(Math.max(batches, 1), maxPages(rule));
+      box.textContent = "";
+      if (current > 1) {
+        box.appendChild(pageLink(rule, "Previous", current - 1, PAGER_PREV));
+      }
+      for (let n = 1; n <= upTo; n++) {
+        box.appendChild(
+          n === current ? pageHere(n) : pageLink(rule, String(n), n, PAGER_PAGE)
+        );
+      }
+      if (canNext) box.appendChild(button(rule));
+      box.dataset.utaRow = `${current}/${upTo}/${canNext ? 1 : 0}/${pageKey}`;
+    }
+
+    /** The box the row lives in, which is the thing placement moves. */
+    function pagerBox(rule) {
+      const box = document.createElement("nav");
+      box.setAttribute(PAGER_BOX, rule.id);
+      box.setAttribute("aria-label", "Pages");
+      box.style.cssText =
+        "display:block;margin:16px auto;padding:0;text-align:center";
+      return box;
+    }
+
     function button(rule) {
       const el = document.createElement("button");
       el.type = "button";
@@ -1101,14 +1175,11 @@
       el.dataset.utaWired = pageKey;
       el.textContent = rule.label || NEXT_LABEL;
       el.style.cssText =
-        "display:block;margin:16px auto;padding:10px 20px;font:600 14px/1 system-ui,sans-serif;" +
+        "display:inline-block;margin:0 6px;padding:6px 12px;" +
+        "font:600 14px/1 system-ui,sans-serif;" +
         `color:${INK.ink};background:${INK.plate};border:1px solid ${INK.rule};` +
         "border-radius:2px;cursor:pointer";
       el.addEventListener("click", async () => {
-        try {
-          const n = Number(document.documentElement.dataset.utaPresses || 0) + 1;
-          document.documentElement.dataset.utaPresses = String(n);
-        } catch {}
         const next = Math.min((pages.get(rule.id) || 1) + 1, maxPages(rule));
         pages.set(rule.id, next);
 
@@ -1344,6 +1415,9 @@
           ? { show: all, hide: [], batch: 0, batches: 0, unkeyed: 0, arrived: 0 }
           : E.batchTargets(all, pages.get(rule.id) - 1, capStore[rule.id], {
               keyOf: nameOf,
+              //: The fewest posts a page may hold. A service load alone was two
+              //: posts on the live feed, and the page after it was one.
+              floor: pageSize(rule),
             });
         const { show, hide } = decision;
         //: `pages` is one-based for the reader; a batch id is zero-based.
@@ -1461,20 +1535,50 @@
           slid: decision.slid || false,
         };
 
-        if (exhausted) {
-          el?.remove();
+        /* One box, placed; its contents rebuilt only when they would differ.
+         *
+         * The signature matters as much as the box: writing the row on every
+         * pass is a mutation this behaviour's own observer sees, which at frame
+         * coalescing is a loop that never settles. It is the same trap the
+         * sibling buttons fell into, reached from the other side. */
+        const boxes = [...document.querySelectorAll(`[${PAGER_BOX}="${rule.id}"]`)];
+        for (const extra of boxes.slice(1)) extra.remove();
+        let box = boxes[0];
+        const canNext = !exhausted;
+        const here = pages.get(rule.id);
+        const upTo = Math.min(Math.max(decision.batches || 1, 1), maxPages(rule));
+        const want = `${here}/${upTo}/${canNext ? 1 : 0}/${pageKey}`;
+
+        //: Nothing to navigate and nothing to fetch: the row would be one
+        //: number and no way out of it, which is furniture rather than a control.
+        if (!canNext && upTo <= 1) {
+          box?.remove();
           continue;
         }
-        if (!el) {
-          el = button(rule);
-        } else if (el.dataset.utaWired !== pageKey) {
-          const fresh = button(rule);
-          el.replaceWith(fresh);
-          el = fresh;
+        if (!box) box = pagerBox(rule);
+        /* Rebuilt when the signature changes OR when the box no longer holds
+         * what that signature claims.
+         *
+         * The signature alone was not enough: these feeds re-render by cloning
+         * subtrees, and measured on the live Following feed the Next button
+         * ended up outside the box with an unmarked parent while the box still
+         * said it contained one. The row then offered numbers and no way
+         * forward. Checking the contents costs two queries and cannot loop,
+         * because a refill makes the condition false. */
+        const numbersIn = box.querySelectorAll(`[${PAGER_PAGE}]`).length;
+        const nextIn = !!box.querySelector(`[${PAGER_MARK}]`);
+        const intact = numbersIn === upTo && nextIn === canNext;
+        if (box.dataset.utaRow !== want || !intact) {
+          fillRow(rule, box, here, decision.batches || 1, canNext);
         }
-        if (misplaced(rule, el, visible)) place(rule, el, visible);
+        //: A clone of our own button outside the row is litter, and it answers
+        //: presses the row no longer owns.
+        for (const stray of document.querySelectorAll(`[${PAGER_MARK}]`)) {
+          if (!box.contains(stray)) stray.remove();
+        }
+        if (misplaced(rule, box, visible)) place(rule, box, visible);
 
-        cropAfter(rule, el);
+        cropAfter(rule, box);
       }
       publish();
     };
@@ -1535,6 +1639,7 @@
       document.querySelectorAll(`[${RESERVE_MARK}]`).forEach((el) => el.remove());
       document.documentElement.removeAttribute(PAGER_STATE);
       document.querySelectorAll(`[${PAGER_MARK}]`).forEach((b) => b.remove());
+      document.querySelectorAll(`[${PAGER_BOX}]`).forEach((b) => b.remove());
       document.querySelectorAll(`[${CAPPED_MARK}]`).forEach((el) => releaseHide(el, CAPPED_MARK));
     };
   }

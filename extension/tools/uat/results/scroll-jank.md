@@ -262,3 +262,72 @@ reader-facing promise behind them — per-app post counts, 12 for YouTube and 8
 for LinkedIn, with `store.js` recording why — no longer describes what the
 reader gets. Either the setting goes and the UI with it, or it keeps a narrower
 meaning and says so. It currently says the old thing.
+
+## The numbered row, and the floor it needed
+
+Asked for: Google's shape — `Previous  1 2 3 4 ... N  Next`, with the page the
+reader is on in ink rather than as a link. Built, and photographed on the live
+feed.
+
+**One placed box.** This is the fix for the write loop that defeated four
+attempts at a Back button: `place`/`misplaced` require the pager to be the
+element directly after the feed, so any control that is not in that position is
+permanently misplaced and gets re-placed every pass. Placement now manages the
+box; the controls are its children and cannot disagree with a placement rule.
+`data-uta-pager` stays on the Next button, so every existing click site still
+finds it.
+
+**The row is rebuilt when it is not intact, not only when its signature
+changes.** Measured live: the Next button ended up outside the box with an
+unmarked parent while the box's own signature still claimed it was inside, so
+the row offered numbers and no way forward. These feeds re-render by cloning
+subtrees, which this file already records for buttons; a signature alone cannot
+see a child that left. A stray copy of our own button outside the row is also
+removed, because it answers presses the row no longer owns.
+
+**Numbers only for loads that exist.** Google shows ten because it knows the
+total; this knows only what has arrived. Numbers appear as pages do, and Next is
+how more arrive. That is an honest difference from the reference rather than an
+omission.
+
+### The floor, and why it was not optional
+
+A page of one service load was faithful and unusable. Measured on the live
+Following feed: the first response was two posts and the page after it was one,
+so the reader got a page of one post and a row of numbers to walk through. A
+batch now keeps taking arrivals until it holds `feedPosts` of them.
+
+That gives the reader's number an honest meaning again, on the side where it
+cannot fight the site: a floor can always be met by waiting for the next
+response, where the old ceiling drifted against a mounted window the site owns.
+
+| | one load per page | with the floor |
+| --- | --- | --- |
+| page one, visible | 2 of 11 | **9 of 9** |
+| page two, visible | 1 of 19 | **6 of 6** |
+| document | 1,830 px | 7,647 px |
+
+`visible` equals `mounted` on both pages: the page IS the mounted set, so
+thinning is zero.
+
+### What the floor costs, measured
+
+A taller page means the reader scrolls further, the site appends more, and
+hiding the next batch drops more height. Over 14 scroll steps:
+
+| | pulled back | times | frames dropped | stalls |
+| --- | --- | --- | --- | --- |
+| floor, `capSteady: off` | 587 px | 1-2 | 6 | 0 |
+| floor, `capSteady: reserve` | 418-838 px | 1-2 | — | — |
+| no cap at all, for reference | 287-626 px | 0-1 | 16 | 1 |
+
+The reader is moved about as often as Instagram moves them unaided, and frames
+are better than with no cap at all — 6 dropped against 16, no stalls, 61ms of
+long tasks against 258ms.
+
+Two things follow that are worth saying plainly. The large SHRINK figures in
+this harness — nine or ten thousand pixels — are the site's own transient spike
+between its insertion and our hide landing on the next frame; they do not track
+the reader being moved, and DRIFT is the number to read instead. And
+`capSteady: reserve` no longer earns its keep at this page size: it was measured
+better than `off` when pages were a limit, and is now indistinguishable from it.

@@ -1250,6 +1250,42 @@ check("a path redirect still fires when a query rides along",
     gone.show.length === 2 && gone.slid === true && gone.batch === 1,
     JSON.stringify({ show: gone.show.length, batch: gone.batch, slid: gone.slid }));
 
+  /* THE FLOOR. One pass per batch was faithful to "the size of a service load"
+   * and unusable: measured live, the first response was two posts and the page
+   * after it was one, so the reader got a page of one post and a row of numbers
+   * to walk. A batch keeps taking arrivals until it holds `floor` of them, so
+   * the site's unit is the floor of a page rather than the whole of it.
+   */
+  {
+    const m = {};
+    const a = E.batchTargets(win("f1", "f2"), 0, m, { keyOf: byKey, floor: 3 });
+    check("floor: a load short of the floor is still the page",
+      a.show.length === 2 && a.batches === 1, JSON.stringify({ show: a.show.length, batches: a.batches }));
+    const b = E.batchTargets(win("f1", "f2", "f3"), 0, m, { keyOf: byKey, floor: 3 });
+    check("floor: the next arrival joins it rather than starting a page",
+      b.show.map((x) => x.key).join() === "f1,f2,f3" && b.batches === 1,
+      JSON.stringify({ show: b.show.map((x) => x.key), batches: b.batches }));
+    const c = E.batchTargets(win("f1", "f2", "f3", "f4"), 0, m, { keyOf: byKey, floor: 3 });
+    check("floor: once the floor is met, the next arrival is the next page",
+      c.show.map((x) => x.key).join() === "f1,f2,f3" &&
+        c.hide.map((x) => x.key).join() === "f4" && c.batches === 2,
+      JSON.stringify({ show: c.show.map((x) => x.key), hide: c.hide.map((x) => x.key) }));
+    check("floor: and that page is reachable",
+      E.batchTargets(win("f1", "f2", "f3", "f4"), 1, m, { keyOf: byKey, floor: 3 })
+        .show.map((x) => x.key).join() === "f4");
+  }
+
+  /* A floor of one is a page per load, which is what this did before the floor
+   * existed — kept so the two behaviours cannot drift apart unnoticed. */
+  {
+    const m = {};
+    E.batchTargets(win("g1"), 0, m, { keyOf: byKey, floor: 1 });
+    const second = E.batchTargets(win("g1", "g2"), 0, m, { keyOf: byKey, floor: 1 });
+    check("floor: a floor of one is one page per load",
+      second.hide.map((x) => x.key).join() === "g2" && second.batches === 2,
+      JSON.stringify({ hide: second.hide.map((x) => x.key), batches: second.batches }));
+  }
+
   check("batch: an empty surface decides nothing",
     E.batchTargets([], 0, {}, { keyOf: byKey }).show.length === 0);
   check("batch: a key that throws hides nothing",
