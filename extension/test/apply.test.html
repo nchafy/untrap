@@ -814,12 +814,64 @@ globalThis.fetch = (url, opts) => {
     await sleep(450);
     const button = document.querySelector('[data-uta-pager="pager_keyed"]');
     check("keyed pager: there is a button to press", !!button);
+    check("keyed pager: and it offers the next page, not more of this one",
+      (button.textContent || "").trim() === "Next page",
+      (button.textContent || "").trim());
+    /* A PAGE, NOT A GROWING CEILING.
+     *
+     * The press used to raise the ceiling, so three presses left thirty posts
+     * on one document and the feed had no end — which is the shape this control
+     * exists to remove. Page two is the second pageSize of posts and page one
+     * goes with it.
+     *
+     * Two things had to be fixed for this to be reachable at all, and both are
+     * worth knowing before changing it. The window fires the empty-page
+     * fallback unless availability is judged by what the SITE has rather than
+     * by layout, because the next page's posts are the ones the cap hid last
+     * pass — judging by layout made the reader unable to leave page one. And a
+     * window that matches nothing present slides back to the first page of what
+     * is here rather than revealing everything, which is what the old
+     * stand-down did and which with a window fires constantly.
+     */
     button.click();
     await sleep(900);
-    check("keyed pager: Load more reveals the feed below the cap",
-      shown() === "AAA,BBB,CCC,DDD", `${shown()} | ${JSON.stringify(pagerState())}`);
-    check("keyed pager: the press raised the page, not the cap's memory",
-      pagerState().pages === 2 && pagerState().limit === 4, JSON.stringify(pagerState()));
+    check("keyed pager: the next page replaces the one before it",
+      shown() === "CCC,DDD", `${shown()} | ${JSON.stringify(pagerState())}`);
+    check("keyed pager: page one's posts are capped, not removed",
+      gone("AAA") && gone("BBB") &&
+        !!feed().querySelector('[data-code="AAA"]'));
+    check("keyed pager: the press moved the page and kept the page size",
+      pagerState().pages === 2 && pagerState().limit === 2 &&
+        pagerState().from === 2,
+      JSON.stringify(pagerState()));
+    check("keyed pager: and nothing was re-ranked by moving on",
+      pagerState().ranked === 5, JSON.stringify(pagerState()));
+
+    /* BACK. A page that can only be left forwards is a worse deal than the
+     * scroll it replaced. */
+    const backBtn = document.querySelector('[data-uta-pager-back="pager_keyed"]');
+    check("keyed pager: a Back button appears once there is a page behind",
+      !!backBtn && (backBtn.textContent || "").trim() === "Back",
+      backBtn ? (backBtn.textContent || "").trim() : "no back button");
+    /* Back sits BEFORE Next: `place` keeps Next last in its container, and a
+     * Back after it made the two fight over last place on every pass. */
+    check("keyed pager: Back sits before Next, which placement keeps last",
+      !!backBtn && backBtn.nextElementSibling === button);
+    /* Guarded: a missing button must fail the check above, not throw and take
+     * the whole run with it. An unguarded `.click()` on null rejected this
+     * block and the suite reported no result at all for 90 seconds, which reads
+     * as a hang rather than as the one red check it is. */
+    if (backBtn) {
+      backBtn.click();
+      await sleep(900);
+      check("keyed pager: Back returns the page before",
+        shown() === "AAA,BBB", `${shown()} | ${JSON.stringify(pagerState())}`);
+      check("keyed pager: and it is page one again",
+        pagerState().pages === 1 && pagerState().from === 0,
+        JSON.stringify(pagerState()));
+      check("keyed pager: with no Back button, there being nothing behind it",
+        !document.querySelector('[data-uta-pager-back="pager_keyed"]'));
+    }
 
     /* THE CAP MUST LAND WITHIN A FRAME OF THE POSTS ARRIVING.
      *

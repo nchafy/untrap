@@ -124,7 +124,7 @@ globalThis.UTA_PACKS = [
             "main svg[aria-label='Loading...']",
             "main [role='progressbar']"
           ],
-          "label": "Load more",
+          "label": "Next page",
           "pageSize": 10,
           "maxPages": 10,
           "container": "main",
@@ -633,7 +633,7 @@ globalThis.UTA_PACKS = [
         "tiers": [],
         "pagination": {
           "item": "div[componentkey^='container-update-list_mainFeed'] > div, div[componentkey^='container-update-list_NetworkFeedListCollection'] > div",
-          "label": "Load more",
+          "label": "Next page",
           "pageSize": 8,
           "maxPages": 10,
           "anchor": "div[componentkey^='container-update-list_mainFeed'], .scaffold-finite-scroll",
@@ -666,7 +666,7 @@ globalThis.UTA_PACKS = [
         "pagination": {
           "item": "div[componentkey^='SearchResults_blended_search_cluster'] ul > li, div[componentkey^='SearchResults_bserp_lazy_column'] ul > li",
           "anchor": "div[componentkey^='SearchResults_bserp_lazy_column']",
-          "label": "Load more",
+          "label": "Next page",
           "pageSize": 10,
           "maxPages": 10,
           "container": "main"
@@ -1056,7 +1056,7 @@ globalThis.UTA_PACKS = [
             "shreddit-feed faceplate-loader",
             "shreddit-feed faceplate-partial[loading='lazy']"
           ],
-          "label": "Load more",
+          "label": "Next page",
           "pageSize": 10,
           "maxPages": 10,
           "anchor": "shreddit-feed, #siteTable",
@@ -1438,7 +1438,7 @@ globalThis.UTA_PACKS = [
             "ytd-rich-grid-renderer ytd-continuation-item-renderer",
             "ytd-section-list-renderer ytd-continuation-item-renderer"
           ],
-          "label": "Load more",
+          "label": "Next page",
           "pageSize": 12,
           "maxPages": 10,
           "anchor": "ytd-rich-grid-renderer, ytd-item-section-renderer",
@@ -1550,7 +1550,7 @@ globalThis.UTA_PACKS = [
             "ytd-watch-next-secondary-results-renderer ytd-continuation-item-renderer",
             "#related ytd-continuation-item-renderer"
           ],
-          "label": "Load more",
+          "label": "Next page",
           "pageSize": 10,
           "maxPages": 10,
           "container": "#related, ytd-watch-next-secondary-results-renderer"

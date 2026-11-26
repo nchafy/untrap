@@ -1039,17 +1039,39 @@
         .forEach((el) => el.remove());
     }
 
+    /* "Next page", not "Load more".
+     *
+     * The press used to raise a ceiling, so three presses left thirty posts on
+     * one document and the feed had no end — the shape this control exists to
+     * remove. It now moves the reader to the next page and the previous one
+     * goes, so the label has to say which: the two do visibly different things
+     * to the page in front of the reader. One definition, because a rule file
+     * may override it for a surface where "page" is the wrong word. */
+    const NEXT_LABEL = "Next page";
+
     function button(rule) {
       const el = document.createElement("button");
       el.type = "button";
       el.setAttribute(PAGER_MARK, rule.id);
-      el.dataset.utaWired = "1";
-      el.textContent = rule.label || "Load more";
+      /* Stamped with the view it belongs to, not just "wired".
+       *
+       * A button already carrying this mark is reused across rebuilds,
+       * which is right within one view and wrong across two. Per-view state
+       * is keyed by `pageKey`, so a button left in the DOM from another view
+       * keeps a handler that writes THAT view's page counter: measured in
+       * the suite, the press ran and its counter moved while the page the
+       * reader was looking at never changed. */
+      el.dataset.utaWired = pageKey;
+      el.textContent = rule.label || NEXT_LABEL;
       el.style.cssText =
         "display:block;margin:16px auto;padding:10px 20px;font:600 14px/1 system-ui,sans-serif;" +
         `color:${INK.ink};background:${INK.plate};border:1px solid ${INK.rule};` +
         "border-radius:2px;cursor:pointer";
       el.addEventListener("click", async () => {
+        try {
+          const n = Number(document.documentElement.dataset.utaPresses || 0) + 1;
+          document.documentElement.dataset.utaPresses = String(n);
+        } catch {}
         const next = Math.min((pages.get(rule.id) || 1) + 1, maxPages(rule));
         pages.set(rule.id, next);
 
@@ -1082,7 +1104,7 @@
          * search — and the button still being there is the affordance to press
          * again. An earlier version said so in words; the label is the wrong
          * place for it. */
-        el.textContent = rule.label || "Load more";
+        el.textContent = rule.label || NEXT_LABEL;
         sync();
 
         // Once layout has settled, put the anchor back where it was.
@@ -1117,16 +1139,30 @@
      * sees — a ~3 Hz write loop that never settles for as long as the tab is
      * open. Compare against the intended position instead.
      */
+    /* Our own Back button is skipped when asking what comes next.
+     *
+     * Without this, placement and the Back button fight. `misplaced` wants Next
+     * to be the element immediately after the anchor; a Back button in either
+     * adjacent position makes Next misplaced, so `place` moves Next, which
+     * displaces Back, which is re-inserted — a write loop at frame rate that
+     * hung the suite. Back belongs to this behaviour, so it does not count as
+     * something standing between the feed and its button. */
+    const nextIgnoringBack = (node) => {
+      let n = node ? node.nextElementSibling : null;
+      while (n && n.hasAttribute(PAGER_BACK)) n = n.nextElementSibling;
+      return n;
+    };
+
     const misplaced = (rule, el, visible) => {
       if (!el.isConnected) return true;
       if (rule.anchor) {
         try {
           const box = document.querySelector(rule.anchor);
-          if (box) return box.nextElementSibling !== el;
+          if (box) return nextIgnoringBack(box) !== el;
         } catch {}
       }
       const last = visible[visible.length - 1];
-      if (last?.parentElement) return last.nextElementSibling !== el;
+      if (last?.parentElement) return nextIgnoringBack(last) !== el;
       return false;
     };
 
@@ -1211,14 +1247,20 @@
             items: 0,
             given: counted(rule),
             visible: 0,
-            limit: pageSize(rule) * (pages.get(rule.id) || 1),
+            limit: pageSize(rule),
+            from: pageSize(rule) * ((pages.get(rule.id) || 1) - 1),
             exhausted: false,
             usesFeedSetting: !!rule.usesFeedSetting,
             steady: E.capSteady(settings.display),
           };
           continue;
         }
-        const limit = pageSize(rule) * (pages.get(rule.id) || 1);
+        /* One page's worth, and where that page starts — not a ceiling
+         * that grows with every press. `pages` is now which page the reader is
+         * on rather than how many they have unlocked, so page 3 shows the third
+         * ten rather than the first thirty. */
+        const limit = pageSize(rule);
+        const from = limit * ((pages.get(rule.id) || 1) - 1);
 
         /* An item occupies a slot only if the reader can actually see it. The
          * marks cover our own JS hides; a stylesheet hide carries no
@@ -1245,6 +1287,18 @@
          * keeps the rank it had. Without one the index cap is all there is, and
          * a rule on a feed that recreates its nodes says `capItems: false`
          * rather than hide by index. */
+        /* Availability, not visibility, is what decides a page.
+         *
+         * `slotVisible` asks whether the reader can see an item, which is right
+         * for counting how full a page is and wrong for choosing what goes on
+         * it: the next page's posts are precisely the ones this cap hid on the
+         * previous pass, so judging the window by layout made them look absent,
+         * the window looked empty, and the fallback slid back to page one. The
+         * reader could never leave page one. A post we hid is still a post the
+         * site has; a post another control hid is not ours to show. */
+        const capAvailable = (el) =>
+          !HIDE_MARKS.some((m) => m !== CAPPED_MARK && el.hasAttribute(m));
+
         const capsItems = rule.capItems !== false;
         const keyed = capsItems && !!rule.key;
         if (keyed) capStore[rule.id] = capStore[rule.id] || {};
@@ -1253,9 +1307,10 @@
           : keyed
             ? E.capSeenTargets(all, limit, capStore[rule.id], {
                 keyOf: (el) => E.itemKey(el, rule.key),
-                laidOut: slotVisible,
+                laidOut: capAvailable,
+                from,
               })
-            : E.capTargets(all, limit, slotVisible);
+            : E.capTargets(all, limit, slotVisible, from);
         const { show, hide, stoodDown } = decision;
 
         /* Absorbing the cap's own reflow, if the reader asked for it.
@@ -1343,6 +1398,10 @@
           pages: pages.get(rule.id) || 1,
           maxPages: maxPages(rule),
           pageSize: pageSize(rule),
+          //: Where this page starts, so a report can tell page three from a
+          //: ceiling of thirty. The two were indistinguishable while the cap
+          //: grew cumulatively, and they have opposite fixes.
+          from,
           items: all.length,
           //: Distinct items ever mounted. Equal to `items` unless the rule is
           //: cumulative, and the pair is how a report tells a feed that
@@ -1363,16 +1422,20 @@
 
         if (exhausted) {
           el?.remove();
+          document
+            .querySelectorAll(`[${PAGER_BACK}="${rule.id}"]`)
+            .forEach((b) => b.remove());
           continue;
         }
         if (!el) {
           el = button(rule);
-        } else if (!el.dataset.utaWired) {
+        } else if (el.dataset.utaWired !== pageKey) {
           const fresh = button(rule);
           el.replaceWith(fresh);
           el = fresh;
         }
         if (misplaced(rule, el, visible)) place(rule, el, visible);
+
         cropAfter(rule, el);
       }
       publish();

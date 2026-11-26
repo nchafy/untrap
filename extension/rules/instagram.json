@@ -120,7 +120,7 @@
           "main svg[aria-label='Loading...']",
           "main [role='progressbar']"
         ],
-        "label": "Load more",
+        "label": "Next page",
         "pageSize": 10,
         "maxPages": 10,
         "container": "main",

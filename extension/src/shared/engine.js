@@ -735,13 +735,18 @@ function isReservedSpace(el, minPx) {
  * `laidOut` decides whether an item currently occupies space; it is passed in
  * so this can be checked without a browser.
  */
-function capTargets(all, limit, laidOut) {
+function capTargets(all, limit, laidOut, from = 0) {
   const items = [...(all || [])];
   const max = Number.isFinite(limit) && limit > 0 ? limit : items.length;
   const visible = (el) => (typeof laidOut === "function" ? !!laidOut(el) : true);
 
-  const show = items.slice(0, max);
-  const hide = items.slice(max);
+  /* `from` makes this a page rather than a ceiling: page N shows the items at
+   * positions [from, from + max). A ceiling that only grew meant every press
+   * left the previous page on screen and the document grew without end, which
+   * is the shape the control exists to remove. */
+  const start = Number.isFinite(from) && from > 0 ? Math.floor(from) : 0;
+  const show = items.slice(start, start + max);
+  const hide = [...items.slice(0, start), ...items.slice(start + max)];
   if (!items.length) return { show: [], hide: [], stoodDown: false };
 
   // Would the reader see anything? If not, hide nothing this pass.
@@ -843,9 +848,20 @@ function capSeenTargets(items, limit, memory = {}, opts = {}) {
   const keyOf = typeof opts.keyOf === "function" ? opts.keyOf : () => null;
   const visible = (el) => (typeof opts.laidOut === "function" ? !!opts.laidOut(el) : true);
   const max = Number.isFinite(limit) && limit > 0 ? limit : Infinity;
+  /* The page's first rank. Page N is ranks [from, from + max), and because a
+   * rank is assigned once per post and never reassigned, that set is fixed the
+   * moment the reader arrives on the page: nothing can pop into it and nothing
+   * already on it can be pushed off. What CAN happen is that the site unmounts
+   * a member, and then the page shows fewer than `max` posts — which is the
+   * cost of the page having a hard end, and what `capSteady: reserve` keeps
+   * from collapsing the document. */
+  const from = Number.isFinite(opts.from) && opts.from > 0 ? Math.floor(opts.from) : 0;
 
   const show = [];
   const hide = [];
+  //: Every keyed item that is actually here, with its rank, for the fallback
+  //: below. An unkeyed item is shown regardless and takes no part in it.
+  const here = [];
   let unkeyed = 0;
   for (const el of list) {
     let key = null;
@@ -864,15 +880,45 @@ function capSeenTargets(items, limit, memory = {}, opts = {}) {
       rank = memory.rank.size;
       memory.rank.set(key, rank);
     }
-    (rank < max ? show : hide).push(el);
+    here.push({ el, rank });
+    (rank >= from && rank < from + max ? show : hide).push(el);
   }
 
   const ranked = memory.rank.size;
   if (!list.length) return { show: [], hide: [], stoodDown: false, unkeyed: 0, ranked };
-  // Would the reader see anything? If not, hide nothing this pass — the same
-  // invariant capTargets holds, and for the same reason: a single-page
-  // navigation caps a set the site is still swapping and leaves a blank feed.
-  if (!show.some(visible)) return { show: list, hide: [], stoodDown: true, unkeyed, ranked };
+
+  /* The reader's page holds nothing the site still has.
+   *
+   * Revealing the whole list was the old answer, and with a growing ceiling it
+   * was merely wasteful; with a window it fires constantly, because a window
+   * that has moved past what is mounted matches nothing. Measured: every
+   * arriving post shown and nothing capped at all.
+   *
+   * So slide back to the first page of what IS here, which is where a reader
+   * whose page has expired should land. It is deterministic, it never blanks
+   * the feed, and during ordinary paging it never runs — page one's window
+   * starts at rank zero, which is the oldest post the reader has met. */
+  if (!show.some(visible)) {
+    /* Nothing available anywhere means the DOM is mid-swap, not that the page
+     * expired: decide nothing rather than hide on no information. */
+    const present = here.filter((x) => visible(x.el));
+    if (present.length) {
+      const byRank = present.sort((a, b) => a.rank - b.rank);
+      const take = new Set(
+        byRank.slice(0, max === Infinity ? byRank.length : max).map((x) => x.el)
+      );
+      if (take.size) {
+        return {
+          show: [...show.filter((el) => !take.has(el)), ...[...take]],
+          hide: here.filter((x) => !take.has(x.el)).map((x) => x.el),
+          stoodDown: true,
+          unkeyed,
+          ranked,
+        };
+      }
+    }
+    return { show: list, hide: [], stoodDown: true, unkeyed, ranked };
+  }
   return { show, hide, stoodDown: false, unkeyed, ranked };
 }
 

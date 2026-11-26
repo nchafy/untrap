@@ -98,7 +98,7 @@
           "ytd-rich-grid-renderer ytd-continuation-item-renderer",
           "ytd-section-list-renderer ytd-continuation-item-renderer"
         ],
-        "label": "Load more",
+        "label": "Next page",
         "pageSize": 12,
         "maxPages": 10,
         "anchor": "ytd-rich-grid-renderer, ytd-item-section-renderer",
@@ -210,7 +210,7 @@
           "ytd-watch-next-secondary-results-renderer ytd-continuation-item-renderer",
           "#related ytd-continuation-item-renderer"
         ],
-        "label": "Load more",
+        "label": "Next page",
         "pageSize": 10,
         "maxPages": 10,
         "container": "#related, ytd-watch-next-secondary-results-renderer"

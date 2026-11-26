@@ -96,7 +96,7 @@
           "shreddit-feed faceplate-loader",
           "shreddit-feed faceplate-partial[loading='lazy']"
         ],
-        "label": "Load more",
+        "label": "Next page",
         "pageSize": 10,
         "maxPages": 10,
         "anchor": "shreddit-feed, #siteTable",
