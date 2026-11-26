@@ -1286,6 +1286,31 @@ check("a path redirect still fires when a query rides along",
       JSON.stringify({ hide: second.hide.map((x) => x.key), batches: second.batches }));
   }
 
+  /* SEALING. The floor alone trapped the reader on the last page: arrivals
+   * kept topping it up towards the floor, so the next page never formed and
+   * Next had nowhere to go — measured on the live feed, the pointer stuck at
+   * page two across three presses with six posts on a floor of ten. Asking for
+   * the next page closes the one being left. */
+  {
+    const m = {};
+    E.batchTargets(win("s1", "s2"), 0, m, { keyOf: byKey, floor: 10 });
+    const joined = E.batchTargets(win("s1", "s2", "s3"), 0, m, { keyOf: byKey, floor: 10 });
+    check("seal: without sealing, arrivals top up the page under the floor",
+      joined.batches === 1 && joined.show.length === 3,
+      JSON.stringify({ batches: joined.batches, show: joined.show.length }));
+
+    E.sealBatch(m, 0);
+    const after = E.batchTargets(win("s1", "s2", "s3", "s4"), 0, m, { keyOf: byKey, floor: 10 });
+    check("seal: a sealed page takes nothing more, however short it is",
+      after.batches === 2 && after.hide.map((x) => x.key).join() === "s4",
+      JSON.stringify({ batches: after.batches, hide: after.hide.map((x) => x.key) }));
+    check("seal: and the page after it is reachable",
+      E.batchTargets(win("s1", "s2", "s3", "s4"), 1, m, { keyOf: byKey, floor: 10 })
+        .show.map((x) => x.key).join() === "s4");
+    check("seal: sealing something that is not a page does nothing",
+      (E.sealBatch(m, -1), E.sealBatch(null, 0), true));
+  }
+
   check("batch: an empty surface decides nothing",
     E.batchTargets([], 0, {}, { keyOf: byKey }).show.length === 0);
   check("batch: a key that throws hides nothing",

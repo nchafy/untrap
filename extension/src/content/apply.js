@@ -841,6 +841,32 @@
           document.documentElement.setAttribute(PAGE_AT, JSON.stringify(all));
         } catch {}
       },
+      /* Where the reader asked to go, when it did not exist yet.
+       *
+       * Kept beside the pointer and for the same reason: the press that asked
+       * is routinely gone before the answer arrives — its button is replaced
+       * when the row changes, and the whole paginator is rebuilt on any
+       * navigation settle inside the fetch window. An intent on the document
+       * outlives all three, so whichever pass sees the page arrive honours it. */
+      want: (id) => {
+        try {
+          const raw = document.documentElement.getAttribute(PAGE_AT);
+          const all = raw ? JSON.parse(raw) : {};
+          const n = Number(all[`${pageKey}|${id}|want`]);
+          return Number.isFinite(n) && n >= 1 ? n : 0;
+        } catch {
+          return 0;
+        }
+      },
+      setWant: (id, n) => {
+        try {
+          const raw = document.documentElement.getAttribute(PAGE_AT);
+          const all = raw ? JSON.parse(raw) : {};
+          if (n) all[`${pageKey}|${id}|want`] = n;
+          else delete all[`${pageKey}|${id}|want`];
+          document.documentElement.setAttribute(PAGE_AT, JSON.stringify(all));
+        } catch {}
+      },
     };
     const warned = new Set();
     const state = {};
@@ -1180,8 +1206,34 @@
         `color:${INK.ink};background:${INK.plate};border:1px solid ${INK.rule};` +
         "border-radius:2px;cursor:pointer";
       el.addEventListener("click", async () => {
-        const next = Math.min((pages.get(rule.id) || 1) + 1, maxPages(rule));
-        pages.set(rule.id, next);
+        /* Where the reader is now. The pointer does NOT move yet: moving first
+         * put them on a page with no load behind it, the content slid back to
+         * the newest load that existed, and the row highlighted nothing because
+         * it had never drawn that number. The second press worked only because
+         * the fetch had produced the load by then — which is the "takes two
+         * clicks" report and the "nothing highlighted" report, one cause. */
+        const from = pages.get(rule.id);
+        /* If the next load is already here, go there now.
+         *
+         * The site prefetches, so most presses have somewhere to go without
+         * asking for anything. Fetching first regardless made the press do
+         * nothing for up to the whole 8s window, which is worse than the double
+         * press it replaced. */
+        const haveNow = Math.max(1, (state[rule.id] && state[rule.id].batches) || 1);
+        /* Nowhere to go yet: close this page so what arrives next starts the
+         * one after it rather than topping this one up towards the floor. */
+        if (from + 1 > haveNow) {
+          E.sealBatch(capStore[rule.id], from - 1);
+          //: Recorded before the fetch, because the press may not be here when
+          //: the answer is.
+          if (from + 1 <= maxPages(rule)) pages.setWant(rule.id, from + 1);
+        }
+        if (from + 1 <= Math.min(haveNow, maxPages(rule))) {
+          pages.set(rule.id, from + 1);
+          sync();
+          window.scrollTo({ top: 0, behavior: "auto" });
+          return;
+        }
 
         /* Hold the reader's place against an element, not a pixel.
          *
@@ -1202,17 +1254,41 @@
 
         el.disabled = true;
         el.textContent = "Loading…";
-        await fetchOnePage(rule, pageSize(rule) * next);
+        //: Enough for one more load than the reader already has. The old
+        //: argument was a ceiling, `pageSize * page`, which stopped asking once
+        //: the page number outran what the site had sent.
+        await fetchOnePage(rule, counted(rule) + pageSize(rule));
         // The paginator may have been replaced while the window was open; the
         // rest of this handler belongs to an instance that no longer exists.
-        if (torndown || !el.isConnected) return;
-        el.disabled = false;
-        /* Back to the plain label whether or not anything arrived. These sites
-         * do not always answer — measured at roughly 1 press in 3 on YouTube
-         * search — and the button still being there is the affordance to press
-         * again. An earlier version said so in words; the label is the wrong
-         * place for it. */
-        el.textContent = rule.label || NEXT_LABEL;
+        /* The paginator going away ends this; our own button going away does
+         * not.
+         *
+         * Bailing on `!el.isConnected` lost the press: the row is rebuilt when
+         * the number of loads changes, which is exactly what the fetch just
+         * did, so the button that was pressed is routinely gone by the time the
+         * window closes. Measured on the live feed, that produced a perfect
+         * alternation — press, nothing, press, moves — which is the "takes two
+         * clicks" report. The pointer does not need the element that asked for
+         * it to move. */
+        if (torndown) return;
+        if (el.isConnected) {
+          el.disabled = false;
+          /* Back to the plain label whether or not anything arrived. These
+           * sites do not always answer — measured at roughly 1 press in 3 on
+           * YouTube search — and the button still being there is the affordance
+           * to press again. An earlier version said so in words; the label is
+           * the wrong place for it. */
+          el.textContent = rule.label || NEXT_LABEL;
+        }
+        /* Give whatever arrived a batch before choosing where to go, then go
+         * only as far as there is a page. If the site answered with nothing,
+         * `have` is unchanged and the reader stays put with the button still
+         * there to press — which is the honest outcome of a load that did not
+         * come, rather than a page number pointing at nothing. */
+        /* One sync to give the arrival a batch; the pointer then moves in
+         * `sync` itself, from the ask recorded above. Setting it here as well
+         * was the bug: it only worked when this handler outlived the window. */
+        sync();
         sync();
 
         // Once layout has settled, put the anchor back where it was.
@@ -1545,7 +1621,28 @@
         for (const extra of boxes.slice(1)) extra.remove();
         let box = boxes[0];
         const canNext = !exhausted;
-        const here = pages.get(rule.id);
+        /* The reader can only be on a page that exists. A pointer past the end
+         * draws a row with nothing in ink, and the site dropping loads can
+         * reach that state without any press at all. Written back, so the next
+         * press counts from where they actually are. */
+        const have = Math.max(1, decision.batches || 1);
+        let here = pages.get(rule.id);
+        /* The reader asked for a page that did not exist. If it does now, that
+         * is where they go — whoever is running by then. */
+        const wanted = pages.want(rule.id);
+        if (wanted && wanted <= Math.min(have, maxPages(rule))) {
+          here = wanted;
+          pages.set(rule.id, here);
+          pages.setWant(rule.id, 0);
+        } else if (wanted && wanted > maxPages(rule)) {
+          //: Past the ceiling is not a page they can have; forget the ask
+          //: rather than holding it for ever.
+          pages.setWant(rule.id, 0);
+        }
+        if (here > have) {
+          here = have;
+          pages.set(rule.id, here);
+        }
         const upTo = Math.min(Math.max(decision.batches || 1, 1), maxPages(rule));
         const want = `${here}/${upTo}/${canNext ? 1 : 0}/${pageKey}`;
 

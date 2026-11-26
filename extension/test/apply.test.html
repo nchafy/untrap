@@ -1364,6 +1364,84 @@ globalThis.fetch = (url, opts) => {
         : "the row's children were rebuilt with nothing changed");
     }
 
+    /* PRESSING NEXT WITH NOWHERE TO GO.
+     *
+     * Reported twice and both reports were this: the press took two goes, and
+     * after it the row highlighted nothing. The handler moved the pointer
+     * BEFORE fetching, so a press with no load behind it left the pointer on a
+     * page the row had never drawn — `batchTargets` slid the content to the
+     * newest load present, so something still appeared, and nothing was in ink.
+     *
+     * The suite was green through all of it, because every arm here put the
+     * next load in place by hand before pressing. This arm does not.
+     */
+    {
+      const before = pageAt();
+      const atFirst = shown();
+      /* Pressed until there is genuinely nowhere left to go. One press was not
+       * enough to reproduce the report: by that point in this file a later load
+       * usually exists, so the press landed on a real page and the old code
+       * looked correct. The state that broke was the LAST page with nothing
+       * behind it, which is what this walks to. */
+      for (let i = 0; i < 6 && nextBtn(); i++) {
+        nextBtn().click();
+        await sleep(500);
+      }
+      await sleep(500);
+      check("nowhere to go: the row still has a page in ink",
+        hereNum() !== null, `ink=${hereNum()} row=${numbers()}`);
+      check("nowhere to go: and the page in ink is the page the pointer is on",
+        hereNum() === String(pageAt()), `ink=${hereNum()} pointer=${pageAt()}`);
+      check("nowhere to go: the reader is not left on a page that does not exist",
+        Number(pageAt()) <= Math.max(1, numbers().split(",").filter(Boolean).length),
+        `pointer=${pageAt()} numbers=${numbers()}`);
+      check("nowhere to go: and what they can see did not become nothing",
+        shown().length > 0, `shown=${shown()} (was ${atFirst}, page ${before})`);
+    }
+
+    /* THE ASK OUTLIVES THE PRESS.
+     *
+     * Reported as needing two clicks. The press moved the pointer only if the
+     * handler survived long enough to do it, and it routinely did not: the row
+     * is rebuilt when the number of loads changes, which is what the press's
+     * own fetch causes, and the paginator is rebuilt on any navigation settle
+     * inside the eight-second window. Measured live as a perfect alternation —
+     * press, nothing, press, moves.
+     *
+     * So the press records where the reader wants to go, and whichever pass
+     * sees that page arrive honours it. This presses with nowhere to go, then
+     * makes the page exist WITHOUT pressing again, and expects to be taken
+     * there.
+     *
+     * The live feed reaches this path through a real fetch; this page has no
+     * loader to fetch from, which is why the arrival is staged by hand.
+     */
+    {
+      // On the last page, with nothing beyond it.
+      for (let i = 0; i < 6 && nextBtn(); i++) {
+        nextBtn().click();
+        await sleep(400);
+      }
+      await sleep(400);
+      const stuckAt = pageAt();
+      if (nextBtn()) {
+        nextBtn().click();
+        await sleep(600);
+      }
+      check("the ask: a press with nowhere to go leaves the reader where they were",
+        pageAt() === stuckAt, `${pageAt()} (was ${stuckAt})`);
+
+      // Now the page exists — and nothing is pressed.
+      put(["w1", "w2", "w3"]);
+      await sleep(900);
+      check("the ask: it is honoured when the page arrives, with no second press",
+        pageAt() === stuckAt + 1, `${pageAt()} (wanted ${stuckAt + 1})`);
+      check("the ask: and the row highlights where the reader now is",
+        hereNum() === String(pageAt()), `ink=${hereNum()} pointer=${pageAt()}`);
+      check("the ask: which is the load that arrived",
+        shown() === "w1,w2,w3", shown());
+    }
+
     /* A post that unmounts and comes back is a new element on this feed too.
      * Its batch is remembered against its permalink, so the reader's page
      * cannot change under them — the property the rank table existed for, kept.

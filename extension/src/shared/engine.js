@@ -948,6 +948,13 @@ function capSeenTargets(items, limit, memory = {}, opts = {}) {
  * alternative is hiding something this function cannot identify, and on a post
  * whose permalink has not rendered yet that is a post vanishing as it arrives.
  */
+/** Close a page, so later arrivals start the next one instead of joining it. */
+function sealBatch(memory, id) {
+  if (!memory || typeof id !== "number" || id < 0) return;
+  memory.sealedIds = memory.sealedIds || {};
+  memory.sealedIds[id] = true;
+}
+
 function batchTargets(items, current, memory = {}, opts = {}) {
   const list = [...(items || [])];
   if (!(memory.batch instanceof Map)) memory.batch = new Map();
@@ -993,7 +1000,15 @@ function batchTargets(items, current, memory = {}, opts = {}) {
     if (!memory.sizes) memory.sizes = Object.create(null);
     const floor = Number.isFinite(opts.floor) && opts.floor > 0 ? Math.floor(opts.floor) : 1;
     let id = memory.next - 1;
-    if (id < 0 || (memory.sizes[id] || 0) >= floor) {
+    /* A sealed page takes nothing more, however short it is.
+     *
+     * The floor alone trapped the reader on the last page: arrivals kept
+     * topping it up towards the floor, so the next page never formed and Next
+     * had nowhere to go. Measured on the live feed — pointer stuck at 2 across
+     * three presses with six posts on a floor of ten. Asking for the next page
+     * is the reader saying they are done with this one, so it closes. */
+    const sealed = memory.sealedIds || {};
+    if (id < 0 || sealed[id] || (memory.sizes[id] || 0) >= floor) {
       id = memory.next++;
       memory.sizes[id] = 0;
     }
@@ -1630,6 +1645,7 @@ const UTAEngine = {
   itemKey,
   capSeenTargets,
   batchTargets,
+  sealBatch,
   cutTargets,
   countSeen,
   behavioursFor,
