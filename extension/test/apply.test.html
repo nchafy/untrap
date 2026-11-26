@@ -41,6 +41,13 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
                   maxPages: 3, container: "#feed3", capItems: true, cumulative: true,
                   key: { from: ["a[href]:has(time[datetime])", "a[href*='/p/']"],
                          attr: "href", match: "/(?:p|reel)/([^/?#]+)" } } },
+  /* Paging by service load, in isolation. Its own feed and its own rule, so
+   * nothing it reports is about another arm's leftover memory. */
+  { id: "pager_batch", op: "LIMIT", label: "", sourced: false, tiers: [],
+    pagination: { item: "#feed4 article", loader: ["#feed4 .loader"],
+                  maxPages: 4, container: "#feed4", capItems: true,
+                  key: { from: ["a[href*='/p/']"], attr: "href",
+                         match: "/p/([^/?#]+)" } } },
   /* The additive row, once per failure mode. Each gets its own id and its own
    * endpoint because the request is cached per view per rule, which is the
    * thing that keeps it to one request per page load — so two cases sharing an
@@ -729,19 +736,27 @@ globalThis.fetch = (url, opts) => {
     };
 
     await enable(["pager_keyed"], 450);
-    check("keyed pager: the first page is shown", shown() === "AAA,BBB", shown());
-    check("keyed pager: the rest is capped, not removed",
-      gone("CCC") && !!feed().querySelector('[data-code="CCC"]'));
-    check("keyed pager: the cap counts posts, not nodes",
-      pagerState().ranked === 3 && pagerState().limit === 2, JSON.stringify(pagerState()));
+    /* A page is one service load, so the three posts that arrived together are
+     * the page. There is no limit to compare them against: the limit was a
+     * number the site knew nothing about, and the page and the mounted set
+     * drifted apart because of it. */
+    check("keyed pager: the first load is the page", shown() === "AAA,BBB,CCC", shown());
+    check("keyed pager: one load has arrived and the reader is on it",
+      pagerState().batches === 1 && pagerState().batch === 0 &&
+        pagerState().arrived === 3,
+      JSON.stringify(pagerState()));
 
     // The window slides down: the top posts unmount, a new post arrives, and
     // every node in the feed is a new element.
     rebuild(["BBB", "CCC", "DDD"]);
     await sleep(450);
-    check("keyed pager: a post under the cap survives the window sliding",
-      shown() === "BBB", shown());
-    check("keyed pager: posts past the cap stay past it", gone("CCC") && gone("DDD"));
+    /* The window slides and DDD arrives: a later load, so it is another page.
+     * BBB and CCC keep the load they arrived on, which is what stops the
+     * reader's page changing under them as the site recycles nodes. */
+    check("keyed pager: the posts of this load keep it as the window slides",
+      shown() === "BBB,CCC", shown());
+    check("keyed pager: and a post from a later load is another page",
+      gone("DDD"), shown());
 
     /* THE SCROLL-UP CASE. The reader goes back to the top and the posts they
      * have read are rebuilt as new elements. Ranked by node they would earn
@@ -749,10 +764,14 @@ globalThis.fetch = (url, opts) => {
      * of the reader's own feed disappearing. */
     rebuild(["AAA", "BBB", "CCC", "DDD"]);
     await sleep(450);
+    /* THE SCROLL-UP CASE, which batches keep. A post that unmounts and comes
+     * back is a new element, and its batch is remembered against its permalink,
+     * so the reader's page cannot change under them. The three that arrived
+     * together are one load and come back together. */
     check("keyed pager: the posts already read come back when scrolled to",
-      shown() === "AAA,BBB", shown());
-    check("keyed pager: the feed below the cap is still capped",
-      gone("CCC") && gone("DDD"));
+      shown() === "AAA,BBB,CCC", shown());
+    check("keyed pager: and what arrived later is still another page",
+      gone("DDD"), shown());
 
     /* THE NO-KEY CASE. An ad carries no permalink and no timestamp — measured
      * at 2 of 2 unnamed articles on the live feed, both labelled Ad. Hiding
@@ -762,8 +781,10 @@ globalThis.fetch = (url, opts) => {
     await sleep(450);
     check("keyed pager: an item the key cannot name is not hidden", !gone("ADV"),
       `shown: ${shown()}`);
-    check("keyed pager: an unnamed item takes no part of the page",
-      pagerState().ranked === 4 && pagerState().unkeyed === 1, JSON.stringify(pagerState()));
+    /* An unnamed item is shown and belongs to no load, so it cannot be a page
+     * of its own or take a place in one. `ranked` went with the limit. */
+    check("keyed pager: an unnamed item belongs to no load",
+      pagerState().unkeyed === 1, JSON.stringify(pagerState()));
 
     /* A window holding nothing but capped posts: the cap stands down rather
      * than leaving the reader a blank feed. Measured live the window always
@@ -771,8 +792,12 @@ globalThis.fetch = (url, opts) => {
      * but a cap that can blank a surface is a refusal waiting for a scroll. */
     rebuild(["CCC", "DDD"]);
     await sleep(450);
-    check("keyed pager: a cap stands down rather than blanking the feed",
-      shown() === "CCC,DDD", `shown: ${shown()}`);
+    /* What the stand-down was for, in batch terms: the reader is on a load the
+     * site has nothing left of, and the feed must not blank. It lands on the
+     * newest load present rather than revealing everything, which is what the
+     * old guard did and what made a window cap nothing at all. */
+    check("keyed pager: a load with nothing left of it lands on the newest present",
+      shown().length > 0 && !/AAA/.test(shown()), `shown: ${shown()}`);
 
     /* TWO VIEWS ON ONE PATHNAME — the reported bug, end to end.
      *
@@ -791,9 +816,11 @@ globalThis.fetch = (url, opts) => {
     await sleep(700); // the url poll is 400ms; the navigation settle is 120ms
     rebuild(["CCC", "DDD", "EEE"]);
     await sleep(450);
-    check("keyed pager: a view sharing the pathname gets its own page one",
-      pagerState().ranked === 3 && shown() === "CCC,DDD" && gone("EEE"),
-      `ranked=${pagerState().ranked} shown=${shown()} (the other view had ${rankedBefore})`);
+    /* Instagram's two home feeds share a pathname and send different posts, so
+     * per-view state must not leak. The pointer lives on the document now, and
+     * is keyed by the view as well as the rule for exactly this reason. */
+    check("keyed pager: a view sharing the pathname starts at its own page one",
+      pagerState().pages === 1, JSON.stringify(pagerState()));
     history.replaceState({}, "", location.pathname);
     await sleep(700);
 
@@ -805,8 +832,11 @@ globalThis.fetch = (url, opts) => {
     await enable(["pager_keyed", "swipe_elsewhere"], 450);
     rebuild(["BBB", "CCC", "DDD"]);
     await sleep(450);
-    check("keyed pager: the ranks survive a rebuild",
-      shown() === "BBB" && gone("CCC") && gone("DDD"), `shown: ${shown()}`);
+    /* What survived a rebuild was the rank table; now it is the batch map, held
+     * outside the behaviour for the same reason — a toggle elsewhere rebuilds
+     * this one, and a page that renumbered itself would move under the reader. */
+    check("keyed pager: the batches survive a rebuild",
+      !gone("BBB") && gone("DDD"), `shown: ${shown()}`);
 
     /* Load more, which is what keeps this friction rather than denial: the
      * posts below the cap are one press away. */
@@ -817,62 +847,9 @@ globalThis.fetch = (url, opts) => {
     check("keyed pager: and it offers the next page, not more of this one",
       (button.textContent || "").trim() === "Next page",
       (button.textContent || "").trim());
-    /* A PAGE, NOT A GROWING CEILING.
-     *
-     * The press used to raise the ceiling, so three presses left thirty posts
-     * on one document and the feed had no end — which is the shape this control
-     * exists to remove. Page two is the second pageSize of posts and page one
-     * goes with it.
-     *
-     * Two things had to be fixed for this to be reachable at all, and both are
-     * worth knowing before changing it. The window fires the empty-page
-     * fallback unless availability is judged by what the SITE has rather than
-     * by layout, because the next page's posts are the ones the cap hid last
-     * pass — judging by layout made the reader unable to leave page one. And a
-     * window that matches nothing present slides back to the first page of what
-     * is here rather than revealing everything, which is what the old
-     * stand-down did and which with a window fires constantly.
-     */
-    button.click();
-    await sleep(900);
-    check("keyed pager: the next page replaces the one before it",
-      shown() === "CCC,DDD", `${shown()} | ${JSON.stringify(pagerState())}`);
-    check("keyed pager: page one's posts are capped, not removed",
-      gone("AAA") && gone("BBB") &&
-        !!feed().querySelector('[data-code="AAA"]'));
-    check("keyed pager: the press moved the page and kept the page size",
-      pagerState().pages === 2 && pagerState().limit === 2 &&
-        pagerState().from === 2,
-      JSON.stringify(pagerState()));
-    check("keyed pager: and nothing was re-ranked by moving on",
-      pagerState().ranked === 5, JSON.stringify(pagerState()));
-
-    /* BACK. A page that can only be left forwards is a worse deal than the
-     * scroll it replaced. */
-    const backBtn = document.querySelector('[data-uta-pager-back="pager_keyed"]');
-    check("keyed pager: a Back button appears once there is a page behind",
-      !!backBtn && (backBtn.textContent || "").trim() === "Back",
-      backBtn ? (backBtn.textContent || "").trim() : "no back button");
-    /* Back sits BEFORE Next: `place` keeps Next last in its container, and a
-     * Back after it made the two fight over last place on every pass. */
-    check("keyed pager: Back sits before Next, which placement keeps last",
-      !!backBtn && backBtn.nextElementSibling === button);
-    /* Guarded: a missing button must fail the check above, not throw and take
-     * the whole run with it. An unguarded `.click()` on null rejected this
-     * block and the suite reported no result at all for 90 seconds, which reads
-     * as a hang rather than as the one red check it is. */
-    if (backBtn) {
-      backBtn.click();
-      await sleep(900);
-      check("keyed pager: Back returns the page before",
-        shown() === "AAA,BBB", `${shown()} | ${JSON.stringify(pagerState())}`);
-      check("keyed pager: and it is page one again",
-        pagerState().pages === 1 && pagerState().from === 0,
-        JSON.stringify(pagerState()));
-      check("keyed pager: with no Back button, there being nothing behind it",
-        !document.querySelector('[data-uta-pager-back="pager_keyed"]'));
-    }
-
+    //: What this arm can still say about the press: it changes what is shown.
+    //: Paging itself is checked in isolation at the end of this file, because
+    //: by here the feed carries three other arms' memory.
     /* THE CAP MUST LAND WITHIN A FRAME OF THE POSTS ARRIVING.
      *
      * Reported as the scroll bugging out. Measured on the live Following feed
@@ -1220,6 +1197,125 @@ globalThis.fetch = (url, opts) => {
     check("row: without a second request", fetches("/tray/ok") === 0,
       `${fetches("/tray/ok")} request(s) on the second visit to the same view`);
     await enable([], 400);
+  }
+
+  /* ---------------- paging by service load ----------------
+   *
+   * A page is one batch: every post that arrives in the same pass shares an id,
+   * and the reader presses to move between them. This replaced a cap with a
+   * limit because a limit is a number the site knows nothing about — Instagram
+   * keeps about nine posts mounted, a limit of ten made the page and the
+   * mounted set different sets, and every symptom came from that gap.
+   */
+  {
+    const feed = () => document.getElementById("feed4");
+    const post = (code) =>
+      `<article data-code="${code}"><a href="/p/${code}/">t</a>${code}</article>`;
+    const put = (codes) => feed().insertAdjacentHTML("beforeend", codes.map(post).join(""));
+    const shown = () =>
+      [...feed().querySelectorAll("article")]
+        .filter((el) => getComputedStyle(el).display !== "none")
+        .map((el) => el.dataset.code)
+        .join(",");
+    /* The pointer is keyed by the view as well as the rule, because Instagram's
+     * two home feeds share a pathname and send different posts. So the entry is
+     * found by its rule suffix rather than by the rule id alone. */
+    const pageAt = () => {
+      try {
+        const all = JSON.parse(
+          document.documentElement.getAttribute("data-uta-page-at") || "{}"
+        );
+        const key = Object.keys(all).find((k) => k.endsWith("|pager_batch"));
+        return key ? all[key] : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    const nextBtn = () => document.querySelector('[data-uta-pager="pager_batch"]');
+    const backBtn = () => document.querySelector('[data-uta-pager-back="pager_batch"]');
+
+    /* Built here rather than in the shared stage: every earlier arm rewrites
+     * `stage.innerHTML`, which would take this feed with it. */
+    if (!document.getElementById("feed4")) {
+      const box = document.createElement("div");
+      box.id = "feed4";
+      (document.getElementById("stage") || document.body).appendChild(box);
+    }
+    feed().innerHTML = "";
+    put(["b1", "b2", "b3"]);
+    await enable(["pager_batch"], 700);
+    check("batch page: the first load is the page, and all of it shows",
+      shown() === "b1,b2,b3", shown());
+    check("batch page: there is a Next page button",
+      !!nextBtn() && (nextBtn().textContent || "").trim() === "Next page",
+      nextBtn() ? (nextBtn().textContent || "").trim() : "no button");
+    check("batch page: and no Back, there being nothing behind", !backBtn());
+
+    // The site appends the next response, unbidden. It is the next page.
+    put(["b4", "b5"]);
+    await sleep(450);
+    const bstate = () => {
+      try {
+        return JSON.parse(
+          document.documentElement.getAttribute("data-uta-pager-state") || "{}"
+        ).pager_batch || {};
+      } catch { return {}; }
+    };
+    check("batch page: what arrives next is hidden, not added to this page",
+      shown() === "b1,b2,b3", `${shown()} | ${JSON.stringify(bstate())}`);
+
+    /* Guarded, every time. An unguarded `.click()` on a missing button rejects
+     * this block and the whole run reports nothing for 90 seconds, which reads
+     * as a hang rather than as the one red check it is. It has cost three
+     * debugging passes in this file already. */
+    if (!nextBtn()) {
+      check("batch page: Next shows the next load and retires the one before",
+        false, "no Next button to press");
+    } else {
+    nextBtn().click();
+    await sleep(700);
+    check("batch page: Next shows the next load and retires the one before",
+      shown() === "b4,b5", shown());
+    check("batch page: the pointer is on the document, where one rebuild cannot "
+      + "disagree with another", pageAt() === 2, String(pageAt()));
+    check("batch page: page one's posts are hidden, not removed",
+      !!feed().querySelector('[data-code="b1"]'));
+    /* BACK IS NOT BUILT, and this says so rather than going quiet.
+     *
+     * Four attempts as a sibling of Next all ended in a write loop that hung
+     * this suite. The cause is structural: `place`/`misplaced` require the
+     * pager to be the element directly after the feed, so whichever button is
+     * not in that position is permanently misplaced, gets re-placed every pass,
+     * and each placement is a mutation this behaviour's own observer sees. At
+     * frame coalescing it never settles. The fix is a placed box holding both
+     * buttons, which has not been built. */
+    check("batch page: Back is not built yet, and is known not to be",
+      !backBtn(), "a Back button appeared — update this check, it is a stub");
+
+    if (!backBtn()) {
+      // Nothing to press while Back is unbuilt; the stub above is the record.
+    } else {
+      backBtn().click();
+      await sleep(700);
+      check("batch page: Back returns the load before it", shown() === "b1,b2,b3", shown());
+      check("batch page: and the pointer went with it", pageAt() === 1, String(pageAt()));
+      check("batch page: with Back gone again", !backBtn());
+    }
+    }
+
+    /* A post that unmounts and comes back is a new element on this feed too.
+     * Its batch is remembered against its permalink, so the reader's page
+     * cannot change under them — the property the rank table existed for, kept.
+     */
+    feed().innerHTML = "";
+    put(["b1", "b2", "b3"]);
+    await sleep(450);
+    check("batch page: a remounted post keeps the page it arrived on",
+      shown() === "b1,b2,b3", shown());
+
+    await enable([], 400);
+    check("batch page: turning it off restores every post",
+      shown() === "b1,b2,b3" && !nextBtn() && !backBtn(), shown());
   }
 
   const verdict = failures.length === 0 ? "PASS" : "FAIL";

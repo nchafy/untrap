@@ -208,3 +208,57 @@ the collapse: the set does not churn, so nothing pops in, and the spacer stops
 the document shrinking, so the reader is not clamped. It shows fewer than ten
 posts by the end of a long scroll, and that is the cost of the bound rather than
 a defect to fix.
+
+## Replacing the limit with the service load
+
+The reader's proposal, and it dissolves the arithmetic that defeated every
+previous attempt: a page is one service load, not a number.
+
+A limit is a number the reader picks and the site knows nothing about, so the
+two drift. Instagram keeps about eight or nine posts in the DOM; a limit of ten
+made the page and the mounted set different sets, and every symptom came from
+that gap — four posts shown against a limit of ten, the document collapsing from
+15,000px to 4,762px with the reader clamped, and a refill that removed the cap
+entirely because a page of ten drawn from nine present posts hides nothing.
+
+A batch cannot drift from the mounted set, because the site chose both.
+
+`E.batchTargets` replaces `capSeenTargets`'s window and `capTargets`'s window
+for the paginator. Every item first seen in one pass shares a batch id; the
+reader sits on one batch and presses to move. The batch is remembered against
+the item's own name — a permalink on Instagram, a mark on the element for the
+three feeds that keep their nodes — so a post that unmounts and comes back keeps
+the load it arrived on and the reader's page cannot renumber under them. That is
+the one property the rank table existed for, and it is kept.
+
+The same mechanism on all four apps, and the pack labels now say "Next page".
+
+### What this also fixed
+
+**The page pointer.** It lived in a store keyed by the view, and the press and
+the report read different objects whenever a rebuild resolved a different key:
+measured in the suite, the press ran — a counter proved it — and the page in
+front of the reader never changed. Stamping the button with its view did not fix
+it. The pointer is now one attribute on the document, keyed by view AND rule,
+which has one value, survives every rebuild and cannot be two things at once.
+
+### What it did not fix
+
+**Back.** Four attempts as a sibling of Next each ended in a write loop that
+hung the suite. The cause is structural, not a bug in any attempt:
+`place`/`misplaced` require the pager to be the element directly after the feed,
+so whichever button is not in that position is permanently misplaced, gets
+re-placed every pass, and a placement is a mutation this behaviour's own
+observer sees — at frame coalescing it never settles. The fix is a single placed
+box holding both buttons, so placement has one element to manage; it is not
+built. The suite carries a stub check that fails if a Back button ever appears,
+so the gap cannot go quiet.
+
+### A loose end this creates
+
+`display.feedPosts` and a rule's `pageSize` no longer size a page. They still
+feed `shouldSealLoader` and the exhaustion test, so they are not dead, but the
+reader-facing promise behind them — per-app post counts, 12 for YouTube and 8
+for LinkedIn, with `store.js` recording why — no longer describes what the
+reader gets. Either the setting goes and the UI with it, or it keeps a narrower
+meaning and says so. It currently says the old thing.

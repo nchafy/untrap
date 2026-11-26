@@ -1193,6 +1193,71 @@ check("a path redirect still fires when a query rides along",
     !partial.stoodDown && partial.hide.length === 1);
 }
 
+/* ---------- pages the size of one service load ---------- */
+
+{
+  const item = (key) => ({ key });
+  const byKey = (el) => el.key;
+  const win = (...keys) => keys.map(item); // new nodes every time, as Instagram's are
+
+  const mem = {};
+  const first = E.batchTargets(win("p1", "p2", "p3"), 0, mem, { keyOf: byKey });
+  check("batch: the first load is batch zero and is all shown",
+    first.show.length === 3 && first.hide.length === 0 && first.batch === 0,
+    JSON.stringify({ show: first.show.length, hide: first.hide.length }));
+  check("batch: and it reports what arrived", first.arrived === 3);
+
+  /* The site appends the next response. Those posts are the next batch, and the
+   * reader has not asked for it, so they are hidden. */
+  const second = E.batchTargets(win("p1", "p2", "p3", "p4", "p5"), 0, mem, { keyOf: byKey });
+  check("batch: the next load is a different batch and is hidden",
+    second.hide.map((x) => x.key).join() === "p4,p5",
+    JSON.stringify(second.hide.map((x) => x.key)));
+  check("batch: the reader's own batch is untouched",
+    second.show.map((x) => x.key).join() === "p1,p2,p3");
+  check("batch: two batches exist now", second.batches === 2, String(second.batches));
+
+  // Pressing Next moves to batch one.
+  const next = E.batchTargets(win("p1", "p2", "p3", "p4", "p5"), 1, mem, { keyOf: byKey });
+  check("batch: the next page is the next load, and replaces the one before",
+    next.show.map((x) => x.key).join() === "p4,p5" &&
+      next.hide.map((x) => x.key).join() === "p1,p2,p3",
+    JSON.stringify({ show: next.show.map((x) => x.key) }));
+
+  /* THE PROPERTY A LIMIT COULD NOT GIVE. A post that unmounts and comes back as
+   * a new node keeps its batch, so the reader's page cannot change under them —
+   * which is the whole reason the batch is remembered against the post's name
+   * rather than stamped on the element. */
+  const backAgain = E.batchTargets(win("p4", "p5"), 1, mem, { keyOf: byKey });
+  check("batch: a post that remounts keeps the batch it arrived on",
+    backAgain.show.map((x) => x.key).join() === "p4,p5" && backAgain.arrived === 0,
+    JSON.stringify({ show: backAgain.show.map((x) => x.key), arrived: backAgain.arrived }));
+  check("batch: and going back shows the first load again",
+    E.batchTargets(win("p1", "p2", "p3", "p4"), 0, mem, { keyOf: byKey })
+      .show.map((x) => x.key).join() === "p1,p2,p3");
+
+  // An unnamed item — an ad, or a post whose permalink has not rendered — shows.
+  const withAd = [item("p1"), { key: null }, item("p9")];
+  const ads = E.batchTargets(withAd, 0, mem, { keyOf: byKey });
+  check("batch: an item with no name is never hidden",
+    ads.show.some((x) => x.key === null) && ads.unkeyed === 1);
+  check("batch: and it joins no batch", ads.arrived === 1, String(ads.arrived));
+
+  /* The reader is on a batch nothing is left of. Blanking the feed is not an
+   * option, so it lands on the newest batch present. */
+  const gone = E.batchTargets(win("p4", "p5"), 99, mem, { keyOf: byKey });
+  check("batch: a batch with nothing left of it lands on the newest present",
+    gone.show.length === 2 && gone.slid === true && gone.batch === 1,
+    JSON.stringify({ show: gone.show.length, batch: gone.batch, slid: gone.slid }));
+
+  check("batch: an empty surface decides nothing",
+    E.batchTargets([], 0, {}, { keyOf: byKey }).show.length === 0);
+  check("batch: a key that throws hides nothing",
+    E.batchTargets(win("p1", "p2"), 0, {}, {
+      keyOf: () => { throw new Error("detached"); },
+    }).hide.length === 0);
+}
+
 /* ---------- how the cap absorbs its own reflow ---------- */
 
 {

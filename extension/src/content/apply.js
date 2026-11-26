@@ -765,6 +765,15 @@
   //: Where the paginator records what it decided, for the validation report.
   const PAGER_STATE = "data-uta-pager-state";
   const CAPPED_MARK = "data-uta-capped";
+  //: Which page the reader is on, per rule, as JSON on the document. On the DOM
+  //: rather than in a closure because a closure keyed by the view let the press
+  //: and the report read different objects.
+  const PAGE_AT = "data-uta-page-at";
+  /* A name for an item on a feed that keeps its nodes, so its batch can be
+   * remembered against something. Instagram needs a permalink instead, because
+   * it recreates the nodes; the other three do not. */
+  const ITEM_MARK = "data-uta-item";
+  let itemSeq = 0;
   //: How long a Load-more press waits for the site to answer, and how often it
   //: re-nudges the loader inside that window. 5s with a single nudge was
   //: measured to fail 1 trial in 4; 8s with a nudge every 400ms succeeded 10/10.
@@ -791,10 +800,38 @@
     const countStore = countsByPath[pageKey];
     capMemoryByPath[pageKey] = capMemoryByPath[pageKey] || Object.create(null);
     const capStore = capMemoryByPath[pageKey];
+    /* Which page the reader is on, kept on the document rather than in here.
+     *
+     * It used to live in a store keyed by the view, and the press and the
+     * report then read different objects whenever a rebuild resolved a
+     * different key: measured in the suite, the press ran and its own counter
+     * moved while the page in front of the reader never changed, and stamping
+     * the button with its view did not fix it. An attribute has one value,
+     * survives every rebuild, and cannot be two things at once. */
     const pages = {
-      get: (id) => pageStore[id] || 1,
+      /* Keyed by the view as well as the rule. Instagram's two home feeds
+       * share a pathname and send different posts; a pointer keyed by rule
+       * alone put the reader on page two of a feed they had just arrived at.
+       * That is the leak `viewKey` exists to stop, and the DOM is only the
+       * store, not an excuse to forget it. */
+      at: (id) => `${pageKey}|${id}`,
+      get: (id) => {
+        try {
+          const raw = document.documentElement.getAttribute(PAGE_AT);
+          const all = raw ? JSON.parse(raw) : {};
+          const n = Number(all[`${pageKey}|${id}`]);
+          return Number.isFinite(n) && n >= 1 ? n : 1;
+        } catch {
+          return 1;
+        }
+      },
       set: (id, n) => {
-        pageStore[id] = n;
+        try {
+          const raw = document.documentElement.getAttribute(PAGE_AT);
+          const all = raw ? JSON.parse(raw) : {};
+          all[`${pageKey}|${id}`] = n;
+          document.documentElement.setAttribute(PAGE_AT, JSON.stringify(all));
+        } catch {}
       },
     };
     const warned = new Set();
@@ -1139,30 +1176,16 @@
      * sees — a ~3 Hz write loop that never settles for as long as the tab is
      * open. Compare against the intended position instead.
      */
-    /* Our own Back button is skipped when asking what comes next.
-     *
-     * Without this, placement and the Back button fight. `misplaced` wants Next
-     * to be the element immediately after the anchor; a Back button in either
-     * adjacent position makes Next misplaced, so `place` moves Next, which
-     * displaces Back, which is re-inserted — a write loop at frame rate that
-     * hung the suite. Back belongs to this behaviour, so it does not count as
-     * something standing between the feed and its button. */
-    const nextIgnoringBack = (node) => {
-      let n = node ? node.nextElementSibling : null;
-      while (n && n.hasAttribute(PAGER_BACK)) n = n.nextElementSibling;
-      return n;
-    };
-
     const misplaced = (rule, el, visible) => {
       if (!el.isConnected) return true;
       if (rule.anchor) {
         try {
           const box = document.querySelector(rule.anchor);
-          if (box) return nextIgnoringBack(box) !== el;
+          if (box) return box.nextElementSibling !== el;
         } catch {}
       }
       const last = visible[visible.length - 1];
-      if (last?.parentElement) return nextIgnoringBack(last) !== el;
+      if (last?.parentElement) return last.nextElementSibling !== el;
       return false;
     };
 
@@ -1301,17 +1324,30 @@
 
         const capsItems = rule.capItems !== false;
         const keyed = capsItems && !!rule.key;
-        if (keyed) capStore[rule.id] = capStore[rule.id] || {};
+        if (capsItems) capStore[rule.id] = capStore[rule.id] || {};
+        /* The page is one service load, so the item's name is all this needs —
+         * no limit, no window, and nothing for the reader's number to drift
+         * against. A rule with a `key` names posts by permalink because its
+         * feed recreates the nodes; the other three keep theirs, so a mark on
+         * the element is name enough and survives a rebuild. */
+        const nameOf = keyed
+          ? (el) => E.itemKey(el, rule.key)
+          : (el) => {
+              let id = el.getAttribute(ITEM_MARK);
+              if (!id) {
+                id = String(++itemSeq);
+                el.setAttribute(ITEM_MARK, id);
+              }
+              return id;
+            };
         const decision = !capsItems
-          ? { show: all, hide: [], stoodDown: false }
-          : keyed
-            ? E.capSeenTargets(all, limit, capStore[rule.id], {
-                keyOf: (el) => E.itemKey(el, rule.key),
-                laidOut: capAvailable,
-                from,
-              })
-            : E.capTargets(all, limit, slotVisible, from);
-        const { show, hide, stoodDown } = decision;
+          ? { show: all, hide: [], batch: 0, batches: 0, unkeyed: 0, arrived: 0 }
+          : E.batchTargets(all, pages.get(rule.id) - 1, capStore[rule.id], {
+              keyOf: nameOf,
+            });
+        const { show, hide } = decision;
+        //: `pages` is one-based for the reader; a batch id is zero-based.
+        const stoodDown = !!decision.slid;
 
         /* Absorbing the cap's own reflow, if the reader asked for it.
          *
@@ -1417,14 +1453,16 @@
           //: them the two diverge, and the pair is what tells a cap that is
           //: holding from one whose key has stopped matching.
           ranked: keyed ? decision.ranked : undefined,
-          unkeyed: keyed ? decision.unkeyed : undefined,
+          unkeyed: decision.unkeyed,
+          //: Which service load the reader is on, and how many have arrived.
+          batch: decision.batch,
+          batches: decision.batches,
+          arrived: decision.arrived,
+          slid: decision.slid || false,
         };
 
         if (exhausted) {
           el?.remove();
-          document
-            .querySelectorAll(`[${PAGER_BACK}="${rule.id}"]`)
-            .forEach((b) => b.remove());
           continue;
         }
         if (!el) {

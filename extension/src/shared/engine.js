@@ -923,6 +923,100 @@ function capSeenTargets(items, limit, memory = {}, opts = {}) {
 }
 
 /**
+ * Which items belong to the batch the reader is on.
+ *
+ * A batch is one service load: every item first seen in the same pass gets the
+ * same id, and the next arrival is the next batch. The reader sits on one batch
+ * and presses to move between them, so a page is whatever the site chose to
+ * send rather than a number the reader guessed.
+ *
+ * This replaces a cap with a limit, and the reason is arithmetic rather than
+ * taste. Instagram keeps about eight or nine posts mounted; a limit of ten made
+ * the page and the mounted set different sets, and every symptom followed from
+ * that gap — four posts shown against a limit of ten, the document collapsing
+ * from 15,000px to 4,762px with the reader clamped at the bottom, and a refill
+ * that removed the cap entirely because a page of ten drawn from nine present
+ * posts hides nothing at all.
+ *
+ * Identity, not position. On a feed that recreates its nodes the batch has to
+ * be remembered against the item's own name, or a post that unmounts and comes
+ * back joins whichever batch is current and the reader's page changes under
+ * them. `memory.batch` is that map and is written here, because the remembering
+ * IS the operator.
+ *
+ * An item with no name is shown, as it is under every other rule here: the
+ * alternative is hiding something this function cannot identify, and on a post
+ * whose permalink has not rendered yet that is a post vanishing as it arrives.
+ */
+function batchTargets(items, current, memory = {}, opts = {}) {
+  const list = [...(items || [])];
+  if (!(memory.batch instanceof Map)) memory.batch = new Map();
+  if (typeof memory.next !== "number") memory.next = 0;
+  const keyOf = typeof opts.keyOf === "function" ? opts.keyOf : () => null;
+  const now = Number.isFinite(current) && current > 0 ? Math.floor(current) : 0;
+
+  const show = [];
+  const hide = [];
+  const named = [];
+  let unkeyed = 0;
+  const fresh = [];
+  for (const el of list) {
+    let key = null;
+    try {
+      key = keyOf(el);
+    } catch {
+      key = null; // a key that throws must not hide a post
+    }
+    if (!key) {
+      unkeyed++;
+      show.push(el);
+      continue;
+    }
+    named.push({ el, key });
+    if (!memory.batch.has(key)) fresh.push(key);
+  }
+
+  /* Everything new in this pass is one batch. A pass is what the site's own
+   * insertion looks like from here: it appends a response's worth of posts in
+   * one mutation, which this behaviour sees as one pass. Two arrivals in the
+   * same pass being called one batch is the point, not a rounding error. */
+  if (fresh.length) {
+    const id = memory.next++;
+    for (const key of fresh) memory.batch.set(key, id);
+  }
+
+  for (const { el, key } of named) {
+    (memory.batch.get(key) === now ? show : hide).push(el);
+  }
+
+  const batches = memory.next;
+  if (!list.length) {
+    return { show: [], hide: [], batch: now, batches, unkeyed: 0, arrived: 0 };
+  }
+  /* The reader is on a batch the site no longer has anything from — every post
+   * of it unmounted, or they pressed past the end. Showing nothing would blank
+   * the feed, so fall back to the newest batch that IS here, which is where
+   * they were heading. Deterministic, and it never runs while the batch they
+   * are on still has a post in the DOM. */
+  if (!show.length && named.length) {
+    const ids = [...new Set(named.map((x) => memory.batch.get(x.key)))].sort(
+      (a, b) => a - b
+    );
+    const landed = ids[ids.length - 1];
+    return {
+      show: named.filter((x) => memory.batch.get(x.key) === landed).map((x) => x.el),
+      hide: named.filter((x) => memory.batch.get(x.key) !== landed).map((x) => x.el),
+      batch: landed,
+      batches,
+      unkeyed,
+      arrived: fresh.length,
+      slid: true,
+    };
+  }
+  return { show, hide, batch: now, batches, unkeyed, arrived: fresh.length };
+}
+
+/**
  * Which items a divider cut hides, and which it must leave alone.
  *
  * The boundary has to be remembered rather than re-derived. Instagram's
@@ -1517,6 +1611,7 @@ const UTAEngine = {
   capTargets,
   itemKey,
   capSeenTargets,
+  batchTargets,
   cutTargets,
   countSeen,
   behavioursFor,
