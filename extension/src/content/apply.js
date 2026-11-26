@@ -1090,7 +1090,12 @@
 
     function reserveHeight(rule) {
       const key = `${rule.id}@${pages.get(rule.id) || 1}`;
-      const signature = document.querySelectorAll(`[${CAPPED_MARK}]`).length;
+      //: This rule's own hides. Unscoped, a second pager on the same page —
+      //: the related rail beside the comments on a watch page — made this
+      //: re-measure every time the other one capped anything.
+      const signature = document.querySelectorAll(
+        `[${CAPPED_MARK}="${rule.id}"]`
+      ).length;
       const pad = reserveFor(rule);
       if (reserveSeen[key] === signature && pad.style.height) return;
       reserveSeen[key] = signature;
@@ -1668,9 +1673,17 @@
         if (box.dataset.utaRow !== want || !intact) {
           fillRow(rule, box, here, decision.batches || 1, canNext);
         }
-        //: A clone of our own button outside the row is litter, and it answers
-        //: presses the row no longer owns.
-        for (const stray of document.querySelectorAll(`[${PAGER_MARK}]`)) {
+        /* A clone of THIS rule's button outside its row is litter, and it
+         * answers presses the row no longer owns.
+         *
+         * Scoped to the rule, which it was not: `[data-uta-pager]` matches
+         * every pager on the page, so on a watch page the related rail's pass
+         * deleted the comments' Next button and the comments pass deleted the
+         * rail's. Whichever ran last kept its own, and the other was left as a
+         * row of numbers with no way forward — reported as Load more not
+         * working on the related column and as comments being unable to reach
+         * the next page, which were the same line of code. */
+        for (const stray of document.querySelectorAll(`[${PAGER_MARK}="${rule.id}"]`)) {
           if (!box.contains(stray)) stray.remove();
         }
         if (misplaced(rule, box, visible)) place(rule, box, visible);

@@ -41,6 +41,21 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
                   maxPages: 3, container: "#feed3", capItems: true, cumulative: true,
                   key: { from: ["a[href]:has(time[datetime])", "a[href*='/p/']"],
                          attr: "href", match: "/(?:p|reel)/([^/?#]+)" } } },
+  /* Two pagers on one page, as a watch page runs the related rail beside the
+   * comments. Separate feeds and separate rules, because the defect was one
+   * rule's pass reaching the other's controls. */
+  { id: "pager_two_a", op: "LIMIT", label: "", sourced: false, tiers: [],
+    pagination: { item: "#feed5 article", loader: ["#feed5 .loader"],
+                  pageSize: 2, maxPages: 4, container: "#feed5",
+                  capItems: true,
+                  key: { from: ["a[href*='/p/']"], attr: "href",
+                         match: "/p/([^/?#]+)" } } },
+  { id: "pager_two_b", op: "LIMIT", label: "", sourced: false, tiers: [],
+    pagination: { item: "#feed6 article", loader: ["#feed6 .loader"],
+                  pageSize: 2, maxPages: 4, container: "#feed6",
+                  capItems: true,
+                  key: { from: ["a[href*='/p/']"], attr: "href",
+                         match: "/p/([^/?#]+)" } } },
   /* Paging by service load, in isolation. Its own feed and its own rule, so
    * nothing it reports is about another arm's leftover memory. */
   { id: "pager_batch", op: "LIMIT", label: "", sourced: false, tiers: [],
@@ -1455,6 +1470,85 @@ globalThis.fetch = (url, opts) => {
     await enable([], 400);
     check("batch page: turning it off restores every post",
       shown() === "b1,b2,b3" && !nextBtn() && !backBtn(), shown());
+  }
+
+  /* ---------------- two pagers, one page ----------------
+   *
+   * A YouTube watch page runs two: the related rail and the comments. Each
+   * pass swept away "stray" copies of our own button with an UNSCOPED
+   * selector, so the rail's pass deleted the comments' Next and the comments'
+   * pass deleted the rail's. Whichever ran last kept its own and the other was
+   * left a row of numbers with no way forward — reported as Load more not
+   * working on the related column and as comments being unable to reach the
+   * next page, which were one line of code.
+   *
+   * Every arm before this one enabled a single pager, which is why the suite
+   * was green through it.
+   */
+  {
+    const boxOf = (id) => document.querySelector(`[data-uta-pager-box="${id}"]`);
+    const nextOf = (id) => document.querySelector(`[data-uta-pager="${id}"]`);
+
+    //: Two feeds, each with its own rule, filled past one page.
+    for (const box of ["feed5", "feed6"]) {
+      let el = document.getElementById(box);
+      if (!el) {
+        el = document.createElement("div");
+        el.id = box;
+        (document.getElementById("stage") || document.body).appendChild(el);
+      }
+      el.innerHTML = "";
+      el.insertAdjacentHTML(
+        "beforeend",
+        ["x1", "x2", "x3"]
+          .map((c) => `<article data-code="${box}${c}"><a href="/p/${box}${c}/">t</a></article>`)
+          .join("")
+      );
+    }
+    await enable(["pager_two_a", "pager_two_b"], 700);
+    //: A second load each, so both have somewhere to go.
+    for (const box of ["feed5", "feed6"]) {
+      document.getElementById(box).insertAdjacentHTML(
+        "beforeend",
+        ["y1", "y2"]
+          .map((c) => `<article data-code="${box}${c}"><a href="/p/${box}${c}/">t</a></article>`)
+          .join("")
+      );
+    }
+    await sleep(700);
+
+    check("two pagers: both rows exist",
+      !!boxOf("pager_two_a") && !!boxOf("pager_two_b"),
+      `a=${!!boxOf("pager_two_a")} b=${!!boxOf("pager_two_b")}`);
+    check("two pagers: and BOTH keep their own Next button",
+      !!nextOf("pager_two_a") && !!nextOf("pager_two_b"),
+      `a=${!!nextOf("pager_two_a")} b=${!!nextOf("pager_two_b")}`);
+    check("two pagers: each Next is inside its own row",
+      !!boxOf("pager_two_a") && !!nextOf("pager_two_a") &&
+        boxOf("pager_two_a").contains(nextOf("pager_two_a")) &&
+        !!boxOf("pager_two_b") && !!nextOf("pager_two_b") &&
+        boxOf("pager_two_b").contains(nextOf("pager_two_b")));
+
+    //: And paging one does not move the other.
+    if (nextOf("pager_two_a")) {
+      nextOf("pager_two_a").click();
+      await sleep(700);
+      const at = (id) => {
+        try {
+          const all = JSON.parse(
+            document.documentElement.getAttribute("data-uta-page-at") || "{}"
+          );
+          const k = Object.keys(all).find((x) => x.endsWith(`|${id}`));
+          return k ? all[k] : undefined;
+        } catch { return undefined; }
+      };
+      check("two pagers: paging one leaves the other where it was",
+        at("pager_two_a") === 2 && (at("pager_two_b") || 1) === 1,
+        `a=${at("pager_two_a")} b=${at("pager_two_b")}`);
+      check("two pagers: and the other still has its Next",
+        !!nextOf("pager_two_b"));
+    }
+    await enable([], 400);
   }
 
   const verdict = failures.length === 0 ? "PASS" : "FAIL";
