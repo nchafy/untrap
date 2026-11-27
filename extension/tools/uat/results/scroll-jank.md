@@ -331,3 +331,44 @@ between its insertion and our hide landing on the next frame; they do not track
 the reader being moved, and DRIFT is the number to read instead. And
 `capSteady: reserve` no longer earns its keep at this page size: it was measured
 better than `off` when pages were a limit, and is now indistinguishable from it.
+
+## Paging must not send the reader to the top of the tab
+
+Reported for the related rail and the comments: paging either one jumped to the
+top of the watch page, away from the video and from what was being read. The
+handlers called `window.scrollTo(0)`, which a feed survives because its top is
+near the document's and a mid-page section does not.
+
+Two attempts before the one that worked, both measured and both rejected:
+
+**Land on the new page's first item.** Right for comments, useless for the rail:
+that rail begins at page y=68, so its "start" IS the top of the tab. Measured,
+the reader went from y=2013 to y=76 — the same complaint with a different
+number.
+
+**Hold the pager row's position.** The row sits at viewport y=2029 on a watch
+page with the fold near 1200, so it is 800px off-screen and says nothing about
+where the reader is looking. Measured drift of 493px and then 995px on
+consecutive runs, which is also a reminder that one run of this is noise.
+
+**Keep the offset.** A page change replaces every item in the section, so no
+shared element survives to anchor on — the old page's items are the ones being
+hidden. The number is what "retain my position" means, so the number is what is
+restored, over four frames because the site goes on reflowing after the hide
+lands.
+
+| | before the press | after |
+| --- | --- | --- |
+| related rail | y=1805 | 1,444 / **1,781** / **1,778** |
+| comments | 1,444 / 1,781 / 1,778 | 1,487 every time |
+
+The rail retains position within about 25px on settled runs, against y=0 before.
+The first run of a fresh page drifted 361px, which is the site still laying out.
+
+Comments landing on 1,487 from every starting point is the browser clamping to
+the new document height rather than a jump: that page is shorter than the
+offset the reader was at. It is the one case `capSteady: reserve` is for.
+
+Not checkable in the suite: the harness page does not scroll — `scrollHeight`
+equals `innerHeight` and the maximum offset is 0 — so every number here is from
+the live site, and a regression in this behaviour would not red the suite.

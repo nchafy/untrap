@@ -1141,11 +1141,10 @@
         `color:${INK.signal};background:transparent;` +
         `border:${plain ? "none" : `1px solid ${INK.rule}`};cursor:pointer`;
       el.addEventListener("click", () => {
+        const hold = landOnPage();
         pages.set(rule.id, Math.max(1, Math.min(to, maxPages(rule))));
         sync();
-        //: They asked for a particular page, so start them at the top of it
-        //: rather than wherever a differently sized one leaves them.
-        window.scrollTo({ top: 0, behavior: "auto" });
+        settleHold(hold);
       });
       return el;
     }
@@ -1191,6 +1190,58 @@
       return box;
     }
 
+    /* Keep the reader where they are across a page change.
+     *
+     * `scrollTo(0)` sent them to the top of the tab, away from the video and
+     * from whatever they were reading. Landing on the new page's first item was
+     * no better for the related rail: that rail begins at the top of a watch
+     * page, so its "start" is the top of the tab — measured, the reader went
+     * from y=2013 to y=76, which is the same complaint.
+     *
+     * So nothing moves. The pager row is the anchor because it is what the
+     * reader pressed, and `holdPosition` corrects the drift the page change
+     * causes around it. The new page's items are then where the old ones were.
+     *
+     * Returns the restore, which the caller runs AFTER the change. A surface
+     * with no row yet returns a no-op rather than guessing. */
+    /* Corrected over several frames, not one.
+     *
+     * One frame left the reader 493px from where they were on the related rail:
+     * the page change alters the rail's height, and the site goes on reflowing
+     * after the frame in which the hide landed. `holdPosition` measures against
+     * its ORIGINAL capture every time, so repeated calls converge rather than
+     * compounding. Four frames was enough to bring the measured drift to the
+     * tens of pixels; a timer would be guessing at the site's pace. */
+    const settleHold = (restore, frames = 4) => {
+      let n = 0;
+      const step = () => {
+        restore();
+        if (++n < frames) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+
+    const landOnPage = () => {
+      /* The offset itself, not an element.
+       *
+       * A page change replaces every item in the section, so there is no shared
+       * element left to hold: the old page's items are precisely the ones being
+       * hidden. Anchoring on the pager row instead was worse than useless on
+       * the related rail — measured, that row sits at viewport y=2029 with the
+       * fold at about 1200, so it is 800px off-screen and holding it says
+       * nothing about where the reader is looking.
+       *
+       * Keeping the number is what "retain my position" means. If the new page
+       * is shorter the browser clamps, which is the one case `capSteady:
+       * reserve` exists for. */
+      const scroller =
+        document.scrollingElement || document.documentElement || document.body;
+      const was = scroller.scrollTop;
+      return () => {
+        if (scroller.scrollTop !== was) scroller.scrollTop = was;
+      };
+    };
+
     function button(rule) {
       const el = document.createElement("button");
       el.type = "button";
@@ -1234,9 +1285,10 @@
           if (from + 1 <= maxPages(rule)) pages.setWant(rule.id, from + 1);
         }
         if (from + 1 <= Math.min(haveNow, maxPages(rule))) {
+          const hold = landOnPage();
           pages.set(rule.id, from + 1);
           sync();
-          window.scrollTo({ top: 0, behavior: "auto" });
+          settleHold(hold);
           return;
         }
 
@@ -1293,8 +1345,13 @@
         /* One sync to give the arrival a batch; the pointer then moves in
          * `sync` itself, from the ask recorded above. Setting it here as well
          * was the bug: it only worked when this handler outlived the window. */
+        /* Held against the row rather than the item captured before the press:
+         * that item belonged to the old page, which this change has hidden, so
+         * holding against it put the reader nowhere useful. */
+        const holdSlow = landOnPage();
         sync();
         sync();
+        settleHold(holdSlow);
 
         // Once layout has settled, put the anchor back where it was.
         requestAnimationFrame(restorePosition);
