@@ -1553,6 +1553,9 @@
           ? { show: all, hide: [], batch: 0, batches: 0, unkeyed: 0, arrived: 0 }
           : E.batchTargets(all, pages.get(rule.id) - 1, capStore[rule.id], {
               keyOf: nameOf,
+              //: Ours to show unless another control has taken it. Not layout:
+              //: this page's own items are hidden by us until this pass runs.
+              usable: capAvailable,
               //: The fewest posts a page may hold. A service load alone was two
               //: posts on the live feed, and the page after it was one.
               floor: pageSize(rule),

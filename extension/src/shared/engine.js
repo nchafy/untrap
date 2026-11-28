@@ -960,6 +960,11 @@ function batchTargets(items, current, memory = {}, opts = {}) {
   if (!(memory.batch instanceof Map)) memory.batch = new Map();
   if (typeof memory.next !== "number") memory.next = 0;
   const keyOf = typeof opts.keyOf === "function" ? opts.keyOf : () => null;
+  /* What counts as an item the reader could be shown. Availability, not
+   * layout: the items of the page being switched TO are the ones this cap hid
+   * on the previous pass, so a layout test would call every page empty. */
+  const usable = (el) =>
+    typeof opts.usable === "function" ? !!opts.usable(el) : true;
   const now = Number.isFinite(current) && current > 0 ? Math.floor(current) : 0;
 
   const show = [];
@@ -1031,14 +1036,23 @@ function batchTargets(items, current, memory = {}, opts = {}) {
    * the feed, so fall back to the newest batch that IS here, which is where
    * they were heading. Deterministic, and it never runs while the batch they
    * are on still has a post in the DOM. */
-  if (!show.length && named.length) {
-    const ids = [...new Set(named.map((x) => memory.batch.get(x.key)))].sort(
+  /* `show.length` alone was not the test. Reported on YouTube's home feed as a
+   * row reading `Previous 1 2 Next page` with nothing under it: the page's items
+   * were still in the rank map, so `show` was not empty, but every one of them
+   * had gone from the page. A page the reader cannot be shown anything from is
+   * the empty page it looks like. */
+  const usableHere = show.filter(usable);
+  if (!usableHere.length && named.length) {
+    const live = named.filter((x) => usable(x.el));
+    const pool = live.length ? live : named;
+    const ids = [...new Set(pool.map((x) => memory.batch.get(x.key)))].sort(
       (a, b) => a - b
     );
     const landed = ids[ids.length - 1];
     return {
       show: named.filter((x) => memory.batch.get(x.key) === landed).map((x) => x.el),
       hide: named.filter((x) => memory.batch.get(x.key) !== landed).map((x) => x.el),
+      landedFrom: now,
       batch: landed,
       batches,
       unkeyed,

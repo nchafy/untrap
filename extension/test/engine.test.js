@@ -1311,6 +1311,44 @@ check("a path redirect still fires when a query rides along",
       (E.sealBatch(m, -1), E.sealBatch(null, 0), true));
   }
 
+  /* A PAGE WITH NOTHING ON IT.
+   *
+   * Reported on YouTube's home feed: the row read `Previous 1 2 Next page` with
+   * the reader on page two and nothing under it. The old test was whether
+   * `show` was empty, which it was not — the page's items were still in the
+   * rank map. They had simply all gone from the page. A page the reader cannot
+   * be shown anything from is the empty page it looks like.
+   */
+  {
+    const m = {};
+    const gone = new Set();
+    const live = (el) => !gone.has(el.key);
+    const first = win("u1", "u2");
+    E.batchTargets(first, 0, m, { keyOf: byKey, usable: live, floor: 1 });
+    const second = win("u1", "u2", "u3");
+    E.batchTargets(second, 0, m, { keyOf: byKey, usable: live, floor: 1 });
+
+    // On page two, and page two's only item has been taken by another control.
+    gone.add("u3");
+    const blank = E.batchTargets(win("u1", "u2", "u3"), 1, m,
+      { keyOf: byKey, usable: live, floor: 1 });
+    check("blank page: a page with nothing usable does not render empty",
+      blank.show.length > 0 && blank.slid === true,
+      JSON.stringify({ show: blank.show.map((x) => x.key), slid: blank.slid }));
+    check("blank page: it lands on a page that has something",
+      blank.show.every((x) => live(x)),
+      JSON.stringify(blank.show.map((x) => x.key)));
+    check("blank page: and says which page the reader asked for",
+      blank.landedFrom === 1, String(blank.landedFrom));
+
+    // With it back, page two is page two again.
+    gone.delete("u3");
+    check("blank page: once it is back, the reader gets the page they asked for",
+      E.batchTargets(win("u1", "u2", "u3"), 1, m,
+        { keyOf: byKey, usable: live, floor: 1 })
+        .show.map((x) => x.key).join() === "u3");
+  }
+
   check("batch: an empty surface decides nothing",
     E.batchTargets([], 0, {}, { keyOf: byKey }).show.length === 0);
   check("batch: a key that throws hides nothing",
