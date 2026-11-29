@@ -41,6 +41,14 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
                   maxPages: 3, container: "#feed3", capItems: true, cumulative: true,
                   key: { from: ["a[href]:has(time[datetime])", "a[href*='/p/']"],
                          attr: "href", match: "/(?:p|reel)/([^/?#]+)" } } },
+  /* The page under the reader disappearing, on a feed of its own so the state
+   * it wrecks is its own. */
+  { id: "pager_gone", op: "LIMIT", label: "", sourced: false, tiers: [],
+    pagination: { item: "#feed7 article", loader: ["#feed7 .loader"],
+                  pageSize: 2, maxPages: 5, container: "#feed7",
+                  capItems: true,
+                  key: { from: ["a[href*='/p/']"], attr: "href",
+                         match: "/p/([^/?#]+)" } } },
   /* Two pagers on one page, as a watch page runs the related rail beside the
    * comments. Separate feeds and separate rules, because the defect was one
    * rule's pass reaching the other's controls. */
@@ -1548,6 +1556,75 @@ globalThis.fetch = (url, opts) => {
       check("two pagers: and the other still has its Next",
         !!nextOf("pager_two_b"));
     }
+    await enable([], 400);
+  }
+
+  /* ---------------- the page under the reader disappears ----------------
+   *
+   * Seen in a validation report as `no_infinite_related ... page 6/10, showing
+   * 0 of 20`: page six still existed as a number, every item of it had gone
+   * from the page, and the section rendered blank with a working row above it.
+   * The cap lands on the newest page it can, and the pointer follows — a row
+   * that names a page the reader is not looking at is worse than a row with one
+   * number in it.
+   */
+  {
+    const feed = () => document.getElementById("feed7");
+    const post = (c) =>
+      `<article data-code="${c}"><a href="/p/${c}/">t</a>${c}</article>`;
+    const put = (cs) => feed().insertAdjacentHTML("beforeend", cs.map(post).join(""));
+    const shown = () =>
+      [...feed().querySelectorAll("article")]
+        .filter((el) => getComputedStyle(el).display !== "none")
+        .map((el) => el.dataset.code)
+        .join(",");
+    const row = () => document.querySelector('[data-uta-pager-box="pager_gone"]');
+    const ink = () => {
+      const el = row() && row().querySelector("[data-uta-here]");
+      return el ? el.textContent.trim() : null;
+    };
+    const at = () => {
+      try {
+        const all = JSON.parse(
+          document.documentElement.getAttribute("data-uta-page-at") || "{}"
+        );
+        const k = Object.keys(all).find((x) => x.endsWith("|pager_gone"));
+        return k ? all[k] : undefined;
+      } catch { return undefined; }
+    };
+    const next = () => document.querySelector('[data-uta-pager="pager_gone"]');
+
+    if (!document.getElementById("feed7")) {
+      const box = document.createElement("div");
+      box.id = "feed7";
+      (document.getElementById("stage") || document.body).appendChild(box);
+    }
+    feed().innerHTML = "";
+    put(["g1", "g2"]);
+    await enable(["pager_gone"], 700);
+    put(["g3", "g4"]);
+    await sleep(500);
+    if (next()) {
+      next().click();
+      await sleep(700);
+    }
+    const asked = at();
+    const was = shown();
+    check("page gone: on the second page to begin with",
+      asked === 2 && was === "g3,g4", `page=${asked} shown=${was}`);
+
+    //: Now every item of that page leaves the page, as a virtualised feed does.
+    feed().querySelectorAll('[data-code="g3"], [data-code="g4"]')
+      .forEach((el) => el.remove());
+    await sleep(900);
+
+    check("page gone: the section does not render blank",
+      shown().length > 0, `shown=${shown()} after page ${asked} vanished`);
+    check("page gone: the row names the page actually shown",
+      ink() === String(at()), `ink=${ink()} pointer=${at()} shown=${shown()}`);
+    check("page gone: and that is no longer the page that vanished",
+      at() !== asked, `still on page ${at()}`);
+
     await enable([], 400);
   }
 

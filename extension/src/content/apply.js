@@ -1563,6 +1563,20 @@
         const { show, hide } = decision;
         //: `pages` is one-based for the reader; a batch id is zero-based.
         const stoodDown = !!decision.slid;
+        /* If the cap had to land somewhere other than where the reader was, the
+         * pointer follows it.
+         *
+         * Without this the row highlighted the page they asked for while the
+         * section showed another one. Seen in a validation report as
+         * `no_infinite_related ... page 6/10, showing 0 of 20`: page six still
+         * existed as a number, every item of it had gone from the page, and the
+         * cap landed on the newest page it could while the row went on saying
+         * six. A row that names a page the reader is not looking at is worse
+         * than a row with one number in it. */
+        if (decision.slid && typeof decision.batch === "number") {
+          const landed = decision.batch + 1;
+          if (pages.get(rule.id) !== landed) pages.set(rule.id, landed);
+        }
 
         /* Absorbing the cap's own reflow, if the reader asked for it.
          *
