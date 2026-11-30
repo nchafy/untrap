@@ -41,6 +41,12 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
                   maxPages: 3, container: "#feed3", capItems: true, cumulative: true,
                   key: { from: ["a[href]:has(time[datetime])", "a[href*='/p/']"],
                          attr: "href", match: "/(?:p|reel)/([^/?#]+)" } } },
+  /* A feed that keeps its own order and cannot name its items, as YouTube's
+   * comments and related rail cannot. Paged by position. */
+  { id: "pager_order", op: "LIMIT", label: "", sourced: false, tiers: [],
+    pagination: { item: "#feed8 article", loader: ["#feed8 .loader"],
+                  pageSize: 2, maxPages: 5, container: "#feed8",
+                  capItems: true } },
   /* The page under the reader disappearing, on a feed of its own so the state
    * it wrecks is its own. */
   { id: "pager_gone", op: "LIMIT", label: "", sourced: false, tiers: [],
@@ -1678,6 +1684,83 @@ globalThis.fetch = (url, opts) => {
       }
     }
 
+
+    await enable([], 400);
+  }
+
+  /* ---------------- order, on a feed that cannot name its items ----------
+   *
+   * Reported on 0.24.0: the ordering is wrong, especially in the comments, and
+   * it no longer starts on page one.
+   *
+   * Batches remember which load an item arrived on, against the item's own
+   * name. YouTube's comments have no permalink to name, so the name became a
+   * mark on the ELEMENT — and those elements are recycled, so a node that once
+   * held the fifth comment kept page one's mark after the site reused it for
+   * the forty-fifth. Pages held a scrambled mix, and a page one that came up
+   * empty was then slid away from.
+   *
+   * Position is the right identity for a feed that keeps its order: it is what
+   * these rules capped by before, and it remembers nothing to get wrong.
+   */
+  {
+    const feed = () => document.getElementById("feed8");
+    const put = (cs) =>
+      feed().insertAdjacentHTML(
+        "beforeend",
+        cs.map((c) => `<article data-code="${c}">${c}</article>`).join("")
+      );
+    const shown = () =>
+      [...feed().querySelectorAll("article")]
+        .filter((el) => getComputedStyle(el).display !== "none")
+        .map((el) => el.dataset.code)
+        .join(",");
+    const row = () => document.querySelector('[data-uta-pager-box="pager_order"]');
+    const ink = () => {
+      const el = row() && row().querySelector("[data-uta-here]");
+      return el ? el.textContent.trim() : null;
+    };
+    const numberTo = (n) =>
+      [...(row() ? row().querySelectorAll("button[data-uta-page-to]") : [])]
+        .find((el) => el.textContent.trim() === String(n));
+
+    if (!document.getElementById("feed8")) {
+      const box = document.createElement("div");
+      box.id = "feed8";
+      (document.getElementById("stage") || document.body).appendChild(box);
+    }
+    feed().innerHTML = "";
+    put(["o1", "o2", "o3", "o4", "o5", "o6"]);
+    await enable(["pager_order"], 700);
+
+    check("order: it starts on page one", ink() === "1", `ink=${ink()}`);
+    check("order: page one is the first items, in order",
+      shown() === "o1,o2", shown());
+
+    if (numberTo(2)) {
+      numberTo(2).click();
+      await sleep(700);
+      check("order: page two is the next items, in order",
+        shown() === "o3,o4", shown());
+    } else {
+      check("order: page two is the next items, in order", false, "no page two");
+    }
+
+    /* THE SITE REUSES A NODE. The element stays; its content becomes a
+     * different item. A mark on the element would follow the node and put the
+     * new content on the old page; position does not. */
+    const reused = feed().querySelector('[data-code="o1"]');
+    reused.dataset.code = "o99";
+    reused.textContent = "o99";
+    await sleep(700);
+    check("order: reusing a node does not move its content to another page",
+      shown() === "o3,o4", `${shown()} after the first node was reused`);
+    if (numberTo(1)) {
+      numberTo(1).click();
+      await sleep(700);
+      check("order: and page one is still the first two items in the feed",
+        shown() === "o99,o2", shown());
+    }
 
     await enable([], 400);
   }

@@ -777,11 +777,6 @@
   //: One page number in the row, carrying the page it goes to.
   const PAGER_PAGE = "data-uta-page-to";
   const PAGER_PREV = "data-uta-pager-prev";
-  /* A name for an item on a feed that keeps its nodes, so its batch can be
-   * remembered against something. Instagram needs a permalink instead, because
-   * it recreates the nodes; the other three do not. */
-  const ITEM_MARK = "data-uta-item";
-  let itemSeq = 0;
   //: How long a Load-more press waits for the site to answer, and how often it
   //: re-nudges the loader inside that window. 5s with a single nudge was
   //: measured to fail 1 trial in 4; 8s with a nudge every 400ms succeeded 10/10.
@@ -1609,27 +1604,55 @@
          * against. A rule with a `key` names posts by permalink because its
          * feed recreates the nodes; the other three keep theirs, so a mark on
          * the element is name enough and survives a rebuild. */
-        const nameOf = keyed
-          ? (el) => E.itemKey(el, rule.key)
-          : (el) => {
-              let id = el.getAttribute(ITEM_MARK);
-              if (!id) {
-                id = String(++itemSeq);
-                el.setAttribute(ITEM_MARK, id);
-              }
-              return id;
-            };
-        const decision = !capsItems
-          ? { show: all, hide: [], batch: 0, batches: 0, unkeyed: 0, arrived: 0 }
-          : E.batchTargets(all, pages.get(rule.id) - 1, capStore[rule.id], {
-              keyOf: nameOf,
-              //: Ours to show unless another control has taken it. Not layout:
-              //: this page's own items are hidden by us until this pass runs.
-              usable: capAvailable,
-              //: The fewest posts a page may hold. A service load alone was two
-              //: posts on the live feed, and the page after it was one.
-              floor: pageSize(rule),
-            });
+        /* Two ways to page, and which one a surface gets is decided by
+         * whether its items can be named.
+         *
+         * A rule with a `key` names its items by permalink, because its feed
+         * recreates the nodes — Instagram does, measured. Those get batches:
+         * the load an item arrived on, remembered against its name, so a post
+         * cannot change page under the reader.
+         *
+         * A rule with no key cannot name anything that survives the site
+         * reusing a node. Marking the ELEMENT instead was wrong and was
+         * reported as it: YouTube recycles comment and related nodes, so a node
+         * that once held the fifth comment kept page one's mark after it was
+         * reused for the forty-fifth, and pages held a scrambled mix. Position
+         * is the right identity for a feed that keeps its own order, it is what
+         * these rules capped by before, and it remembers nothing to get wrong.
+         *
+         * The page size is the reader's number for both. For position it is the
+         * page exactly; for batches it is the floor under one. */
+        const size = Math.max(1, pageSize(rule) || 1);
+        const atPage = Math.max(1, pages.get(rule.id));
+        let decision;
+        if (!capsItems) {
+          decision = { show: all, hide: [], batch: 0, batches: 0, unkeyed: 0, arrived: 0 };
+        } else if (keyed) {
+          decision = E.batchTargets(all, atPage - 1, capStore[rule.id], {
+            keyOf: (el) => E.itemKey(el, rule.key),
+            //: Ours to show unless another control has taken it. Not layout:
+            //: this page's own items are hidden by us until this pass runs.
+            usable: capAvailable,
+            //: The fewest posts a page may hold. A service load alone was two
+            //: posts on the live feed, and the page after it was one.
+            floor: size,
+          });
+        } else {
+          const positional = E.capTargets(all, size, capAvailable, (atPage - 1) * size);
+          /* How many pages there are to offer. Counted from what the surface
+           * has handed over in total rather than from what is mounted, so the
+           * numbers in the row do not shrink when the site unmounts something. */
+          const totalPages = Math.max(1, Math.ceil(Math.max(counted(rule), all.length) / size));
+          decision = {
+            show: positional.show,
+            hide: positional.hide,
+            batch: atPage - 1,
+            batches: totalPages,
+            unkeyed: 0,
+            arrived: 0,
+            slid: false,
+          };
+        }
         const { show, hide } = decision;
         //: `pages` is one-based for the reader; a batch id is zero-based.
         const stoodDown = !!decision.slid;
