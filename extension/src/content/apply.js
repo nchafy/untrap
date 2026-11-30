@@ -948,6 +948,21 @@
      * posts also capped YouTube's related column, and at 1 that looks like the
      * recommendations vanishing rather than being paginated.
      */
+    /* Whether picking a page has to scroll the reader back to the top of the
+     * section.
+     *
+     * Only a surface paged by LOAD does. Its feed drops what has scrolled far
+     * above, and scrolling back is the only thing that re-mounts it — measured
+     * on Instagram, which recreates its article nodes. A surface paged by
+     * POSITION already holds every page in the document, so picking one must
+     * leave the reader where they were: asked for on the comments, the related
+     * rail, and the home, subscription and search feeds.
+     *
+     * A rule names its items only where the feed recreates them, so the key is
+     * what tells the two apart. Read by the press and published in the state,
+     * from here, so the two cannot drift. */
+    const scrollsBack = (rule) => rule.capItems !== false && !!rule.key;
+
     const pageSize = (rule) => {
       const perApp = settings?.display?.feedPosts;
       const fromSettings = perApp && typeof perApp === "object" ? perApp[pack.app] : perApp;
@@ -1192,24 +1207,37 @@
         /* Recorded as an ask, so the slide leaves it alone while the site
          * answers. */
         pages.setAsked(rule.id, target, ASK_MS);
-        /* And scrolled to the section's start, because scrolling back is the
-         * only thing that makes these feeds re-mount what they dropped — the
-         * items of an early page are not there to be shown until it does.
+        /* Whether this moves the reader depends on whether the surface needs
+         * to be scrolled back before it can show the page.
          *
-         * This is the one case that moves the reader on purpose. Next and
-         * Previous keep their offset, which is what was asked for: a number is
-         * a jump to a place, and those two are a step from here. */
-        const box = document.querySelector(`[${PAGER_BOX}="${rule.id}"]`);
-        const start =
-          (rule.anchor && document.querySelector(rule.anchor)) ||
-          (rule.container && document.querySelector(rule.container)) ||
-          (box && box.parentElement);
-        if (start) {
-          try {
-            start.scrollIntoView({ block: "start", behavior: "auto" });
-          } catch {}
+         * A surface paged by position has every item of every page already in
+         * the document — the comments, the related rail, the home, subscription
+         * and search feeds. Nothing has to be provoked, so nothing moves, and
+         * the reader keeps the place they were reading. That is what was asked
+         * for, twice.
+         *
+         * A surface paged by load cannot do that. Its feed recreates nodes and
+         * drops what has scrolled far above, so the items of an early page are
+         * not in the document to be shown, and scrolling back is the only thing
+         * that makes the site re-mount them. There the scroll is the difference
+         * between the page appearing and a blank section. */
+        if (scrollsBack(rule)) {
+          const box = document.querySelector(`[${PAGER_BOX}="${rule.id}"]`);
+          const start =
+            (rule.anchor && document.querySelector(rule.anchor)) ||
+            (rule.container && document.querySelector(rule.container)) ||
+            (box && box.parentElement);
+          if (start) {
+            try {
+              start.scrollIntoView({ block: "start", behavior: "auto" });
+            } catch {}
+          }
+          sync();
+        } else {
+          const hold = landOnPage(rule);
+          sync();
+          settleHold(hold);
         }
-        sync();
       });
       return el;
     }
@@ -1286,24 +1314,46 @@
       requestAnimationFrame(step);
     };
 
-    const landOnPage = () => {
-      /* The offset itself, not an element.
+    const landOnPage = (rule) => {
+      /* How far the pager row MOVED, not what the offset was.
        *
-       * A page change replaces every item in the section, so there is no shared
-       * element left to hold: the old page's items are precisely the ones being
-       * hidden. Anchoring on the pager row instead was worse than useless on
-       * the related rail — measured, that row sits at viewport y=2029 with the
-       * fold at about 1200, so it is 800px off-screen and holding it says
-       * nothing about where the reader is looking.
+       * A page change replaces every item in the section, so none of them can
+       * be the anchor: the old page's items are precisely the ones being
+       * hidden. The row survives the swap, and at press time it is on screen by
+       * definition, because the reader just clicked a button inside it.
        *
-       * Keeping the number is what "retain my position" means. If the new page
-       * is shorter the browser clamps, which is the one case `capSteady:
-       * reserve` exists for. */
-      const scroller =
-        document.scrollingElement || document.documentElement || document.body;
-      const was = scroller.scrollTop;
+       * Re-applying the old scrollTop looks equivalent and is not. Hiding a
+       * page shortens the document, and where the reader was sitting past the
+       * new maximum the browser clamps, so the old number is unreachable:
+       * measured on YouTube search at build 0.26.0, a press at y=6023 landed at
+       * y=4845, -1178px, while the comments and the related rail — whose
+       * sections barely change height — held at +0px with the same code. A
+       * correction by the row's own displacement cannot be clamped away,
+       * because it asks for a delta rather than a destination.
+       *
+       * Where the section does not change height this is a no-op, which is the
+       * +0px those two surfaces already measured. */
+      const box = rule && document.querySelector(`[${PAGER_BOX}="${rule.id}"]`);
+      /* The element that actually scrolls around the row, not the document's.
+       *
+       * LinkedIn scrolls `main#workspace` — measured in engine.js at
+       * scrollHeight 24110 against a document height of 1200 — so writing
+       * `document.scrollingElement` there moves nothing at all, silently. Both
+       * LinkedIn paginated rules are unkeyed, so both reach this branch. */
+      const scroller = E.scrollerFor(box || document.body);
+      const was = box ? box.getBoundingClientRect().top : null;
+      const offset = scroller ? scroller.scrollTop : 0;
       return () => {
-        if (scroller.scrollTop !== was) scroller.scrollTop = was;
+        if (!scroller) return;
+        if (box && box.isConnected && was !== null) {
+          const moved = box.getBoundingClientRect().top - was;
+          if (Math.abs(moved) >= 1) scroller.scrollTop += moved;
+          return;
+        }
+        //: No row to hold against — a rule with no pager, or one torn down
+        //: mid-press. The offset is all there is, and clamping is better than
+        //: leaving the reader wherever the reflow dropped them.
+        if (scroller.scrollTop !== offset) scroller.scrollTop = offset;
       };
     };
 
@@ -1350,29 +1400,12 @@
           if (from + 1 <= maxPages(rule)) pages.setWant(rule.id, from + 1);
         }
         if (from + 1 <= Math.min(haveNow, maxPages(rule))) {
-          const hold = landOnPage();
+          const hold = landOnPage(rule);
           pages.set(rule.id, from + 1);
           sync();
           settleHold(hold);
           return;
         }
-
-        /* Hold the reader's place against an element, not a pixel.
-         *
-         * Restoring a saved scrollTop moved them: between the press and the
-         * end of the fetch the page is a different height — items under the cap
-         * are revealed, the cap re-applies, a virtualised feed unmounts what
-         * scrolled past — so the same offset lands somewhere else, and if the
-         * page shrank the browser clamps it higher. Reported as being thrown up
-         * the page when pressing Load more at the bottom.
-         *
-         * The anchor is the last item they could already see, so it stays
-         * exactly where it is and the new items appear below it. */
-        const laidOut = (node) =>
-          node && node.getClientRects && node.getClientRects().length > 0;
-        const seen = items(rule).filter(laidOut);
-        const anchor = seen.length ? seen[seen.length - 1] : el;
-        const restorePosition = E.holdPosition(anchor);
 
         el.disabled = true;
         el.textContent = "Loading…";
@@ -1413,13 +1446,10 @@
         /* Held against the row rather than the item captured before the press:
          * that item belonged to the old page, which this change has hidden, so
          * holding against it put the reader nowhere useful. */
-        const holdSlow = landOnPage();
+        const holdSlow = landOnPage(rule);
         sync();
         sync();
         settleHold(holdSlow);
-
-        // Once layout has settled, put the anchor back where it was.
-        requestAnimationFrame(restorePosition);
       });
       return el;
     }
@@ -1597,7 +1627,9 @@
           !HIDE_MARKS.some((m) => m !== CAPPED_MARK && el.hasAttribute(m));
 
         const capsItems = rule.capItems !== false;
-        const keyed = capsItems && !!rule.key;
+        //: The same predicate the press reads, so the decision to scroll back
+        //: and the decision to page by load cannot disagree.
+        const keyed = scrollsBack(rule);
         if (capsItems) capStore[rule.id] = capStore[rule.id] || {};
         /* The page is one service load, so the item's name is all this needs —
          * no limit, no window, and nothing for the reader's number to drift
@@ -1788,6 +1820,15 @@
           //: holding from one whose key has stopped matching.
           ranked: keyed ? decision.ranked : undefined,
           unkeyed: decision.unkeyed,
+          /* Whether picking a page on this surface moves the reader.
+           *
+           * Only a surface paged by load has to be scrolled back, because its
+           * feed drops what has scrolled far above and nothing else re-mounts
+           * it. A surface paged by position already holds every page, so
+           * picking one keeps the reader where they were — asked for on the
+           * comments, the related rail, and the home, subscription and search
+           * feeds. */
+          scrollsBack: scrollsBack(rule),
           //: Which service load the reader is on, and how many have arrived.
           batch: decision.batch,
           batches: decision.batches,

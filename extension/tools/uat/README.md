@@ -104,3 +104,31 @@ They are worth knowing before adding a case.
   above zero, and no "log in" text in the first 400 characters of body text) and
   exit non-zero otherwise. `scroll_jank.py` reported "0 jank events" against
   that page before it did.
+- **A probe pointed at a selector the product does not use measures nothing,
+  and says so as "nothing rendered."** `pager_offset_live.py` reported `no
+  ytd-compact-video-renderer ever rendered` for the related rail, which reads
+  as an empty surface and was actually a stale selector: the shipped rule names
+  four, including `yt-lockup-view-model`. A script MUST read the item selector
+  out of `rules/<app>.json` rather than carry its own copy. The same trap in
+  the other direction: `no_infinite_search` and `no_infinite_subscriptions` do
+  not exist — search and subscriptions are `no_infinite_home` on another path.
+- **`window.scrollY` says "held" when the reader's view has moved.** Hiding a
+  page shortens the document, so an offset past the new maximum is clamped and
+  no restore can reach it. Measured on YouTube search at 0.26.0: a press at
+  y=6023 landed at 4845 with the row at the identical place on screen, and on
+  the comments with the hold disabled, `scrollY` drifted +0px while the row
+  moved -166px. A position check MUST read the viewport position of the element
+  the reader was looking at, not the scroll number.
+- **Restarting the launcher in the same second as an edit defeats the build
+  proof.** The mtime comparison is whole seconds, so an edit and a restart
+  inside one second cannot be ordered. `pager_offset_live.py` refuses rather
+  than guesses; sleep at least 2s between the edit and the restart.
+- **A guard that gates on page text can skip a surface that rendered fine, and
+  the verdict then claims coverage it never had.** `scroller_live.py` gated on
+  "sign in | log in" appearing in the first 400 characters of body text. That
+  phrase is in the chrome of a *signed-in* YouTube and Reddit, so both were
+  skipped while each had rendered its items AND drawn a pager row, and the run
+  printed "everywhere measured" having measured nothing. A guard MUST read what
+  rendered — item count, and the control's own element — and every skipped
+  surface MUST be named in the verdict, with a run that measured nothing
+  reported as not clean.

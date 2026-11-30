@@ -1290,6 +1290,7 @@ globalThis.fetch = (url, opts) => {
     feed().innerHTML = "";
     put(["b1", "b2", "b3"]);
     await enable(["pager_batch"], 700);
+
     check("batch page: the first load is the page, and all of it shows",
       shown() === "b1,b2,b3", shown());
     check("batch page: there is a Next page button",
@@ -1349,17 +1350,42 @@ globalThis.fetch = (url, opts) => {
       numbers() === "1,2", numbers());
 
     /* A number takes the reader straight there, which is the whole point of the
-     * row over a Next button: page one is reachable without walking back. */
+     * row over a Next button: page one is reachable without walking back.
+     *
+     * THE OTHER EDGE of keeping the reader's place is observed on this same
+     * press. A surface paged by LOAD does scroll back, and must: its feed drops
+     * what has scrolled far above, and scrolling back is the only thing that
+     * re-mounts it. One answer for both kinds of surface would break whichever
+     * it was not written for, so the positional check in the order arm and this
+     * one have to disagree. Scoped to `container: "#feed4"`, which is what the
+     * product scrolls. */
     if (numberTo(1)) {
-      numberTo(1).click();
-      await sleep(700);
+      const realSIV = Element.prototype.scrollIntoView;
+      const hits = [];
+      Element.prototype.scrollIntoView = function (...args) {
+        const target = document.querySelector("#feed4");
+        if (target && (this === target || this.contains(target) || target.contains(this))) {
+          hits.push(this.id || this.tagName);
+        }
+        return realSIV.apply(this, args);
+      };
+      try {
+        numberTo(1).click();
+        await sleep(700);
+      } finally {
+        Element.prototype.scrollIntoView = realSIV;
+      }
       check("batch page: a number goes straight to that page",
         shown() === "b1,b2,b3" && pageAt() === 1, `${shown()} | ${pageAt()}`);
       check("batch page: and Previous goes with it, there being nothing behind",
         !prevBtn());
+      check("no scroll: a page press on a surface paged by load does scroll back",
+        hits.length > 0, `scrolled ${hits.length} time(s)`);
     } else {
       check("batch page: a number goes straight to that page", false,
         "no page-one number in the row");
+      check("no scroll: a page press on a surface paged by load does scroll back",
+        false, "no page-one number to press");
     }
 
     /* Previous, from page two, is the same errand by another name. */
@@ -1737,13 +1763,52 @@ globalThis.fetch = (url, opts) => {
     check("order: page one is the first items, in order",
       shown() === "o1,o2", shown());
 
+    /* PICKING A PAGE MUST NOT MOVE THE READER, on a surface paged by position.
+     *
+     * Asked for on the comments and the related rail, then on the home,
+     * subscription and search feeds. Every item of every page is already in the
+     * document on those, so nothing has to be provoked and nothing should move.
+     *
+     * This page cannot scroll — its scrollHeight is its innerHeight — so the
+     * offset says nothing here. What is observed is the CALL that moves the
+     * reader, scoped to the element the product scrolls: `rule.anchor ||
+     * rule.container || box.parentElement`, and this fixture declares only
+     * `container: "#feed8"`. Scoping it that way means an unrelated
+     * `scrollIntoView` somewhere else on the page can neither pass nor fail it.
+     *
+     * Asserting the published `scrollsBack` flag instead did NOT work: that
+     * flag is the same expression the press reads, so it asserted a boolean
+     * equals itself and stayed green with the branch forced to always scroll.
+     * The live offsets are in tools/uat/results/keep-position.md. */
+    const realScrollIntoView = Element.prototype.scrollIntoView;
+    const countScrollsOn = (sel) => {
+      const hits = [];
+      Element.prototype.scrollIntoView = function (...args) {
+        const target = document.querySelector(sel);
+        if (target && (this === target || this.contains(target) || target.contains(this))) {
+          hits.push(this.id || this.tagName);
+        }
+        return realScrollIntoView.apply(this, args);
+      };
+      return hits;
+    };
+
     if (numberTo(2)) {
-      numberTo(2).click();
-      await sleep(700);
+      const hits = countScrollsOn("#feed8");
+      try {
+        numberTo(2).click();
+        await sleep(700);
+      } finally {
+        Element.prototype.scrollIntoView = realScrollIntoView;
+      }
       check("order: page two is the next items, in order",
         shown() === "o3,o4", shown());
+      check("no scroll: a page press on a positional surface scrolls nothing",
+        hits.length === 0, `scrolled ${hits.length} time(s): ${hits.join(",")}`);
     } else {
       check("order: page two is the next items, in order", false, "no page two");
+      check("no scroll: a page press on a positional surface scrolls nothing",
+        false, "no page two to press");
     }
 
     /* THE SITE REUSES A NODE. The element stays; its content becomes a
