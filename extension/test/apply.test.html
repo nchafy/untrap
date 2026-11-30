@@ -1625,6 +1625,60 @@ globalThis.fetch = (url, opts) => {
     check("page gone: and that is no longer the page that vanished",
       at() !== asked, `still on page ${at()}`);
 
+    /* AND THE OTHER WAY ROUND: a page the reader ASKED for is not slid away
+     * from.
+     *
+     * Reported as pressing 1 landing on the last page. These feeds unmount what
+     * has scrolled far out of view, so page one's items are the first to go;
+     * the slide above then saw an empty page and moved the reader, and the
+     * pointer followed. A page that vanishes under the reader and a page the
+     * reader chose want opposite treatment.
+     */
+    {
+      //: Two more loads, so there is a later page to be sitting on, and page
+      //: one's items are already gone from the earlier arm.
+      /* Page one's items leave the page first, as these feeds drop what has
+       * scrolled far above. Without this the page the reader asks for still has
+       * its items and the slide never fires, so nothing here is exercised —
+       * which is how an earlier version of this arm passed with the fix
+       * disabled. */
+      feed().querySelectorAll('[data-code="g1"], [data-code="g2"]')
+        .forEach((el) => el.remove());
+      put(["g5", "g6"]);
+      await sleep(500);
+      put(["g7", "g8"]);
+      await sleep(500);
+      const toLast = [...(row() ? row().querySelectorAll("button[data-uta-page-to]") : [])]
+        .pop();
+      if (toLast) {
+        toLast.click();
+        await sleep(800);
+      }
+      const far = at();
+      const numberOne = [...(row() ? row().querySelectorAll("button[data-uta-page-to]") : [])]
+        .find((el) => el.textContent.trim() === "1");
+      check("asked for: the reader is on a later page to begin with",
+        (far || 1) > 1 && !!numberOne,
+        `page=${far} one=${!!numberOne} row=${row() ? row().textContent.trim() : "none"}`);
+      if (numberOne) {
+        numberOne.click();
+        await sleep(900);
+        check("asked for: pressing 1 goes to page one, not the last page",
+          at() === 1, `landed on page ${at()} after asking for 1`);
+        check("asked for: and the row says so", ink() === "1", `ink=${ink()}`);
+
+        /* It lapses. A page whose items never come back must not strand the
+         * reader on an empty section for ever — after the ask window the slide
+         * takes over, which is the old behaviour rather than a blank page. */
+        await sleep(4300);
+        put(["g9"]);
+        await sleep(900);
+        check("asked for: an ask that cannot be met lapses rather than sticking",
+          shown().length > 0, `shown=${shown()} on page ${at()}`);
+      }
+    }
+
+
     await enable([], 400);
   }
 

@@ -858,6 +858,53 @@
           return 0;
         }
       },
+      /* How long an explicit ask holds the slide off. Long enough for the
+       * site to answer a scroll back — measured at 319-461ms for Instagram's
+       * tray and up to 2.8s for YouTube's related column to fill — and short
+       * enough that a page which genuinely cannot be shown does not leave the
+       * reader looking at nothing. */
+      asked: (id) => {
+        try {
+          const raw = document.documentElement.getAttribute(PAGE_AT);
+          const all = raw ? JSON.parse(raw) : {};
+          const n = Number(all[`${pageKey}|${id}|ask`]);
+          return Number.isFinite(n) && n >= 1 ? n : 0;
+        } catch {
+          return 0;
+        }
+      },
+      askedUntil: (id) => {
+        try {
+          const raw = document.documentElement.getAttribute(PAGE_AT);
+          const all = raw ? JSON.parse(raw) : {};
+          const n = Number(all[`${pageKey}|${id}|until`]);
+          return Number.isFinite(n) ? n : 0;
+        } catch {
+          return 0;
+        }
+      },
+      setAsked: (id, n, ms) => {
+        try {
+          const raw = document.documentElement.getAttribute(PAGE_AT);
+          const all = raw ? JSON.parse(raw) : {};
+          /* Its own key, NOT the one `want` uses.
+           *
+           * `want` means "advance to this page when it appears", which the Next
+           * handler sets and `sync` consumes and clears. An ask means "hold
+           * this page while the site answers", which is the opposite errand on
+           * the same number. Sharing the key, the want-honouring cleared the
+           * ask on the very next pass and the slide moved the reader anyway —
+           * pressing 1 still landed on page 4. */
+          if (n) {
+            all[`${pageKey}|${id}|ask`] = n;
+            all[`${pageKey}|${id}|until`] = Date.now() + ms;
+          } else {
+            delete all[`${pageKey}|${id}|ask`];
+            delete all[`${pageKey}|${id}|until`];
+          }
+          document.documentElement.setAttribute(PAGE_AT, JSON.stringify(all));
+        } catch {}
+      },
       setWant: (id, n) => {
         try {
           const raw = document.documentElement.getAttribute(PAGE_AT);
@@ -1124,6 +1171,10 @@
      * to the page in front of the reader. One definition, because a rule file
      * may override it for a surface where "page" is the wrong word. */
     const NEXT_LABEL = "Next page";
+    //: How long an explicit page request holds the slide off while the site
+    //: answers a scroll back. YouTube's related column took up to 2.8s to fill
+    //: in an earlier measurement; this is that with room to spare.
+    const ASK_MS = 4000;
 
     /* One page number, Previous, or Next: the same control with a different
      * errand, so they are built from one place and cannot drift apart. */
@@ -1141,10 +1192,29 @@
         `color:${INK.signal};background:transparent;` +
         `border:${plain ? "none" : `1px solid ${INK.rule}`};cursor:pointer`;
       el.addEventListener("click", () => {
-        const hold = landOnPage();
-        pages.set(rule.id, Math.max(1, Math.min(to, maxPages(rule))));
+        const target = Math.max(1, Math.min(to, maxPages(rule)));
+        pages.set(rule.id, target);
+        /* Recorded as an ask, so the slide leaves it alone while the site
+         * answers. */
+        pages.setAsked(rule.id, target, ASK_MS);
+        /* And scrolled to the section's start, because scrolling back is the
+         * only thing that makes these feeds re-mount what they dropped — the
+         * items of an early page are not there to be shown until it does.
+         *
+         * This is the one case that moves the reader on purpose. Next and
+         * Previous keep their offset, which is what was asked for: a number is
+         * a jump to a place, and those two are a step from here. */
+        const box = document.querySelector(`[${PAGER_BOX}="${rule.id}"]`);
+        const start =
+          (rule.anchor && document.querySelector(rule.anchor)) ||
+          (rule.container && document.querySelector(rule.container)) ||
+          (box && box.parentElement);
+        if (start) {
+          try {
+            start.scrollIntoView({ block: "start", behavior: "auto" });
+          } catch {}
+        }
         sync();
-        settleHold(hold);
       });
       return el;
     }
@@ -1573,9 +1643,21 @@
          * cap landed on the newest page it could while the row went on saying
          * six. A row that names a page the reader is not looking at is worse
          * than a row with one number in it. */
-        if (decision.slid && typeof decision.batch === "number") {
+        /* The pointer follows a slide — unless the reader asked for this page
+         * and the ask has not lapsed. Pressing 1 landed them on the last page
+         * without this: page one's items are the first the site unmounts, the
+         * slide saw an empty page, and the pointer followed it. */
+        const askedFor = pages.asked(rule.id);
+        const askLive =
+          askedFor === pages.get(rule.id) && Date.now() < pages.askedUntil(rule.id);
+        if (decision.slid && typeof decision.batch === "number" && !askLive) {
           const landed = decision.batch + 1;
           if (pages.get(rule.id) !== landed) pages.set(rule.id, landed);
+          //: The ask cannot be met, so it stops holding the slide off.
+          if (askedFor) pages.setAsked(rule.id, 0, 0);
+        } else if (askLive && !decision.slid) {
+          //: Met. Nothing left to hold off.
+          pages.setAsked(rule.id, 0, 0);
         }
 
         /* Absorbing the cap's own reflow, if the reader asked for it.
