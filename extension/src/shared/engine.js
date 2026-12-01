@@ -1268,8 +1268,23 @@ function sameOriginPath(endpoint) {
  */
 const CAP_STEADY = ["off", "anchor", "reserve"];
 
+/* What an absent setting means. Named here and read by the store, so the
+ * shipped default and the fallback cannot disagree about "unset".
+ *
+ * Measured on Instagram's Following feed at 0.26.0 with
+ * `tools/uat/scroll_jank.py on 14 <mode>`, two runs each: "off" gave 15 and 13
+ * jank events with the offset moving on its own 3 times per run, by up to
+ * 707px, and the post under the middle of the viewport changing twice; "anchor"
+ * gave 11 and 9, one self-move, and no change of post. "off" does not leave the
+ * reader still — it lets the page's own collapse move them. */
+const CAP_STEADY_DEFAULT = "anchor";
+
 function capSteady(display) {
   const want = display && display.capSteady;
+  //: Absent is the default. Present but unrecognised is "off", so a settings
+  //: blob from a newer build cannot switch on viewport movement on an older
+  //: one — a garbage value must not be read as consent to move the reader.
+  if (want === undefined || want === null) return CAP_STEADY_DEFAULT;
   return CAP_STEADY.includes(want) ? want : "off";
 }
 
@@ -1621,6 +1636,7 @@ const UTAEngine = {
   viewKey,
   capSteady,
   CAP_STEADY,
+  CAP_STEADY_DEFAULT,
   storiesFromTray,
   avatarUrl,
   AVATAR_HOSTS,

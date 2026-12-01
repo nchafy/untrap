@@ -992,6 +992,18 @@ globalThis.fetch = (url, opts) => {
       check("steady reserve: a spacer is holding the page length",
         document.querySelectorAll("[data-uta-reserve]").length === 1,
         `${document.querySelectorAll("[data-uta-reserve]").length} spacers`);
+      /* AND IT HOLDS SOMETHING. Counting the spacer was not enough: one of
+       * height 0 satisfies the count, and that is what shipped. The high-water
+       * mark was seeded from the document height measured AFTER the hides ran,
+       * so on a page's first pass the fill was 0 and the page collapsed anyway
+       * — measured on Instagram at 0.26.0, the document still shortened 8
+       * times under reserve, worst 10271px. */
+      {
+        const pad = document.querySelector("[data-uta-reserve]");
+        const held = pad ? parseFloat(pad.style.height || "0") : 0;
+        check("steady reserve: and the spacer holds a height, not zero",
+          held > 0, `${held}px reserved`);
+      }
       feed().insertAdjacentHTML("beforeend", tallBatch(10, "RB"));
       await sleep(450);
       check("steady reserve: the spacer survives a second batch arriving",

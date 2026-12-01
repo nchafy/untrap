@@ -1145,7 +1145,7 @@
      * which is the only thing that can have moved the height. */
     const reserveSeen = Object.create(null);
 
-    function reserveHeight(rule) {
+    function reserveHeight(rule, before) {
       const key = `${rule.id}@${pages.get(rule.id) || 1}`;
       //: This rule's own hides. Unscoped, a second pager on the same page —
       //: the related rail beside the comments on a watch page — made this
@@ -1160,7 +1160,14 @@
       //: upward one pass at a time.
       pad.style.height = "0px";
       const bare = document.documentElement.scrollHeight;
-      const high = Math.max(reserveHigh[key] || 0, bare);
+      /* The height to hold is the one from BEFORE the hides ran.
+       *
+       * Seeding from `bare` instead meant the high-water mark only ever saw
+       * collapsed heights: on a page's first pass it was unset, `high` became
+       * the collapsed `bare`, and the spacer was 0 at exactly the moment the
+       * document shortened. Measured on Instagram at 0.26.0, the document still
+       * shortened 8 times with reserve on, worst 10271px. */
+      const high = Math.max(reserveHigh[key] || 0, before || 0, bare);
       reserveHigh[key] = high;
       const fill = Math.max(0, high - bare);
       pad.style.height = `${fill}px`;
@@ -1740,6 +1747,10 @@
           restore = E.holdPosition(anchor || onScreen[0] || null);
         }
 
+        /* The document's height with this page's posts still in flow. Taken
+         * before the hides because that is the number reserve exists to hold,
+         * and it cannot be recovered afterwards. */
+        const heightBeforeHides = document.documentElement.scrollHeight;
         for (const el of show) {
           if (el.hasAttribute(CAPPED_MARK)) releaseHide(el, CAPPED_MARK);
         }
@@ -1750,7 +1761,7 @@
           }
         }
         if (restore) restore();
-        if (steady === "reserve") reserveHeight(rule);
+        if (steady === "reserve") reserveHeight(rule, heightBeforeHides);
         else dropReserve(rule);
         if (stoodDown && !warned.has(rule.id + ":blank")) {
           warned.add(rule.id + ":blank");

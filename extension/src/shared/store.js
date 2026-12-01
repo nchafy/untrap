@@ -19,10 +19,11 @@ const DEFAULTS = {
   // single-column photo feed. A value of 1 chosen for Instagram emptied
   // YouTube's home feed.
   display: {
-    /* How the cap absorbs its own reflow. Off is what shipped, and stays the
-     * default: the other two move the reader's viewport, which is not something
-     * a default should decide. See CAP_STEADY in src/shared/engine.js. */
-    capSteady: "off",
+    /* How the cap absorbs its own reflow. Read from the engine rather than
+     * restated, so the shipped default and the fallback for an absent value
+     * cannot drift apart. Why it is what it is, with the numbers, is at
+     * CAP_STEADY_DEFAULT in src/shared/engine.js. */
+    capSteady: (globalThis.UTAEngine && globalThis.UTAEngine.CAP_STEADY_DEFAULT) || "anchor",
     blurPx: 6,
     degradeOpacity: 0.55,
     feedPages: 10,

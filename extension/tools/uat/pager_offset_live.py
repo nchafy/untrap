@@ -167,7 +167,12 @@ def prove_build():
     """
     starts = []
     for line in os.popen("ps -o lstart=,command= -ax").read().splitlines():
-        if "launch-with-extension" in line and "ps -o" not in line:
+        cmd = line[24:].strip()
+        #: The launcher PROCESS: a python running the script. Matching the bare
+        #: substring also matched a shell running `pkill -f
+        #: launch-with-extension`, which reported two launchers while one was
+        #: running and refused to measure.
+        if cmd.startswith("python") and cmd.endswith("launch-with-extension.py"):
             starts.append(time.mktime(time.strptime(line[:24].strip())))
     if not starts:
         sys.exit("the launcher is not running — nothing has the build loaded")

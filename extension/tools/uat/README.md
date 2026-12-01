@@ -132,3 +132,25 @@ They are worth knowing before adding a case.
   rendered — item count, and the control's own element — and every skipped
   surface MUST be named in the verdict, with a run that measured nothing
   reported as not clean.
+- **The service worker can run a stale script while the manifest reads new.**
+  Measured 2026-12-01: the loaded extension reported version 0.27.0 and
+  `UTAEngine.CAP_STEADY_DEFAULT` `undefined`, while that same extension's own
+  `fetch(chrome.runtime.getURL("src/shared/engine.js"))` returned a body
+  containing the symbol. The worker's `importScripts` snapshot is pinned in the
+  persistent profile: `pkill` plus relaunch did not refresh it, and neither did
+  `self.registration.update()`. Content scripts ARE read fresh per injection,
+  so the version string identifies them; it does not identify the worker.
+  Anything read out of the worker — including the settings defaults it fills in
+  before handing them to a content script — may be from an older build. A
+  reading about worker-side code MUST be taken from a context that loads the
+  files fresh (the options page) or against a fresh profile.
+- **Counting a process by substring counts the shell that kills it.** `ps`
+  output for a shell running `pkill -f launch-with-extension` contains the
+  string, so `prove_build` reported two launchers while one was running and
+  refused to measure. Match the process — a python running the script — not the
+  name anywhere on a command line.
+- **A spacer that exists and holds nothing passes a check that counts it.** The
+  `capSteady: reserve` checks asserted `[data-uta-reserve]` was present and
+  counted one; a spacer of height 0 satisfies both, and that is what shipped for
+  the whole life of the mode. A check on an element that exists to have a size
+  MUST assert the size.

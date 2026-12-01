@@ -8,6 +8,9 @@ const fs = require("fs");
 const path = require("path");
 
 require("../src/shared/engine.js");
+//: The store too, so the shipped default can be read from what the
+//: extension actually hands out rather than from a regex over its source.
+require("../src/shared/store.js");
 const E = globalThis.UTAEngine;
 
 const ROOT = path.join(__dirname, "..");
@@ -1362,8 +1365,17 @@ check("a path redirect still fires when a query rides along",
 {
   /* Off is the default and an unknown value is off, because a settings blob
    * from a newer build must not break the cap on an older one. */
-  check("cap steady: the default is off", E.capSteady({}) === "off");
-  check("cap steady: a missing display is off", E.capSteady(undefined) === "off");
+  /* ABSENT takes the shipped default; UNRECOGNISED does not. A settings blob
+   * from a newer build must not switch viewport movement on in an older one,
+   * so a value the engine does not know stays "off" even though the default
+   * moved to "anchor". The two cases used to give the same answer, which is
+   * why flipping the default needed them told apart. */
+  check("cap steady: an absent setting takes the shipped default",
+    E.capSteady({}) === E.CAP_STEADY_DEFAULT, E.capSteady({}));
+  check("cap steady: so does a missing display",
+    E.capSteady(undefined) === E.CAP_STEADY_DEFAULT, E.capSteady(undefined));
+  check("cap steady: and the shipped default is one that keeps the reader still",
+    E.CAP_STEADY_DEFAULT === "anchor", E.CAP_STEADY_DEFAULT);
   check("cap steady: anchor is accepted",
     E.capSteady({ capSteady: "anchor" }) === "anchor");
   check("cap steady: reserve is accepted",
@@ -1375,14 +1387,21 @@ check("a path redirect still fires when a query rides along",
       E.capSteady({ capSteady: 1 }) === "off");
   check("cap steady: the three names are the whole vocabulary",
     E.CAP_STEADY.join() === "off,anchor,reserve", E.CAP_STEADY.join());
-  /* The shipped default must be "off": the other two move the reader's
-   * viewport, which is not a decision a default gets to make. Read out of the
-   * store's source rather than asserted here, so changing one does not leave
-   * the other saying something false. */
+  /* The store must not carry its own copy of the default.
+   *
+   * It used to, and the stance behind it — "off" being the only value that does
+   * not move the reader's viewport — turned out to be false: measured on
+   * Instagram's Following feed, "off" let the page's own collapse move the
+   * reader three times per run, by up to 707px, where "anchor" moved them once.
+   * The numbers are at CAP_STEADY_DEFAULT in engine.js. What is checked here is
+   * that there is ONE definition, so the next time it moves it moves once. */
   const storeSrc = fs.readFileSync(path.join(ROOT, "src/shared/store.js"), "utf8");
-  const shipped = (storeSrc.match(/capSteady:\s*"([a-z]+)"/) || [])[1];
-  check("cap steady: the shipped default is off",
-    shipped === "off", String(shipped));
+  check("cap steady: the store reads the default rather than restating it",
+    /CAP_STEADY_DEFAULT/.test(storeSrc) && !/capSteady:\s*"[a-z]+"/.test(storeSrc),
+    (storeSrc.match(/capSteady:.*/) || ["no capSteady line"])[0].trim());
+  const shipped = UTAStore.DEFAULTS.display.capSteady;
+  check("cap steady: what the store hands out is the engine's default",
+    shipped === E.CAP_STEADY_DEFAULT, String(shipped));
   check("cap steady: and it is one the engine recognises",
     E.CAP_STEADY.includes(shipped), String(shipped));
 }
