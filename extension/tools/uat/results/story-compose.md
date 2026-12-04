@@ -196,3 +196,47 @@ property redefined in the page's world is invisible there: the probe said
 landscape while the page saw portrait. With the patch gone the same window
 showed *"Rotate your device to add to your story."* and offered no way to post.
 Restored, and the probe now reads the page's own world.
+
+## What the web editor will not do
+
+Reported 2026-12-04: the photo cannot be moved, and a second photo cannot be
+added. That is Instagram's web editor, not the extension.
+
+`tools/uat/story_editor_caps.py` on the window the extension opens, build
+0.30.0, at `/create/story/` with the photo loaded on three 430x857 canvases:
+
+```
+controls the editor offers (3):
+    <button> 'Close'
+    <button type=button> 'Add AI label'
+    <button type=button> 'Add to your story'
+inputs (0):
+a pointer drag of 120px up the canvas: canvas pixels changed: False
+```
+
+No text, sticker, draw, crop, layout or add-photo affordance, and **no file
+input left on the page**, so there is nothing a second photo could be added
+through.
+
+The page also believes there is no finger — `maxTouchPoints` 0, `ontouchstart`
+absent, `(pointer: coarse)` false — which would have been a reasonable
+explanation, since an extension can redefine those in the page's own world.
+`tools/uat/story_editor_touch.py` rules it out. The same flow with CDP touch
+emulation, `maxTouchPoints=5 ontouchstart=True coarse=True`:
+
+| arm | controls |
+| --- | --- |
+| no touch | `['Close', 'Add AI label', 'Add to your story']` |
+| touch emulated | `['Close', 'Add AI label', 'Add to your story']` |
+
+Identical. Neither arm leaves a file input behind. So the editor is this bare by
+design and nothing the extension can set will add to it.
+
+**What that leaves.** Editing would have to happen BEFORE the handover, in the
+extension: pick several photos, arrange them on one 1080x1920 canvas, export a
+single image and hand Instagram that. Instagram would see one photo and the
+reader would get the layout they chose. Not built — it is an image editor, and a
+decision about scope rather than a measurement.
+
+Posting several stories one after another already works: the flow is one press
+per photo.
