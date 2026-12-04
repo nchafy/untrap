@@ -168,3 +168,16 @@ They are worth knowing before adding a case.
   stayed green with the screen re-check deleted from the product. Exercising an
   event-time path check needs the path to move under an already-installed
   listener, which hangs this harness — so that behaviour is verified live only.
+- **A media file input is not a composer.** `story_route_probe.py` reported
+  `/create/select/` and `/stories/create/` as story composers because each
+  rendered an `input[type=file][accept="image/jpeg"]`. That input is on every
+  profile page — measured identically on `/instagram/` — and `/create/` is
+  simply the profile of the account named `create`, since Instagram resolves an
+  unknown first path segment as a username. A probe for a composer MUST assert
+  something only a composer has, and MUST check its own control first: this one
+  reported 0 file inputs for `/direct/new/`, which already proved the signal did
+  not identify a composer.
+- **An unknown Instagram path is a username, not a 404.** `/create/story/`
+  bounced to `/`, and `/stories/create/` landed on a profile. A route probe MUST
+  report where it ENDED UP, not whether the request succeeded, or a stranger's
+  profile reads as a working feature.
