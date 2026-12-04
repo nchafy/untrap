@@ -70,6 +70,18 @@ def refuse_if_stale(path, allow_stale: bool) -> None:
         sys.exit(3)
 
 
+#: Anything shaped like a Google API key. Replaced rather than deleted, so a
+#: capture keeps its byte structure and a selector that depends on surrounding
+#: markup still matches.
+API_KEY = re.compile(r"AIza[0-9A-Za-z_-]{35}")
+API_KEY_STAND_IN = "REDACTED.google.api.key................"
+
+
+def scrub_keys(html: str) -> str:
+    """A capture with nobody's credentials in it."""
+    return API_KEY.sub(API_KEY_STAND_IN, html)
+
+
 def capture(url: str, name: str) -> pathlib.Path:
     CAPTURES.mkdir(parents=True, exist_ok=True)
     out = CAPTURES / f"{name}.html"
@@ -94,7 +106,12 @@ def capture(url: str, name: str) -> pathlib.Path:
             print(res.stderr.strip()[:500], file=sys.stderr)
         sys.exit(4)
 
-    out.write_text(res.stdout)
+    #: Other people's API keys do not belong in this repository. A page's
+    #: inline config carries several — YouTube ships INNERTUBE_API_KEY,
+    #: VOZ_API_KEY, LINK_API_KEY and more to every visitor — and GitHub's
+    #: secret scanning raises an alert for each one committed. Nothing here
+    #: reads them: a capture exists to match selectors against.
+    out.write_text(scrub_keys(res.stdout))
     print(f"{out}  {len(res.stdout)} bytes, ~{elements} tags")
     return out
 

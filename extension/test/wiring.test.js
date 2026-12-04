@@ -72,6 +72,52 @@ for (const rel of [...consumers, "src/shared/engine.js", "src/shared/store.js"])
   }
 }
 
+/* ---------- nobody else's API key is committed ----------
+ *
+ * GitHub's secret scanning raised seven alerts against test/captures: Google's
+ * own public YouTube web-client keys, named in the page source by
+ * INNERTUBE_API_KEY, VOZ_API_KEY, LINK_API_KEY, LINK_API_KEY_REDIRECT and
+ * apiKey. They are served to every visitor and are not this project's to
+ * rotate, so they were resolved as used-in-tests — but a capture exists to
+ * match selectors against, nothing reads those strings, and every NEW capture
+ * would raise the alerts again. `tools/validate-offline.py` scrubs them as it
+ * saves; this is what catches a capture that arrived another way.
+ */
+{
+  const KEY = /AIza[0-9A-Za-z_-]{35}/;
+  const skip = new Set(["build", "node_modules", ".git"]);
+  const walk = (dir) => {
+    const out = [];
+    for (const name of fs.readdirSync(dir)) {
+      if (skip.has(name)) continue;
+      const full = path.join(dir, name);
+      const st = fs.statSync(full);
+      if (st.isDirectory()) out.push(...walk(full));
+      else out.push(full);
+    }
+    return out;
+  };
+  const offenders = [];
+  for (const file of walk(ROOT)) {
+    let src;
+    try {
+      src = fs.readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    const m = KEY.exec(src);
+    if (m) offenders.push(`${path.relative(ROOT, file)} ${m[0].slice(0, 12)}...`);
+  }
+  check("no file carries a Google API key", offenders.length === 0,
+    offenders.slice(0, 4).join(" | "));
+  //: And the scrubber is still wired into the capture step, so the next one
+  //: arrives clean rather than relying on somebody noticing this check.
+  const vo = fs.readFileSync(path.join(ROOT, "tools/validate-offline.py"), "utf8");
+  check("the capture step scrubs keys as it saves",
+    /out\.write_text\(scrub_keys\(/.test(vo) && /def scrub_keys\(/.test(vo),
+    "validate-offline.py saves a capture unscrubbed");
+}
+
 /* ---------- nothing names a machine or a person ----------
  *
  * Seventeen scripts under tools/uat hardcoded `/Users/<someone>/...`, which

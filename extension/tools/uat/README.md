@@ -230,3 +230,21 @@ They are worth knowing before adding a case.
   a measurement that never tested it. When an API is stubbed to keep a harness
   alive, what it returns is the call, and the outcome still needs its own
   measurement.
+- **A capture carries other people's API keys, and GitHub will say so.** Seven
+  secret-scanning alerts were raised against `test/captures`: Google's own
+  public YouTube web-client keys, named in the page source by
+  `INNERTUBE_API_KEY`, `VOZ_API_KEY`, `LINK_API_KEY`, `LINK_API_KEY_REDIRECT`
+  and `apiKey`. They are served to every visitor, so nothing was exposed and
+  there was nothing to rotate — but a capture exists to match selectors against
+  and nothing reads those strings, so they are scrubbed on save
+  (`tools/validate-offline.py`) and a check in `test/wiring.test.js` fails if
+  one reappears. A redaction stand-in MUST NOT itself match
+  `AIza[0-9A-Za-z_-]{35}`: the first one used dashes and digits, both in that
+  class, and would have re-raised every alert it was meant to silence.
+- **Field names in a capture are not credentials, and the difference matters.**
+  The same captures contain `csrftoken` and `ds_user_id` nine times each, which
+  reads alarming on a signed-in page. Both are entries in Instagram's cookie
+  POLICY map — `"ds_user_id":{"t":7776000,"s":"None"}`, a name against a max-age
+  and a samesite — not values. `sessionid`, which is the actual auth cookie,
+  appears zero times. Read the context before reporting an exposure, and before
+  reporting its absence.
