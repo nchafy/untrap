@@ -207,3 +207,26 @@ They are worth knowing before adding a case.
   called `tile().getBoundingClientRect()` killed the suite — "never reported a
   result" — instead of failing. Any arm measuring an element the product may not
   have built MUST check for it and fail each dependent check by name.
+- **`executeScript` without `world: "MAIN"` cannot see what the page believes.**
+  The isolated world shares the DOM but not the JavaScript, so a property
+  redefined on `screen`, `navigator` or any page object in the main world reads
+  as unpatched from a probe injected the default way. Measured: a probe reported
+  `screen.orientation` as `landscape-primary` while the page saw
+  `portrait-primary`, and the product's orientation patch was DELETED on that
+  reading — after which the editor stopped drawing. A probe about a page-world
+  patch MUST be injected with `world: "MAIN"`.
+- **`about:blank` fires `onUpdated` with `status: "complete"`.** A window created
+  blank so a header rule can land first completes that blank load, and a
+  one-shot "wait until ready" listener spends itself on it. Live, the window
+  then sat on the feed with nothing injected. A readiness listener MUST check
+  the url it was waiting for, and a test for one MUST fire the blank completion
+  first, the way the browser does.
+- **Replacing an API with a recorder measures the ASK, not the outcome.**
+  `HTMLInputElement.prototype.click` was replaced to record file-picker requests
+  without opening a native dialog — necessary, since a real dialog hangs the
+  browser — but the result was read as "the picker opens". Chrome refuses a
+  picker to a script (`showPicker()` raises NotAllowedError with
+  `navigator.userActivation.isActive === false`), so an auto-press was built on
+  a measurement that never tested it. When an API is stubbed to keep a harness
+  alive, what it returns is the call, and the outcome still needs its own
+  measurement.

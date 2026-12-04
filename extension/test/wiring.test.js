@@ -72,6 +72,39 @@ for (const rel of [...consumers, "src/shared/engine.js", "src/shared/store.js"])
   }
 }
 
+/* ---------- nothing names a machine or a person ----------
+ *
+ * Seventeen scripts under tools/uat hardcoded `/Users/<someone>/...`, which
+ * names whoever wrote them and runs on exactly one machine. A path like that is
+ * also the kind of thing that only shows up when somebody else clones the
+ * repository, so it gets a check rather than a tidy-up.
+ */
+{
+  const HOME = /(^|[^\w])(\/Users\/[A-Za-z0-9._-]+|\/home\/[A-Za-z0-9._-]+|[A-Z]:\\\\Users\\\\[A-Za-z0-9._-]+)/;
+  const skip = new Set(["build", "node_modules", ".git"]);
+  const walk = (dir) => {
+    const out = [];
+    for (const name of fs.readdirSync(dir)) {
+      if (skip.has(name)) continue;
+      const full = path.join(dir, name);
+      const st = fs.statSync(full);
+      if (st.isDirectory()) out.push(...walk(full));
+      else if (/\.(js|py|html|json|md|sh|css)$/.test(name)) out.push(full);
+    }
+    return out;
+  };
+  const offenders = [];
+  for (const file of walk(ROOT)) {
+    const src = fs.readFileSync(file, "utf8");
+    for (const [i, line] of src.split("\n").entries()) {
+      const m = HOME.exec(line);
+      if (m) offenders.push(`${path.relative(ROOT, file)}:${i + 1} ${m[2]}`);
+    }
+  }
+  check("no file names a home directory", offenders.length === 0,
+    offenders.slice(0, 4).join(" | "));
+}
+
 /* ---------- every behaviour a rule declares has a consumer ---------- */
 
 const apply = fs.readFileSync(path.join(ROOT, "src/content/apply.js"), "utf8");

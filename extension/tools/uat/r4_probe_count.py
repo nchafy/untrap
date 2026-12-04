@@ -12,8 +12,9 @@ Usage: python3 -I tools/uat/r4_probe_count.py   (from extension/)
 
 import json
 import sys
+from pathlib import Path
 
-sys.path.insert(0, "/Users/chafyni/claude/untrap-for-all/extension/tools/uat")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import uta  # noqa: E402
 
 EXT = uta.ext_id()

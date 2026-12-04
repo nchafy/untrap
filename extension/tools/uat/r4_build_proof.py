@@ -16,11 +16,15 @@ import hashlib
 import os
 import subprocess
 import sys
+from pathlib import Path
 
-sys.path.insert(0, "/Users/chafyni/claude/untrap-for-all/extension/tools/uat")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import uta  # noqa: E402
 
-ROOT = "/Users/chafyni/claude/untrap-for-all/.claude/worktrees/following-cap/extension"
+#: The extension this script lives in, so a proof is about the build
+#: beside it rather than about whichever checkout was current when it
+#: was written.
+ROOT = str(Path(__file__).resolve().parents[2])
 EXT = open(os.path.expanduser("~/.uta-chrome-profile/.uta-ext-id")).read().strip()
 
 FILES = [

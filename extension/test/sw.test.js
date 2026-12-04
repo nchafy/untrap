@@ -25,10 +25,10 @@ globalThis.importScripts = (...paths) => {
 };
 
 const listeners = { message: [], navigate: [], installed: [], alarm: [],
-                   tabRemoved: [] };
+                   tabRemoved: [], tabUpdated: [] };
 //: Everything the composer does, in order, so the ORDER can be asserted: the
 //: User-Agent rule has to be in place before the tab is sent to Instagram.
-const sw = { windows: [], rules: [], navigations: [] };
+const sw = { windows: [], rules: [], navigations: [], injected: [] };
 let nextTabId = 41;
 const store = { local: {}, session: {} };
 const area = (bag) => ({
@@ -55,7 +55,23 @@ globalThis.chrome = {
       calls.push({ fn: "tabs.update", tabId, ...opts });
     },
     query: async () => [],
-    onRemoved: { addListener: (fn) => listeners.tabRemoved.push(fn) },
+    onRemoved: {
+      addListener: (fn) => listeners.tabRemoved.push(fn),
+      removeListener: (fn) => {
+        const i = listeners.tabRemoved.indexOf(fn);
+        if (i >= 0) listeners.tabRemoved.splice(i, 1);
+      },
+    },
+    //: The flow starter waits for the window's own navigation to finish, and
+    //: must take its listener back off again — one left behind would fire for
+    //: every page the reader loads afterwards.
+    onUpdated: {
+      addListener: (fn) => listeners.tabUpdated.push(fn),
+      removeListener: (fn) => {
+        const i = listeners.tabUpdated.indexOf(fn);
+        if (i >= 0) listeners.tabUpdated.splice(i, 1);
+      },
+    },
   },
   windows: {
     getLastFocused: async () => ({ focused: false }),
@@ -75,6 +91,12 @@ globalThis.chrome = {
   scripting: {
     insertCSS: async (opts) => { calls.push({ fn: "insertCSS", ...opts }); },
     removeCSS: async (opts) => { calls.push({ fn: "removeCSS", ...opts }); },
+    executeScript: async (opts) => {
+      sw.injected.push({ tabId: opts.target && opts.target.tabId,
+                         src: String(opts.func) });
+      calls.push({ fn: "executeScript", tabId: opts.target && opts.target.tabId });
+      return [{ result: null }];
+    },
   },
 };
 
@@ -314,7 +336,10 @@ const send = (msg) =>
     };
 
     const before = sw.windows.length;
-    const answer = send({ type: "open-story-composer" });
+    //: A one-pixel PNG, so what crosses can be identified on the other side.
+    const PHOTO = { name: "story.png", type: "image/png", size: 70,
+                    b64: "iVBORw0KGgoAAAANSUhEUg==" };
+    const answer = send({ type: "open-story-composer", photo: PHOTO });
     await settle();
 
     check("composer: a window is opened", sw.windows.length === before + 1,
@@ -371,6 +396,85 @@ const send = (msg) =>
 
     check("composer: the caller is told it worked",
       !!answer() && answer().ok === true, JSON.stringify(answer()));
+
+    /* ---- the handover ----
+     *
+     * Measured before this existed: Chrome refuses a file picker to a script
+     * (`showPicker()` raised NotAllowedError with
+     * `navigator.userActivation.isActive === false`), so pressing Instagram's
+     * own tile from an injected script cannot work. What does work is assigning
+     * `input.files` and dispatching `change`, which takes the page to
+     * `/create/story/` — and the editor then draws only if `screen.orientation`
+     * reads portrait.
+     *
+     * Nothing is injected until the window has loaded, so the arm drives the
+     * tab's own `complete` before asserting.
+     */
+    {
+      const beforeInject = sw.injected.length;
+      const fire = (info, tab) => {
+        for (const fn of [...listeners.tabUpdated]) fn(win.tabId, info, tab);
+      };
+
+      fire({ status: "loading" }, { url: "https://www.instagram.com/" });
+      await settle();
+      check("composer: nothing is injected while the window is still loading",
+        sw.injected.length === beforeInject,
+        `${sw.injected.length - beforeInject} injections too early`);
+
+      /* ABOUT:BLANK COMPLETES FIRST, and must not count.
+       *
+       * The window is created at about:blank so the User-Agent rule can be in
+       * place before the first request. Measured live: a one-shot listener
+       * fired on that completion, took itself off, and the Instagram load that
+       * followed was never furnished — the reader got a feed with a landscape
+       * screen and no photo in it. Nothing in the first version of this arm
+       * could see it, because the arm chose which statuses to fire. */
+      fire({ status: "complete" }, { url: "about:blank" });
+      await settle();
+      check("composer: the window's blank first load does not count as ready",
+        sw.injected.length === beforeInject,
+        `${sw.injected.length - beforeInject} injections into about:blank`);
+
+      fire({ status: "complete" }, { url: "https://www.instagram.com/" });
+      await settle();
+      await settle();
+
+      const mineOnly = sw.injected.filter((i) => i.tabId === win.tabId);
+      check("composer: everything injected goes to that one tab",
+        mineOnly.length === sw.injected.length && mineOnly.length >= 1,
+        `${mineOnly.length} of ${sw.injected.length}`);
+
+      const srcs = mineOnly.map((i) => i.src).join("\n");
+      /* THE ORIENTATION IS THE GATE, confirmed the hard way.
+       *
+       * It was removed once, on a live reading that showed the editor drawing
+       * while `screen.orientation` said landscape — and that reading came from
+       * a probe injected into the ISOLATED world, which never sees a property
+       * redefined in the page's own. With the patch gone the same window showed
+       * "Rotate your device to add to your story" and offered no way to post.
+       */
+      check("composer: the window is told its screen is portrait",
+        /portrait-primary/.test(srcs), "no orientation patch was injected");
+      check("composer: and the photo is handed to the composer's own input",
+        /input\.files\s*=\s*dt\.files/.test(srcs) && /DataTransfer/.test(srcs),
+        "no file assignment was injected");
+      check("composer: by assigning files, not by asking for a picker",
+        !/showPicker|\.click\(\)/.test(srcs),
+        "something injected still tries to open a picker");
+      check("composer: the photo that crosses is the one that was picked",
+        srcs.includes(PHOTO.b64) || mineOnly.some((i) => i.src.includes("putPhoto")),
+        "the bytes did not reach the injection");
+
+      //: And it lets go of its listener, or it would fire for every page the
+      //: reader opens next.
+      const after = sw.injected.length;
+      fire({ status: "complete" }, { url: "https://www.instagram.com/" });
+      await settle();
+      check("composer: a second load does not inject again",
+        sw.injected.length === after,
+        `${sw.injected.length - after} further injections`);
+    }
 
     /* IT LETS GO. A rule left behind would keep asking as a phone for whatever
      * Chrome reuses that tab id for. */

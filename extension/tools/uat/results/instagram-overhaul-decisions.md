@@ -16,7 +16,7 @@ Measured basis:
 
 Stories are reachable by direct url with no tray to click:
 `https://www.instagram.com/stories/<username>/` renders the viewer
-("nycjewelryweek | 23h | ..."). On both feeds `a[href^='/stories/']` matches 0 —
+("citylanternlab | 23h | ..."). On both feeds `a[href^='/stories/']` matches 0 —
 the native tray's avatars are buttons that open a modal, not anchors.
 
 ### The reader's constraints on the injected row

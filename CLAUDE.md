@@ -75,6 +75,22 @@ sits on another branch is not in that folder, however green its suite is.
   between them and left the Following feed uncapped.
 - Adding the next case SHOULD be adding data to a rule file, not editing logic.
 
+## Nothing personal, nothing local
+
+- No file MUST name a home directory. A script finds its own location from
+  `__file__`; an output path takes an environment variable with a derived
+  default. `test/wiring.test.js` fails on `/Users/...`, `/home/...` and
+  `C:\Users\...`, by file and line.
+- A measurement taken against a signed-in account MUST be pseudonymised before
+  it is committed. A real handle in a fixture or a results file discloses who
+  the reader follows, and a muted flag beside it discloses more than that.
+- A pseudonym MUST match its original's LENGTH and separator shape where a
+  number depends on it. `UAT.md` records per-name ink extents and the row
+  truncates at `STORY.nameWidth`, so a longer stand-in makes a recorded
+  measurement false and changes which names overflow.
+- A live probe MAY print what it sees. It MUST NOT write it into a results file
+  without pseudonymising it first.
+
 ## Writing
 
 - Comments say what breaks without the line. Narration MUST NOT be written.

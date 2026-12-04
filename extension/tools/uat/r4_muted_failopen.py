@@ -19,7 +19,6 @@ import time
 from urllib.parse import urlparse
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-sys.path.insert(0, "/Users/chafyni/claude/untrap-for-all/extension/tools/uat")
 import uta  # noqa: E402
 from r4_net import Net  # noqa: E402
 

@@ -1267,7 +1267,7 @@
       stage.querySelector("main"));
     const row = document.createElement("nav");
     row.setAttribute("data-uta-stories", "stories_row_following");
-    row.innerHTML = `<ul><li><a data-uta-story="unseen" href="/stories/wwake/">wwake</a></li></ul>`;
+    row.innerHTML = `<ul><li><a data-uta-story="unseen" href="/stories/vaneo/">vaneo</a></li></ul>`;
     target.parentElement.insertBefore(row, target);
     const firstPost = document.getElementById("post1");
     check("the row sits before the first post in document order",
@@ -1275,7 +1275,7 @@
     check("the row is not inside the first post",
       !firstPost.contains(row) && !row.contains(firstPost));
     check("the row's link opens the story viewer route",
-      row.querySelector("a").getAttribute("href") === "/stories/wwake/");
+      row.querySelector("a").getAttribute("href") === "/stories/vaneo/");
 
     const rowControl = byApp.instagram.controls.find((c) => c.id === "stories_row_following");
     const declared = rowControl.conflictsWith || [];

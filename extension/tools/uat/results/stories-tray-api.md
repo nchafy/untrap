@@ -55,7 +55,7 @@ Per tray entry, of 36:
 **Unseen is a comparison, not a flag.** There is no boolean `seen` field: both
 `entry.seen` and `entry.latest_reel_media` are unix seconds, and `seen` is 0
 when never opened. The rule above reproduced the native `aria-label`s 12/12 on
-two independent loads, including the awkward case `nycjewelryweek`
+two independent loads, including the awkward case `citylanternlab`
 (seen 1795320594 < latest 1795364736 → native label "not seen").
 
 **Do not sort by `ranker_scores.ptap`.** It is present on only 4–5 of 20
@@ -71,10 +71,10 @@ The viewer's own story is not in `tray` (no entry whose `user.pk` equals the
 The reader was explicit that muted accounts must not appear, so this was not
 taken on one field's name. Exactly 1 of 20 was muted.
 
-1. `entry.muted` is true for `92ndstreety`, false for the rest.
+1. `entry.muted` is true for `81stavenuey`, false for the rest.
 2. The same payload carries an independently named field that agrees:
    `entry.user.friendship_status.is_muting_reel` — true for that account, false
-   for `wwake`.
+   for `vaneo`.
 3. A **different endpoint** confirms it off the tray payload entirely:
    `GET /api/v1/friendships/show/209372130/` → `{"is_muting_reel": true,
    "muting": false, "following": true}`, against

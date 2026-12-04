@@ -18,7 +18,6 @@ import time
 from urllib.parse import urlparse
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-sys.path.insert(0, "/Users/chafyni/claude/untrap-for-all/extension/tools/uat")
 import uta  # noqa: E402
 from r4_net import Net  # noqa: E402
 
@@ -135,7 +134,7 @@ def main():
     arm("defaults home (default feed)", HOME, 14, out)
     arm("defaults explore", "https://www.instagram.com/explore/", 12, out)
     arm("defaults DMs", "https://www.instagram.com/direct/inbox/", 12, out)
-    arm("defaults profile", "https://www.instagram.com/wwake/", 12, out)
+    arm("defaults profile", "https://www.instagram.com/vaneo/", 12, out)
 
     print()
     print("== 3. THE HIDE SWITCH ==")

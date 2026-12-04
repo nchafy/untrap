@@ -391,7 +391,7 @@ globalThis.fetch = (url, opts) => {
   /* Where the glyphs land, not how they are aligned. Native's name box is
    * shrink-to-fit under a 66px cap and left-aligned inside itself; ours is a
    * fixed 66px box with the text centred. Measured on the live trays, the run
-   * is identical to the hundredth of a pixel for the same username — "wwake"
+   * is identical to the hundredth of a pixel for the same username — "vaneo"
    * 25.95..64.05 in both — because the item centres native's narrower box. The
    * run is what the reader sees, so the run is what this asserts. */
   {
@@ -859,18 +859,82 @@ globalThis.fetch = (url, opts) => {
       check("compose: and it names itself for a screen reader",
         t.getAttribute("aria-label") === "Your story", t.getAttribute("aria-label"));
 
-      /* PRESSING IT ASKS, ONCE, AND DOES NOTHING TO THE PAGE. */
+      /* PRESSING IT PICKS A PHOTO FIRST, THEN ASKS.
+       *
+       * Chrome refuses a file picker to a script — measured, `showPicker()`
+       * raises NotAllowedError with `navigator.userActivation.isActive ===
+       * false` — so the photo has to be chosen in the feed, under the reader's
+       * own press, and the window opens afterwards carrying it. Here the
+       * picker is answered with a generated image, which is what a reader
+       * choosing one looks like from the code's side.
+       */
+      const realInputClick = HTMLInputElement.prototype.click;
+      let pickerOpened = 0;
+      HTMLInputElement.prototype.click = function () {
+        if (this.type !== "file") return realInputClick.apply(this, arguments);
+        pickerOpened++;
+        //: Answered asynchronously, the way a real picker does.
+        setTimeout(async () => {
+          const c = document.createElement("canvas");
+          c.width = 8; c.height = 8;
+          c.getContext("2d").fillRect(0, 0, 8, 8);
+          const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+          const dt = new DataTransfer();
+          dt.items.add(new File([blob], "chosen.png", { type: "image/png" }));
+          this.files = dt.files;
+          this.dispatchEvent(new Event("change", { bubbles: true }));
+        }, 0);
+      };
+
       const wasHere = location.href;
       asked.length = 0;
-      t.click();
-      await sleep(300);
+      try {
+        t.click();
+        await sleep(700);
+      } finally {
+        HTMLInputElement.prototype.click = realInputClick;
+      }
+      check("compose: pressing it opens a photo picker in the feed",
+        pickerOpened === 1, `${pickerOpened} pickers`);
       check("compose: pressing it asks the worker to open the composer",
         asked.length === 1 && asked[0] && asked[0].type === "open-story-composer",
-        JSON.stringify(asked));
+        JSON.stringify(asked.map((a) => a && a.type)));
+      /* AND THE PHOTO GOES WITH IT. Without this the window would open on a
+       * feed and the reader would have to find the composer themselves, which
+       * is the thing this replaced. */
+      check("compose: and the chosen photo is carried to the worker",
+        !!(asked[0] && asked[0].photo && asked[0].photo.b64 &&
+           asked[0].photo.type === "image/png" &&
+           asked[0].photo.name === "chosen.png"),
+        JSON.stringify(asked[0] && asked[0].photo
+          ? { name: asked[0].photo.name, type: asked[0].photo.type,
+              bytes: (asked[0].photo.b64 || "").length }
+          : null));
       check("compose: and the reader is left on the feed",
         location.href === wasHere, location.href);
       check("compose: and the row is still intact",
         !!tile() && items("row_compose").length > 0, "the row was torn down");
+
+      /* A CANCELLED PICKER OPENS NOTHING. A window the reader backed out of
+       * is worse than no window, and the promise also has to be released or
+       * the tile stops responding to a second press. */
+      {
+        const realClick2 = HTMLInputElement.prototype.click;
+        HTMLInputElement.prototype.click = function () {
+          if (this.type !== "file") return realClick2.apply(this, arguments);
+          //: Cancelled: Chrome fires `cancel` and leaves `files` empty.
+          setTimeout(() => this.dispatchEvent(new Event("cancel")), 0);
+        };
+        asked.length = 0;
+        try {
+          t.click();
+          await sleep(700);
+        } finally {
+          HTMLInputElement.prototype.click = realClick2;
+        }
+        check("compose: cancelling the picker opens no window",
+          asked.length === 0, JSON.stringify(asked.map((a) => a && a.type)));
+      }
 
       /* A REFUSED ASK MUST NOT BREAK THE ROW. The worker may be starting, or
        * the permission may have been declined; the feed is not the place that

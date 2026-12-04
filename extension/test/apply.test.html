@@ -140,10 +140,10 @@ globalThis.fetch = (url, opts) => {
       status: "ok",
       refresh_window_ms: 5000,
       tray: [
-        entry("gelae_belae", true, false),
-        entry("wwake", true, false),
-        entry("coo_kats90", false, false),
-        entry("92ndstreety", false, true),
+        entry("lumen_birch", true, false),
+        entry("vaneo", true, false),
+        entry("zed_pine90", false, false),
+        entry("81stavenuey", false, true),
       ],
     });
   }
@@ -1083,15 +1083,15 @@ globalThis.fetch = (url, opts) => {
     check("row: nothing is POSTed", req && req.opts.method === "GET");
 
     check("row: the row is on the page", !!rowOf("row_ok"));
-    check("row: the muted account is not in it", !/92ndstreety/.test(names("row_ok")),
+    check("row: the muted account is not in it", !/81stavenuey/.test(names("row_ok")),
       names("row_ok"));
     check("row: the unmuted accounts are, in the order they arrived",
-      names("row_ok") === "gelae_belae,wwake,coo_kats90", names("row_ok"));
+      names("row_ok") === "lumen_birch,vaneo,zed_pine90", names("row_ok"));
     check("row: the unseen ones are marked as unseen",
       rowOf("row_ok").querySelectorAll('[data-uta-story="unseen"]').length === 2,
       names("row_ok"));
     check("row: a story links to the viewer route",
-      rowOf("row_ok").querySelector("a").getAttribute("href") === "/stories/gelae_belae/");
+      rowOf("row_ok").querySelector("a").getAttribute("href") === "/stories/lumen_birch/");
     check("row: it is above the first post",
       (rowOf("row_ok").compareDocumentPosition(document.getElementById("s1")) &
         Node.DOCUMENT_POSITION_FOLLOWING) !== 0);

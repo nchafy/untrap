@@ -218,7 +218,7 @@ check("text match rejects a non-match", !E.matchesText("an ordinary post", ["sug
     E.textHideTargets([followLabel], igHeading).length === 0);
 
   const suggested = post(["hocerat", "Verified", "Follow", "More options", "Like"]);
-  const followed = post(["artemer", "Verified", "More options", "Like", "Save"]);
+  const followed = post(["kiteway", "Verified", "More options", "Like", "Save"]);
   const captionFollow = post(["afriend", "Verified", "follow me for more", "Like"]);
   const stillLabelled = post(["someone", "Suggested for you", "Follow me later"]);
 
@@ -1534,14 +1534,14 @@ for (const pack of packs) {
 
 //: (username, unseen, muted) in the array order the endpoint returned.
 const TRAY_MEASURED = [
-  ["gelae_belae", true, false], ["wwake", true, false], ["nycjewelryweek", true, false],
-  ["anderson.hsiao28", true, false], ["celinachea_l", true, false],
-  ["coo_kats90", false, false], ["alloeslu", false, false], ["camerag47", false, false],
-  ["youzhibi", false, false], ["mosogains", false, false], ["zhipeng_wang_", false, false],
-  ["sycamore_jewelry", false, false], ["cathyischang", false, false],
-  ["n_and_a_ny", false, false], ["the_ouze", false, false], ["lilfantome", false, false],
-  ["softnoise_studio", false, false], ["artemer", false, false],
-  ["amber_pollack", false, false], ["92ndstreety", false, true],
+  ["lumen_birch", true, false], ["vaneo", true, false], ["citylanternlab", true, false],
+  ["meridian.quill28", true, false], ["harborline_a", true, false],
+  ["zed_pine90", false, false], ["brightel", false, false], ["lantern47", false, false],
+  ["quietbay", false, false], ["stonefern", false, false], ["willow_glade_", false, false],
+  ["clearwater_forge", false, false], ["meadowbrooke", false, false],
+  ["r_and_b_co", false, false], ["the_vale", false, false], ["tinyfables", false, false],
+  ["softpixel_studio", false, false], ["kiteway", false, false],
+  ["cedar_hollows", false, false], ["81stavenuey", false, true],
 ];
 
 const trayEntry = (username, unseen, muted, extra = {}) => ({
@@ -1576,7 +1576,7 @@ const measuredPayload = () => ({
   check("tray: one muted account is dropped and the other 19 are kept",
     got.length === 19, `got ${got.length}`);
   check("tray: the muted account is not in the row",
-    !got.some((s) => s.username === "92ndstreety"),
+    !got.some((s) => s.username === "81stavenuey"),
     "the reader asked for muted accounts excluded, and this is the one that was muted");
   check("tray: the array order is kept",
     got.map((s) => s.username).join(",") ===
@@ -1584,7 +1584,7 @@ const measuredPayload = () => ({
     got.map((s) => s.username).join(","));
   check("tray: the five unseen accounts are the five measured unseen",
     got.filter((s) => s.unseen).map((s) => s.username).join(",") ===
-      "gelae_belae,wwake,nycjewelryweek,anderson.hsiao28,celinachea_l",
+      "lumen_birch,vaneo,citylanternlab,meridian.quill28,harborline_a",
     got.filter((s) => s.unseen).map((s) => s.username).join(","));
   check("tray: every story links to the viewer route that was measured to work",
     got.every((s) => s.href === `/stories/${s.username}/`));
@@ -1613,9 +1613,9 @@ const measuredPayload = () => ({
     edge[2] && edge[2].unseen === true);
   /* The set the native tray rendered on the same load. The API never missed an
    * account Instagram showed, and the row shows them in the same order. */
-  const native = ["gelae_belae", "wwake", "anderson.hsiao28", "celinachea_l",
-    "nycjewelryweek", "coo_kats90", "alloeslu", "camerag47", "youzhibi", "mosogains",
-    "zhipeng_wang_", "sycamore_jewelry"];
+  const native = ["lumen_birch", "vaneo", "meridian.quill28", "harborline_a",
+    "citylanternlab", "zed_pine90", "brightel", "lantern47", "quietbay", "stonefern",
+    "willow_glade_", "clearwater_forge"];
   check("tray: the first twelve are the twelve the native tray rendered",
     JSON.stringify(got.slice(0, 12).map((s) => s.username).sort()) ===
       JSON.stringify([...native].sort()),

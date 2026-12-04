@@ -1,6 +1,6 @@
 # Browser UAT
 
-Round 1 measured build 0.12.0; round 2 carries the Instagram overhaul and ships 0.13.0; round 3, at the end of this file, measures the stories tray against Instagram's own, turns it on by default and ships 0.15.0; round 4 keys per-view state by the view, matches the native tray in both themes and chains a story through the tray, and ships 0.16.0; round 5 reproduces the scroll jank, offers two ways for the cap to absorb its own reflow and ships 0.17.0; round 6 replaces the limit with the site's own service load as the page and ships 0.18.0; round 7 adds the numbered pager row and the minimum-page floor and ships 0.19.0; round 8 makes one press advance one page and the row always highlight it, and ships 0.20.0; round 9 holds the reader's place when a page is picked, by the displacement of the row they clicked rather than by the scroll offset a shorter page makes unreachable, and ships 0.26.0 (`tools/uat/results/keep-position.md`); round 10 attributes Instagram's scroll jank to the cap's own collapse rather than to that change, makes `capSteady: reserve` actually hold a height, moves the default to `anchor` on the measurement, and ships 0.27.0 (`tools/uat/results/instagram-scroll-0270.md`); round 11 stops a press on a feed video being a navigation to Reels and ships 0.28.0 (`tools/uat/results/reels-hop.md`); round 12 adds a Your story tile to the stories row on both feeds and opens Instagram where its composer exists — narrow, and asked for as a phone — and ships 0.29.0 (`tools/uat/results/story-compose.md`).
+Round 1 measured build 0.12.0; round 2 carries the Instagram overhaul and ships 0.13.0; round 3, at the end of this file, measures the stories tray against Instagram's own, turns it on by default and ships 0.15.0; round 4 keys per-view state by the view, matches the native tray in both themes and chains a story through the tray, and ships 0.16.0; round 5 reproduces the scroll jank, offers two ways for the cap to absorb its own reflow and ships 0.17.0; round 6 replaces the limit with the site's own service load as the page and ships 0.18.0; round 7 adds the numbered pager row and the minimum-page floor and ships 0.19.0; round 8 makes one press advance one page and the row always highlight it, and ships 0.20.0; round 9 holds the reader's place when a page is picked, by the displacement of the row they clicked rather than by the scroll offset a shorter page makes unreachable, and ships 0.26.0 (`tools/uat/results/keep-position.md`); round 10 attributes Instagram's scroll jank to the cap's own collapse rather than to that change, makes `capSteady: reserve` actually hold a height, moves the default to `anchor` on the measurement, and ships 0.27.0 (`tools/uat/results/instagram-scroll-0270.md`); round 11 stops a press on a feed video being a navigation to Reels and ships 0.28.0 (`tools/uat/results/reels-hop.md`); round 12 adds a Your story tile to the stories row on both feeds and opens Instagram where its composer exists — narrow, and asked for as a phone — and ships 0.29.0 (`tools/uat/results/story-compose.md`); round 13 picks the photo in the feed, where the reader's own press is the only gesture Chrome will accept for a file picker, and opens the window already at the editor on that photo, shipping 0.30.0. Handles in this file are pseudonyms: the accounts measured were real and are not published.
 
 What the installed extension was observed to do to the live sites, as opposed to
 whether its selectors match captured markup. That distinction is the point of
@@ -255,7 +255,7 @@ navigation appends parameters; the tray is the reader's own stories list and
 does not depend on the query.
 
 The tray held 23 entries on the final run, 2 of them marked muted
-(`anjalilifts`, `92ndstreety`); the row drew 21 and neither muted account was in
+(`sunnystride`, `81stavenuey`); the row drew 21 and neither muted account was in
 it. Nothing appeared in the row that was not in the payload, and no unmuted
 entry was missing from it. The fit was checked at both extremes: at a 400 px
 viewport the row is exactly the width of the post column, wraps all 21 names and
@@ -598,8 +598,8 @@ load are served from the renderer's memory cache and never reach
 not an exact per-face figure; what it rules out is the 60 that a rebuild going
 to the network each time would have cost.
 
-Defaults drew 20 items from a tray of 22, with 2 muted (`anjalilifts`,
-`92ndstreety`); nothing muted was in the row, no unmuted entry was missing from
+Defaults drew 20 items from a tray of 22, with 2 muted (`sunnystride`,
+`81stavenuey`); nothing muted was in the row, no unmuted entry was missing from
 it, and nothing in the row was absent from the payload. 20 of 20 faces loaded,
 from `scontent-lga3-1`, `-2` and `-3.cdninstagram.com` and no other host; 0
 initials drawn, 3 rings unseen. A trusted click at the first item's own centre
@@ -725,7 +725,7 @@ native's is shrink-to-fit under a 66px cap and left-aligned inside itself.
 
 That last one renders identically, measured rather than argued: for the same
 username the glyph run lands on the same hundredth of a pixel in both trays —
-`wwake` 25.95..64.05, `sisiseow` 21.11..68.89, `amber_pollack` 12..94.91 —
+`vaneo` 25.95..64.05, `lanalane` 21.11..68.89, `cedar_hollows` 12..94.91 —
 because the item centres native's narrower box. `test/stories.test.html` asserts
 the run's centre, not the alignment property.
 

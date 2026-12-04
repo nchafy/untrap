@@ -21,9 +21,10 @@ Usage: python3 -I tools/uat/r4_name_run.py   (from extension/)
 import json
 import pathlib
 import sys
+from pathlib import Path
 import time
 
-sys.path.insert(0, "/Users/chafyni/claude/untrap-for-all/extension/tools/uat")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import uta  # noqa: E402
 
 JS = r"""

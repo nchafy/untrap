@@ -18,10 +18,11 @@ Usage: python3 -I tools/uat/r4_side_by_side.py   (from extension/)
 import json
 import pathlib
 import sys
+from pathlib import Path
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, "/Users/chafyni/claude/untrap-for-all/extension/tools/uat")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import uta  # noqa: E402
 
 NATIVE = "https://www.instagram.com/"

@@ -167,7 +167,7 @@
    * exists; it is also why a story opened from the row cannot chain. Measured
    * on the live site:
    *
-   *   native tray click     viewer boots, 2,166 nodes, chains artemer ->
+   *   native tray click     viewer boots, 2,166 nodes, chains kiteway ->
    *                         prattfinearts on its own, Next and Previous
    *   /stories/<user>/      362-node stub: no video, no progress bar, no arrows
    *   pushState + popstate  viewer boots with ONE account in context; no Next
@@ -2665,6 +2665,64 @@
    * worker opens and puts a User-Agent rule on. A link that cannot be opened in
    * a new tab should not pretend to be one.
    */
+
+  /* The photo is chosen HERE, in the feed, on the reader's own click.
+   *
+   * Chrome will not open a file picker for a script: measured,
+   * `showPicker()` raises NotAllowedError with
+   * `navigator.userActivation.isActive === false`. The reader's press on this
+   * tile IS a user gesture, and it is the only one available — activation does
+   * not cross into another tab. So the picker has to be opened from here, in
+   * the same turn as the press, before anything is awaited.
+   *
+   * The input is thrown away after each use. A single long-lived one left a
+   * previous choice in `files`, so a reader who opened the picker and cancelled
+   * got the photo they picked last time.
+   */
+  function pickStoryPhoto() {
+    return new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      //: What Instagram's own composer accepts, measured off its input. Not
+      //: `image/*`: offering a reader a HEIC it will refuse is a worse
+      //: experience than not offering it.
+      input.accept = "image/jpeg,image/png,image/avif";
+      input.style.cssText =
+        "position:fixed;left:-9999px;width:1px;height:1px;opacity:0";
+      document.body.appendChild(input);
+      let done = false;
+      const finish = (file) => {
+        if (done) return;
+        done = true;
+        input.remove();
+        resolve(file || null);
+      };
+      input.addEventListener("change", () => finish(input.files && input.files[0]));
+      /* A cancelled picker fires `cancel` in current Chrome and nothing at all
+       * in older ones, so the promise is also released when the window regains
+       * focus with no file. Without that a cancel left this pending for ever
+       * and the tile stopped responding. */
+      input.addEventListener("cancel", () => finish(null));
+      window.addEventListener("focus", () => setTimeout(() => finish(null), 800),
+        { once: true });
+      input.click();
+    });
+  }
+
+  //: Bytes, not the File. Extension messaging structure-clones its payload and
+  //: a File does not survive the trip, so the photo crosses as base64 and is
+  //: rebuilt on the other side.
+  async function photoForTransfer(file) {
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let s = "";
+    //: In chunks: one `apply` over a multi-megabyte array overflows the stack.
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return { name: file.name, type: file.type, size: file.size, b64: btoa(s) };
+  }
+
   const composeCell = (P) => {
     const cell = document.createElement("span");
     //: The accounts' geometry exactly. See `avatarCell` for why both margins
@@ -2717,28 +2775,54 @@
       `background:none;border:0;padding:0;cursor:pointer;font:inherit;` +
       `color:${P.ink}`;
     btn.addEventListener("click", () => {
-      /* Nothing is done to the page here. The window and its User-Agent rule
-       * belong to the service worker, and a refused ask — a worker that is
-       * starting, a permission that was declined — must leave the feed exactly
-       * as it was. */
-      try {
-        const asked = chrome.runtime.sendMessage({ type: "open-story-composer" });
-        if (asked && typeof asked.then === "function") {
-          asked
-            .then((res) => {
-              if (res && res.ok === false) {
-                console.warn(
-                  "[UnTrap for All] the story composer did not open:", res.error
-                );
-              }
-            })
-            .catch((err) => {
-              console.warn("[UnTrap for All] could not ask for the composer", err);
-            });
+      /* The picker opens HERE, in this turn.
+       *
+       * Chrome refuses a file picker to a script — measured, `showPicker()`
+       * raises NotAllowedError with `navigator.userActivation.isActive ===
+       * false` — and user activation does not cross into another tab. This
+       * press is the only gesture there will be, so the photo is chosen in the
+       * feed and the window opens afterwards carrying it.
+       *
+       * Nothing is done to the page either way. The window, its User-Agent
+       * rule and the handover belong to the service worker, and a refused ask —
+       * a worker that is starting, a permission that was declined — must leave
+       * the feed exactly as it was.
+       */
+      (async () => {
+        let file = null;
+        try {
+          file = await pickStoryPhoto();
+        } catch (err) {
+          console.warn("[UnTrap for All] could not open the photo picker", err);
+          return;
         }
-      } catch (err) {
-        console.warn("[UnTrap for All] could not ask for the composer", err);
-      }
+        //: Cancelled. No window: opening one the reader backed out of is worse
+        //: than doing nothing.
+        if (!file) return;
+
+        let photo = null;
+        try {
+          photo = await photoForTransfer(file);
+        } catch (err) {
+          //: The window still opens, just without the photo in it. That is the
+          //: behaviour before any of this existed, which is survivable.
+          console.warn("[UnTrap for All] could not read the photo", err);
+        }
+
+        try {
+          const res = await chrome.runtime.sendMessage({
+            type: "open-story-composer",
+            photo,
+          });
+          if (res && res.ok === false) {
+            console.warn(
+              "[UnTrap for All] the story composer did not open:", res.error
+            );
+          }
+        } catch (err) {
+          console.warn("[UnTrap for All] could not ask for the composer", err);
+        }
+      })();
     });
     btn.appendChild(composeCell(P));
 

@@ -133,6 +133,157 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   dropStoryRule(tabId).catch(() => {});
 });
 
+
+/* What the window has to be told, in its own world.
+ *
+ * `screen.orientation` is the gate on the editor. Measured
+ * (tools/uat/story_orientation.py): with the screen reporting portrait the
+ * editor draws and offers 'Close', 'Add AI label' and 'Add to your story'; with
+ * it landscape the page says only "Rotate your device to add to your story", at
+ * every viewport tried from 390x844 to 1000x700. A desktop reports landscape
+ * whatever shape a window is, so the reader would never get past it.
+ *
+ * Runs as a function in the page's own world, because `screen` and the file
+ * input both belong to the page: an isolated content script shares the DOM but
+ * not the JS objects a React handler reads.
+ */
+function teachWindowItIsAPhone(width, height) {
+  //: Define rather than assign: `screen.orientation` is a getter.
+  const portrait = { type: "portrait-primary", angle: 0 };
+  try {
+    const existing = screen.orientation;
+    const fake = Object.create(
+      existing ? Object.getPrototypeOf(existing) : Object.prototype
+    );
+    Object.defineProperties(fake, {
+      type: { get: () => portrait.type, configurable: true },
+      angle: { get: () => portrait.angle, configurable: true },
+    });
+    //: The real one's methods, so a page that calls `lock()` or adds a
+    //: listener is not handed an object that throws.
+    if (existing) {
+      for (const k of ["lock", "unlock", "addEventListener",
+                       "removeEventListener", "dispatchEvent"]) {
+        if (typeof existing[k] === "function") fake[k] = existing[k].bind(existing);
+      }
+    }
+    Object.defineProperty(screen, "orientation", {
+      get: () => fake,
+      configurable: true,
+    });
+  } catch (err) {
+    console.warn("[UnTrap for All] could not report a portrait screen", err);
+  }
+  /* And the screen's own shape, so nothing reads a landscape monitor behind the
+   * orientation. The window is this size; saying the screen is too keeps the
+   * two consistent for anything that compares them. */
+  for (const [k, v] of [["width", width], ["height", height],
+                        ["availWidth", width], ["availHeight", height]]) {
+    try {
+      Object.defineProperty(screen, k, { get: () => v, configurable: true });
+    } catch {}
+  }
+  try {
+    Object.defineProperty(window, "orientation", { get: () => 0, configurable: true });
+  } catch {}
+}
+
+/* Put the reader's photo into Instagram's own composer input.
+ *
+ * Measured (tools/uat/story_inject_file.py): setting `input.files` from a
+ * DataTransfer and dispatching `change` navigates to `/create/story/` and opens
+ * the editor on that image. Pressing Instagram's tile instead cannot work — it
+ * asks for a file picker, and Chrome refuses one to a script.
+ *
+ * Polls, because the tray and its hidden input are built well after the
+ * document is complete. Gives up quietly: a reader left on mobile Instagram is
+ * where they were before any of this existed.
+ */
+function putPhotoInComposer(b64, name, type) {
+  const DEADLINE = Date.now() + 25000;
+  const bytes = (() => {
+    const s = atob(b64);
+    const out = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  })();
+
+  const tick = () => {
+    let input;
+    try {
+      input = [...document.querySelectorAll('input[type="file"]')].find((i) =>
+        /image/.test(i.getAttribute("accept") || "")
+      );
+    } catch {
+      return;
+    }
+    if (input) {
+      try {
+        const dt = new DataTransfer();
+        dt.items.add(new File([bytes], name, { type }));
+        input.files = dt.files;
+        //: Both, because a React handler may be on either.
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      } catch (err) {
+        console.warn("[UnTrap for All] could not hand the photo over", err);
+      }
+      return;
+    }
+    if (Date.now() < DEADLINE) setTimeout(tick, 400);
+  };
+  tick();
+}
+
+/* Tell the window what it is, and give it the photo, once it has loaded.
+ *
+ * One-shot and scoped to this tab: a listener left behind would fire for every
+ * page the reader opens afterwards.
+ */
+function furnishStoryWindow(tabId, photo) {
+  const onUpdated = (id, info, tab) => {
+    if (id !== tabId || info.status !== "complete") return;
+    /* The window is created at `about:blank` so the User-Agent rule can be in
+     * place before the first request, and about:blank COMPLETES — measured
+     * live: a one-shot listener fired on that, took itself off, and the
+     * Instagram load that followed was never furnished, leaving the reader on
+     * a feed with a landscape screen and no photo. So the url has to be the
+     * one this window was opened for. */
+    const url = (tab && tab.url) || info.url || "";
+    if (!/^https:\/\/([a-z0-9-]+\.)*instagram\.com\//.test(url)) return;
+    chrome.tabs.onUpdated.removeListener(onUpdated);
+    chrome.tabs.onRemoved.removeListener(onRemoved);
+    chrome.scripting
+      .executeScript({
+        target: { tabId },
+        world: "MAIN",
+        func: teachWindowItIsAPhone,
+        args: [STORY_WINDOW.width, STORY_WINDOW.height],
+      })
+      .then(() => {
+        if (!photo || !photo.b64) return null;
+        return chrome.scripting.executeScript({
+          target: { tabId },
+          world: "MAIN",
+          func: putPhotoInComposer,
+          args: [photo.b64, photo.name || "story.png", photo.type || "image/png"],
+        });
+      })
+      .catch((err) => {
+        //: Named, not swallowed. The reader is left on mobile Instagram with
+        //: the composer a press away, which is survivable.
+        console.warn("[UnTrap for All] could not furnish the story window", err);
+      });
+  };
+  const onRemoved = (id) => {
+    if (id !== tabId) return;
+    chrome.tabs.onUpdated.removeListener(onUpdated);
+    chrome.tabs.onRemoved.removeListener(onRemoved);
+  };
+  chrome.tabs.onUpdated.addListener(onUpdated);
+  chrome.tabs.onRemoved.addListener(onRemoved);
+}
+
 /**
  * A window at Instagram, asked for as a phone, for as long as it is open.
  *
@@ -144,7 +295,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
  * alone, a reader who typed another address into that window would send a
  * phone's User-Agent to a site that never asked for one.
  */
-async function openStoryComposer() {
+async function openStoryComposer(photo) {
   const win = await chrome.windows.create({
     url: "about:blank",
     type: "popup",
@@ -182,6 +333,9 @@ async function openStoryComposer() {
   });
   storyTabs.add(tab.id);
 
+  //: Armed before the navigation is asked for, or a page that completes
+  //: quickly would finish before anything was listening.
+  furnishStoryWindow(tab.id, photo);
   try {
     await chrome.tabs.update(tab.id, { url: STORY_URL });
   } catch (err) {
@@ -228,7 +382,7 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (msg?.type === "open-story-composer") {
     (async () => {
       try {
-        respond({ ok: true, ...(await openStoryComposer()) });
+        respond({ ok: true, ...(await openStoryComposer(msg.photo)) });
       } catch (err) {
         console.warn("[UnTrap for All] could not open the story composer", err);
         respond({ ok: false, error: String((err && err.message) || err) });

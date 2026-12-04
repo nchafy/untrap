@@ -23,7 +23,6 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-sys.path.insert(0, "/Users/chafyni/claude/untrap-for-all/extension/tools/uat")
 import uta  # noqa: E402
 
 FOLLOWING = "https://www.instagram.com/?variant=following"

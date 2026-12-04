@@ -12,12 +12,12 @@ with no further input.
 
 | route | viewer boots | chains | evidence |
 | --- | --- | --- | --- |
-| native tray click, trusted | yes, 2,166 nodes | **yes**, artemer → prattfinearts | `tools/uat/story_chain.py native` |
+| native tray click, trusted | yes, 2,166 nodes | **yes**, kiteway → prattfinearts | `tools/uat/story_chain.py native` |
 | the row's anchor, `/stories/<user>/` | **no** — 362 nodes, 0 videos, 0 progress bars, no arrows | no | `story_chain.py our` |
 | `history.pushState` alone | partial: video and bar, no arrows | no | `story_route.py pushstate` |
 | `pushState` + `popstate` event | yes, 1,706 nodes, Previous and Next | no | `story_route.py popstate` |
 | a synthetic anchor click event | no — not intercepted, 343-node stub | no | `story_route.py link-event` |
-| **native tray click, SCRIPTED** | yes, 2,395 nodes | **yes**, lilfantome → anderson.hsiao28 | `story_scripted.py` |
+| **native tray click, SCRIPTED** | yes, 2,395 nodes | **yes**, tinyfables → meridian.quill28 | `story_scripted.py` |
 
 Two things follow, and together they are the fix.
 
@@ -61,7 +61,7 @@ all still go to that one account's story.
 | | `land_on_following` on | off |
 | --- | --- | --- |
 | viewer boots | yes | yes |
-| chains with no input | yes, lilfantome → anderson.hsiao28 | yes, same |
+| chains with no input | yes, tinyfables → meridian.quill28 | yes, same |
 | articles visible during the hop | **0 of 0**, veil present | 0 of 0 |
 | after closing the viewer | `/?variant=following`, row present | `/`, which is what was asked for |
 

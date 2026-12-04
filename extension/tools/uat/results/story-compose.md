@@ -118,3 +118,81 @@ to an existing one. So `story_composer_live.py` opened its own 1600-wide
 Instagram tab, found no composer there, and reported the feature broken while
 the popup it was meant to read sat untouched. It now reads the window by its
 Chrome tab id through `chrome.scripting.executeScript`.
+
+## Starting the flow, and the photo (0.30.0)
+
+Reported 2026-12-04: the tile opened the mobile view but did not start the
+create-story flow. Then: can it start without opening the window at all?
+
+**Not without the window.** The desktop page has **zero** file inputs, measured
+twice — the composer only exists in the bundle Instagram serves to a phone's
+User-Agent, so there is nothing in the feed to start.
+
+What the flow actually is, measured with `tools/uat/story_flow_probe.py`:
+pressing Instagram's own "Your story" clicks a hidden
+`input[type=file][accept="image/avif,image/jpeg,image/png"]` and does **nothing
+else**. No route change, no modal. The flow IS the file picker.
+
+So the auto-press that was written first could never work, and
+`tools/uat/story_picker_gesture.py` says why:
+
+```
+user activation when a script runs: isActive=False hasBeenActive=False
+showPicker(): NotAllowedError: Failed to execute 'showPicker' on 'HTMLInputElement'
+```
+
+Chrome refuses a picker to a script, and user activation does not cross into
+another tab. The reader's press on the tile in the feed is the only gesture
+there will ever be.
+
+### What it does instead
+
+1. The press opens the picker **in the feed**, in the same turn — no window yet.
+2. A cancelled picker opens nothing.
+3. The chosen photo crosses to the worker as base64, because extension
+   messaging structure-clones and a `File` does not survive it.
+4. The worker opens the 430-wide window, and when **Instagram** has loaded —
+   not when `about:blank` has — injects into the page's own world: a portrait
+   `screen.orientation`, then the photo assigned to Instagram's input with
+   `DataTransfer` and a dispatched `change`.
+
+Live, through the extension (`tools/uat/story_handover_live.py`, build 0.30.0):
+
+```
+at='/create/story/'  screen.orientation='portrait-primary'
+screen=[430, 900] viewport=[430, 857]
+rotate prompt: False        can post: True
+buttons: ['Close', 'Add AI label', 'Add to your story']
+big visuals: [CANVAS 430x857, CANVAS 430x857, CANVAS 430x857]
+session rules after closing: []
+```
+
+The reader picks a photo and the editor is in front of them on it. The only
+thing left is **Add to your story**, which the extension never presses.
+
+### Three errors of mine, and what each cost
+
+**The auto-press.** Built on the assumption that a click the extension makes
+can open a picker. It cannot, and the earlier probe could not see it because it
+replaced `HTMLInputElement.prototype.click` with a recorder — measuring that the
+tile *asks* for a picker, not that one opens. Deleted.
+
+**about:blank completes.** The window is created at `about:blank` so the
+User-Agent rule lands before the first request, and that blank load fires
+`onUpdated` with `status: "complete"`. The one-shot listener fired on it, took
+itself off, and the Instagram load was never furnished: live, the window sat on
+`/` with a landscape screen and no photo. The listener now requires an
+instagram.com url. Nothing in the worker suite could see it, because the arm
+chose which statuses to fire — it now fires `about:blank` first, as the browser
+does, and that check fails with *"2 injections into about:blank"* when the guard
+is removed.
+
+**The orientation retraction.** `story_orientation.py` found the editor needs a
+portrait `screen.orientation`, which is right. It was then removed anyway, on a
+live run that showed the editor drawing while the orientation read
+`landscape-primary` — a reading taken by a probe injected **without**
+`world: "MAIN"`. The isolated world shares the DOM but not the JavaScript, so a
+property redefined in the page's world is invisible there: the probe said
+landscape while the page saw portrait. With the patch gone the same window
+showed *"Rotate your device to add to your story."* and offered no way to post.
+Restored, and the probe now reads the page's own world.

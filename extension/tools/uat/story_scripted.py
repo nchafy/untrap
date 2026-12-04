@@ -3,7 +3,7 @@
 
 Established so far:
   - A native tray click boots the viewer with the whole tray in context and
-    advances account to account on its own (story_chain.py: artemer ->
+    advances account to account on its own (story_chain.py: kiteway ->
     prattfinearts, with Next and Previous controls).
   - A url navigation gives a 362-node stub; a pushState + popstate boots the
     viewer but with ONE account in context, and no Next control appears even

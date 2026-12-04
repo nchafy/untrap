@@ -7,8 +7,9 @@ is read where the ring actually is rather than where a fixed radius guesses.
 """
 import json
 import sys
+from pathlib import Path
 
-sys.path.insert(0, "/Users/chafyni/claude/untrap-for-all/extension/tools/uat")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import uta  # noqa: E402
 
 JS = r"""

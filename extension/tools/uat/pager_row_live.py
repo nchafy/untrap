@@ -11,6 +11,7 @@ Usage: python3 -I tools/uat/pager_row_live.py
 """
 import base64
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -20,7 +21,11 @@ sys.path.insert(0, str(HERE))
 import uta  # noqa: E402
 
 FEED = "https://www.instagram.com/?variant=following"
-SHOT = Path("/Users/chafyni/.claude/jobs/0f0e31c0/tmp/pager_row.png")
+#: Where to leave the screenshot. Defaults beside this script's own output
+#: directory; `UTA_OUT` moves it. The old literal named one person's scratch
+#: directory inside one agent session.
+SHOT = Path(os.environ.get("UTA_OUT") or Path(__file__).resolve().parent / "out") \
+    / "pager_row.png"
 
 READ = r"""
 (() => {
