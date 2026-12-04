@@ -83,6 +83,116 @@ chrome.webNavigation?.onBeforeNavigate.addListener((details) => {
   } catch {}
 });
 
+
+/* ---------------- the story composer ---------------- */
+
+/* Instagram serves a story composer only to a narrow viewport asked for by a
+ * phone. Measured (tools/uat/story_ua_only.py, story_header_only.py): at 1512
+ * wide with a phone's User-Agent there are no media inputs and no "Your story"
+ * tile; at 430 wide there are three inputs and the tile, with
+ * `navigator.userAgent` left as the desktop string and only the request header
+ * changed. Width and the header, nothing else.
+ *
+ * 430 is an iPhone 14 Pro Max's CSS width — a real phone rather than a number
+ * picked to clear a threshold, and the widest that was measured to work, so the
+ * composer gets as much room as it can have.
+ *
+ * The inputs accept `image/avif,image/jpeg,image/png` and nothing else:
+ * stories posted this way are photos. Video is not offered by that composer.
+ */
+const STORY_WINDOW = { width: 430, height: 900 };
+const STORY_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) " +
+  "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 " +
+  "Mobile/15E148 Safari/604.1";
+const STORY_URL = "https://www.instagram.com/";
+/* Session rule ids are ours to pick and must not collide with each other. One
+ * per tab, offset so a tab id of 1 cannot land on a rule id of 0, which
+ * `declarativeNetRequest` rejects. */
+const STORY_RULE_BASE = 9000;
+const storyRuleFor = (tabId) => STORY_RULE_BASE + tabId;
+//: Which tabs we have put a rule on, so a close can take its own rule away and
+//: nothing else. A tab id is reused by Chrome once it is gone.
+const storyTabs = new Set();
+
+async function dropStoryRule(tabId) {
+  if (!storyTabs.has(tabId)) return;
+  storyTabs.delete(tabId);
+  try {
+    await chrome.declarativeNetRequest.updateSessionRules({
+      removeRuleIds: [storyRuleFor(tabId)],
+    });
+  } catch (err) {
+    //: Named, not swallowed. A rule left behind would keep asking as a phone
+    //: for whatever that tab id is reused for next.
+    console.warn("[UnTrap for All] could not remove the story rule", err);
+  }
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  dropStoryRule(tabId).catch(() => {});
+});
+
+/**
+ * A window at Instagram, asked for as a phone, for as long as it is open.
+ *
+ * The rule is added BEFORE the navigation: a window created straight at
+ * Instagram would send the desktop header for its own first request, which is
+ * the one that decides which app is served.
+ *
+ * The rule is bound to the tab AND to Instagram's own hosts. Bound to the tab
+ * alone, a reader who typed another address into that window would send a
+ * phone's User-Agent to a site that never asked for one.
+ */
+async function openStoryComposer() {
+  const win = await chrome.windows.create({
+    url: "about:blank",
+    type: "popup",
+    width: STORY_WINDOW.width,
+    height: STORY_WINDOW.height,
+    focused: true,
+  });
+  const tab = win && win.tabs && win.tabs[0];
+  if (!tab || tab.id == null) throw new Error("the composer window had no tab");
+
+  await chrome.declarativeNetRequest.updateSessionRules({
+    //: Remove first: a tab id is reused, so a rule from a previous window with
+    //: this id would otherwise be left in place beside the new one.
+    removeRuleIds: [storyRuleFor(tab.id)],
+    addRules: [
+      {
+        id: storyRuleFor(tab.id),
+        priority: 1,
+        action: {
+          type: "modifyHeaders",
+          requestHeaders: [
+            { header: "user-agent", operation: "set", value: STORY_UA },
+          ],
+        },
+        condition: {
+          tabIds: [tab.id],
+          requestDomains: ["instagram.com", "cdninstagram.com"],
+          /* The document and what it fetches. `main_frame` alone changes which
+           * app is served but leaves its own calls announcing a desktop, and
+           * the composer is built from those. */
+          resourceTypes: ["main_frame", "sub_frame", "xmlhttprequest", "script"],
+        },
+      },
+    ],
+  });
+  storyTabs.add(tab.id);
+
+  try {
+    await chrome.tabs.update(tab.id, { url: STORY_URL });
+  } catch (err) {
+    //: The rule outlives a failed navigation otherwise, and this tab is of no
+    //: use to anyone.
+    await dropStoryRule(tab.id);
+    throw err;
+  }
+  return { tabId: tab.id, windowId: win.id };
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   // Injected on behalf of a content script whose own <style> the page may refuse.
   if (msg?.type === "inject-css" && sender.tab?.id != null) {
@@ -107,6 +217,22 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
         }
       }
       respond({ ok: true });
+    })();
+    return true;
+  }
+
+  /* Asked for by the tile in the stories row. The window is opened here
+   * rather than by the content script because only this side can put a
+   * User-Agent rule on a tab, and because a content script cannot open a
+   * window of a chosen size. */
+  if (msg?.type === "open-story-composer") {
+    (async () => {
+      try {
+        respond({ ok: true, ...(await openStoryComposer()) });
+      } catch (err) {
+        console.warn("[UnTrap for All] could not open the story composer", err);
+        respond({ ok: false, error: String((err && err.message) || err) });
+      }
     })();
     return true;
   }

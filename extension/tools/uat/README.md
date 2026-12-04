@@ -181,3 +181,29 @@ They are worth knowing before adding a case.
   bounced to `/`, and `/stories/create/` landed on a profile. A route probe MUST
   report where it ENDED UP, not whether the request succeeded, or a stranger's
   profile reads as a working feature.
+- **A stale service worker can be worked around by loading a COPY from another
+  path.** The worker's `importScripts` snapshot is pinned in the profile, so an
+  edit to `src/background/sw.js` is not what runs — measured: the loaded
+  extension reported 0.29.0 while `typeof openStoryComposer` was `undefined`.
+  A copy under a different directory gets a different extension id and therefore
+  a fresh registration, and `UTA_EXT=<copy> python3 -I
+  tools/launch-with-extension.py` loads it. Instagram stays signed in because
+  the cookies are the profile's, not the extension's. Anything measured about
+  worker-side code MUST either refuse unless the symbol it needs is present
+  (`story_composer_live.py` does) or be taken from a copy loaded this way.
+- **`uta.Tab(url)` CREATES a tab and gives it a viewport — it does not attach to
+  an existing one.** `story_composer_live.py` used it to read a popup the
+  extension had opened, and instead opened its own 1600-wide Instagram tab,
+  measured no story composer in it, and reported the feature broken while the
+  popup sat untouched. To read a window the extension opened, go through
+  `chrome.scripting.executeScript` with its Chrome tab id, which cannot land on
+  the wrong tab and brings no viewport of its own.
+- **A service worker cannot `sendMessage` to its own listener.** The attempt
+  answered "Could not establish connection. Receiving end does not exist", which
+  read as the feature failing. Call the handler directly in the worker and cover
+  the listener's wiring in `test/sw.test.js`.
+- **A geometry check that reads a missing element throws, and a thrown arm
+  reports NOTHING.** With the compose tile removed from the product, an arm that
+  called `tile().getBoundingClientRect()` killed the suite — "never reported a
+  result" — instead of failing. Any arm measuring an element the product may not
+  have built MUST check for it and fail each dependent check by name.

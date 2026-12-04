@@ -1493,7 +1493,7 @@ function soleWrapper(el, kinSelector, maxDepth = 6, root = undefined) {
 function behavioursFor(pack, enabled, pathname) {
   const out = { redirects: [], hostRedirects: [], blockScroll: [], stopAutoplay: [],
                 stopAutoplayNext: false, textHides: [], paginations: [], ancestorHides: [],
-                labelCuts: [], storiesRows: [], blockHops: [] };
+                labelCuts: [], storiesRows: [], blockHops: [], composeTiles: [] };
   if (!pack || !Array.isArray(pack.controls)) return out;
 
   for (const control of activeControls(pack, enabled, pathname)) {
@@ -1571,6 +1571,20 @@ function behavioursFor(pack, enabled, pathname) {
      * Each control carries its own `paths` so the guard can re-check the screen
      * when the click arrives, for the reason recorded on `blockScroll`: this
      * listener outlives the navigation that built it. */
+    /* A compose tile in a list the site already draws.
+     *
+     * Separate from `storiesRow` because it adds ONE item to someone else's
+     * list rather than drawing a row: on Home, Instagram's own tray is already
+     * there — `div[data-pagelet='story_tray']`, measured at 630x124 with a
+     * single `ul` of 13 `li` — and the injected row deliberately does not
+     * appear beside it. */
+    if (control.composeTile && control.composeTile.before) {
+      out.composeTiles.push({
+        id: control.id,
+        paths: control.paths,
+        before: control.composeTile.before,
+      });
+    }
     if (Array.isArray(control.blockHop) && control.blockHop.length) {
       const into = control.blockHop.filter((p) => typeof p === "string" && p);
       if (into.length) {

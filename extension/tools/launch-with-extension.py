@@ -48,7 +48,13 @@ CHROME = os.environ.get(
 )
 PROFILE = os.environ.get("UTA_PROFILE", os.path.expanduser("~/.uta-chrome-profile"))
 PORT = int(os.environ.get("CDP_PORT", "9222"))
-EXT = str(pathlib.Path(__file__).resolve().parent.parent)
+#: Which folder to load. Defaults to this package, and `UTA_EXT` points it at a
+#: copy — a copy under another path gets another extension id, and therefore a
+#: FRESH service worker registration. That is the only way measured to get the
+#: worker to run an edited script: its `importScripts` snapshot is pinned in the
+#: profile, and neither a relaunch nor `registration.update()` refreshes it
+#: (tools/uat/README.md).
+EXT = os.environ.get("UTA_EXT") or str(pathlib.Path(__file__).resolve().parent.parent)
 ID_FILE = os.path.join(PROFILE, ".uta-ext-id")
 
 

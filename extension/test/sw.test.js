@@ -24,7 +24,12 @@ globalThis.importScripts = (...paths) => {
   for (const p of paths) require(path.join(ROOT, p));
 };
 
-const listeners = { message: [], navigate: [], installed: [], alarm: [] };
+const listeners = { message: [], navigate: [], installed: [], alarm: [],
+                   tabRemoved: [] };
+//: Everything the composer does, in order, so the ORDER can be asserted: the
+//: User-Agent rule has to be in place before the tab is sent to Instagram.
+const sw = { windows: [], rules: [], navigations: [] };
+let nextTabId = 41;
 const store = { local: {}, session: {} };
 const area = (bag) => ({
   get: async (key) => (key in bag ? { [key]: bag[key] } : {}),
@@ -44,8 +49,29 @@ globalThis.chrome = {
   storage: { local: area(store.local), session: area(store.session) },
   webNavigation: { onBeforeNavigate: { addListener: (fn) => listeners.navigate.push(fn) } },
   alarms: { create: () => {}, onAlarm: { addListener: (fn) => listeners.alarm.push(fn) } },
-  tabs: { update: async () => {}, query: async () => [] },
-  windows: { getLastFocused: async () => ({ focused: false }) },
+  tabs: {
+    update: async (tabId, opts) => {
+      sw.navigations.push({ tabId, url: opts && opts.url });
+      calls.push({ fn: "tabs.update", tabId, ...opts });
+    },
+    query: async () => [],
+    onRemoved: { addListener: (fn) => listeners.tabRemoved.push(fn) },
+  },
+  windows: {
+    getLastFocused: async () => ({ focused: false }),
+    create: async (opts) => {
+      const tab = { id: nextTabId++ };
+      const win = { id: 900 + tab.id, tabs: [tab] };
+      sw.windows.push({ ...opts, tabId: tab.id });
+      return win;
+    },
+  },
+  declarativeNetRequest: {
+    updateSessionRules: async (opts) => {
+      sw.rules.push(opts);
+      calls.push({ fn: "updateSessionRules", ...opts });
+    },
+  },
   scripting: {
     insertCSS: async (opts) => { calls.push({ fn: "insertCSS", ...opts }); },
     removeCSS: async (opts) => { calls.push({ fn: "removeCSS", ...opts }); },
@@ -259,6 +285,116 @@ const send = (msg) =>
     /fetch\(\s*path\b/.test(fetchCall) &&
       /path\s*=\s*E\.sameOriginPath\(/.test(applySrc),
     fetchCall.split("\n")[0]);
+
+  /* ---------- the story composer ---------- */
+
+  /* Measured before this existed (tools/uat/story_ua_only.py,
+   * story_header_only.py): Instagram serves a story composer only to a narrow
+   * viewport asked for by a phone's User-Agent, the WIDTH is what decides it,
+   * and the request header alone is enough — with `navigator.userAgent` left as
+   * the desktop string the composer still appeared, which is why nothing is
+   * injected into the page's world.
+   *
+   * What can go wrong here is ORDER and SCOPE. A window created straight at
+   * Instagram sends a desktop header for the one request that chooses which app
+   * is served; and a rule bound to a tab but not to Instagram would announce a
+   * phone to anywhere that window was later pointed.
+   */
+  {
+    const send = (msg) => {
+      let answer;
+      for (const fn of listeners.message) {
+        const kept = fn(msg, { tab: { id: 7 }, frameId: 0 }, (r) => { answer = r; });
+        if (kept) break;
+      }
+      return () => answer;
+    };
+    const settle = async () => {
+      for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+    };
+
+    const before = sw.windows.length;
+    const answer = send({ type: "open-story-composer" });
+    await settle();
+
+    check("composer: a window is opened", sw.windows.length === before + 1,
+      `${sw.windows.length - before} windows`);
+    const win = sw.windows[sw.windows.length - 1];
+
+    /* THE WIDTH IS THE WHOLE POINT. At 1512 wide the composer is not served at
+     * all, measured, so a window that forgets its width has no composer in it. */
+    check("composer: the window is narrow enough for the composer to be served",
+      !!win && win.width <= 430, `width=${win && win.width}`);
+    check("composer: and it is a popup, not a tab in the reader's window",
+      !!win && win.type === "popup", `type=${win && win.type}`);
+    //: Opened blank, so the rule is in place before the first request.
+    check("composer: the window starts blank rather than at Instagram",
+      !!win && win.url === "about:blank", `url=${win && win.url}`);
+
+    const rule = sw.rules[sw.rules.length - 1];
+    const added = rule && rule.addRules && rule.addRules[0];
+    check("composer: a session rule is added", !!added, JSON.stringify(rule));
+    check("composer: it sets the user-agent header",
+      !!added && added.action.type === "modifyHeaders" &&
+        added.action.requestHeaders.some(
+          (h) => h.header === "user-agent" && h.operation === "set" &&
+            /iPhone/.test(h.value)),
+      JSON.stringify(added && added.action));
+    check("composer: it is bound to that one tab",
+      !!added && Array.isArray(added.condition.tabIds) &&
+        added.condition.tabIds.length === 1 &&
+        added.condition.tabIds[0] === win.tabId,
+      JSON.stringify(added && added.condition.tabIds));
+    /* AND TO INSTAGRAM. Bound to the tab alone, a reader who typed another
+     * address into that window would announce a phone to a site that never
+     * asked for one. */
+    check("composer: and to Instagram, so no other site is told a phone asked",
+      !!added && Array.isArray(added.condition.requestDomains) &&
+        added.condition.requestDomains.includes("instagram.com"),
+      JSON.stringify(added && added.condition.requestDomains));
+    check("composer: a stale rule for a reused tab id is removed first",
+      !!rule && Array.isArray(rule.removeRuleIds) &&
+        rule.removeRuleIds.length === 1,
+      JSON.stringify(rule && rule.removeRuleIds));
+
+    /* ORDER. The rule must be in place before the navigation: the first
+     * request is the one that decides which app Instagram serves. */
+    const ruleAt = calls.findIndex((c) => c.fn === "updateSessionRules");
+    const navAt = calls.findIndex((c) => c.fn === "tabs.update");
+    check("composer: the rule is in place BEFORE the tab goes to Instagram",
+      ruleAt !== -1 && navAt !== -1 && ruleAt < navAt,
+      `rule at ${ruleAt}, navigation at ${navAt}`);
+    const nav = sw.navigations[sw.navigations.length - 1];
+    check("composer: and the tab is sent to Instagram",
+      !!nav && /instagram\.com/.test(nav.url || "") && nav.tabId === win.tabId,
+      JSON.stringify(nav));
+
+    check("composer: the caller is told it worked",
+      !!answer() && answer().ok === true, JSON.stringify(answer()));
+
+    /* IT LETS GO. A rule left behind would keep asking as a phone for whatever
+     * Chrome reuses that tab id for. */
+    const rulesBefore = sw.rules.length;
+    for (const fn of listeners.tabRemoved) fn(win.tabId, {});
+    await settle();
+    const cleanup = sw.rules[sw.rules.length - 1];
+    check("composer: closing the window removes its rule",
+      sw.rules.length === rulesBefore + 1 && !!cleanup &&
+        Array.isArray(cleanup.removeRuleIds) &&
+        cleanup.removeRuleIds.length === 1 && !cleanup.addRules,
+      JSON.stringify(cleanup));
+
+    //: And only its own. An unrelated tab closing must not touch it.
+    const after = sw.rules.length;
+    for (const fn of listeners.tabRemoved) fn(12345, {});
+    await settle();
+    check("composer: an unrelated tab closing removes nothing",
+      sw.rules.length === after, `${sw.rules.length - after} extra calls`);
+
+    //: And none of it reached a network from the worker.
+    check("composer: opening it made no request of its own",
+      reached.length === 0, JSON.stringify(reached.slice(0, 3)));
+  }
 
   console.log(`${pass} passed, ${failures.length} failed`);
   for (const f of failures) console.log(`  FAIL ${f}`);

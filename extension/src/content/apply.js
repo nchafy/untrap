@@ -2374,6 +2374,11 @@
   const STORIES_STATE = "data-uta-stories-state";
   const STORIES_RING = "data-uta-story-ring";
   const STORIES_NAME = "data-uta-story-name";
+  const STORIES_COMPOSE = "data-uta-story-compose";
+  const STORIES_COMPOSE_GLYPH = "data-uta-story-compose-glyph";
+  //: On the row this control adds on its own, so switching it off takes back
+  //: exactly what it added.
+  const STORIES_COMPOSE_LIST = "data-uta-story-compose-row";
   //: Carries the username, so a check can tell "the face fell back" from "the
   //: wrong item fell back".
   const STORIES_INITIAL = "data-uta-story-initial";
@@ -2644,6 +2649,194 @@
    * The node is built detached and attached in one insertion, so there is no
    * state in which the reader sees half a row.
    */
+  /* The tile that opens the story composer.
+   *
+   * One definition, drawn on two surfaces: first in the injected Following row,
+   * and in a row of its own beside Instagram's tray on Home. Every number and
+   * colour is the row's — `STORY` and the palette read off the feed — so it
+   * sits at the same pitch and the same ink as the faces beside it.
+   *
+   * The one thing it does not copy is the ring. Instagram's own "Your story"
+   * carries no gradient: it is the flat seen ring with a plus, and that is what
+   * this draws.
+   *
+   * A `button`, where the accounts are links. Those have a url; this has
+   * nowhere to point, because the composer exists only in a window the service
+   * worker opens and puts a User-Agent rule on. A link that cannot be opened in
+   * a new tab should not pretend to be one.
+   */
+  const composeCell = (P) => {
+    const cell = document.createElement("span");
+    //: The accounts' geometry exactly. See `avatarCell` for why both margins
+    //: sit on this box rather than on the name.
+    cell.style.cssText =
+      `position:relative;display:flex;align-items:center;justify-content:center;` +
+      `width:${STORY.avatar}px;height:${STORY.avatar}px;flex:0 0 auto;` +
+      `margin:${STORY.avatarTop}px 0 ${STORY.faceGap}px`;
+
+    const ring = document.createElement("span");
+    ring.setAttribute(STORIES_RING, "seen");
+    ring.style.cssText =
+      `position:absolute;left:50%;top:50%;width:${STORY.ring}px;height:${STORY.ring}px;` +
+      `margin:${-STORY.ring / 2}px 0 0 ${-STORY.ring / 2}px;` +
+      `background:${P.seen};` +
+      `-webkit-mask-image:${STORY_RING_MASK};mask-image:${STORY_RING_MASK};` +
+      `pointer-events:none`;
+    cell.appendChild(ring);
+
+    const clip = document.createElement("span");
+    clip.style.cssText =
+      `display:flex;align-items:center;justify-content:center;` +
+      `width:${STORY.avatar}px;height:${STORY.avatar}px;` +
+      `border-radius:50%;overflow:hidden;background:${P.seen}`;
+    /* The plus at the weight the initial tile uses for a letter, so an empty
+     * face reads as the same kind of thing. The name is on the button, not
+     * here, or a screen reader announces the tile twice. */
+    const plus = document.createElement("span");
+    plus.setAttribute(STORIES_COMPOSE_GLYPH, "1");
+    plus.setAttribute("aria-hidden", "true");
+    plus.textContent = "+";
+    plus.style.cssText = `display:block;font:400 30px/1 ${STORY.sans};color:${P.ink}`;
+    clip.appendChild(plus);
+    cell.appendChild(clip);
+    return cell;
+  };
+
+  const composeItem = (P) => {
+    const item = document.createElement("li");
+    item.style.cssText = `flex:0 0 ${STORY.item}px;margin:0;padding:0`;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute(STORIES_COMPOSE, "1");
+    //: Instagram's own wording for this tile, read off the mobile tray.
+    btn.setAttribute("aria-label", "Your story");
+    btn.style.cssText =
+      `display:flex;flex-direction:column;align-items:center;justify-content:center;` +
+      `width:${STORY.item}px;height:${STORY.itemHeight}px;` +
+      `background:none;border:0;padding:0;cursor:pointer;font:inherit;` +
+      `color:${P.ink}`;
+    btn.addEventListener("click", () => {
+      /* Nothing is done to the page here. The window and its User-Agent rule
+       * belong to the service worker, and a refused ask — a worker that is
+       * starting, a permission that was declined — must leave the feed exactly
+       * as it was. */
+      try {
+        const asked = chrome.runtime.sendMessage({ type: "open-story-composer" });
+        if (asked && typeof asked.then === "function") {
+          asked
+            .then((res) => {
+              if (res && res.ok === false) {
+                console.warn(
+                  "[UnTrap for All] the story composer did not open:", res.error
+                );
+              }
+            })
+            .catch((err) => {
+              console.warn("[UnTrap for All] could not ask for the composer", err);
+            });
+        }
+      } catch (err) {
+        console.warn("[UnTrap for All] could not ask for the composer", err);
+      }
+    });
+    btn.appendChild(composeCell(P));
+
+    const name = document.createElement("span");
+    name.setAttribute(STORIES_NAME, "1");
+    name.textContent = "Your story";
+    //: The accounts' own name styling at the unseen ink: this tile is not a
+    //: story that has been watched, so the greyed ink would misread.
+    name.style.cssText =
+      `display:block;width:${STORY.nameWidth}px;max-width:100%;overflow:hidden;` +
+      `text-overflow:ellipsis;white-space:nowrap;text-align:center;margin-top:0;` +
+      `font:400 12px/16px ${STORY.sans};color:${P.ink}`;
+    btn.appendChild(name);
+
+    item.appendChild(btn);
+    return item;
+  };
+
+  /**
+   * The tile in a row of its own, beside something the site drew.
+   *
+   * Home already has Instagram's tray, and the injected stories row is
+   * Following-only on purpose — it declares `query=variant=following`, because
+   * a second full row beside the native one would duplicate it. So on Home the
+   * tile needs somewhere of its own.
+   *
+   * NOT inside their list. Measured on the signed-in Home feed 2026-12-04 with
+   * the tile inserted into `div[data-pagelet='story_tray'] ul`: their items sit
+   * on a 104px pitch from left=295 and are positioned by their own code, so our
+   * item took a slot that code does not know about — ours and their item [2]
+   * both landed at left=295, their 1px sentinel was pushed out to left=2672,
+   * and the list's clientWidth collapsed to 91 against the tray's own 630. Two
+   * faces on top of each other is not a working page, and this engine has to
+   * leave one.
+   */
+  function composeTile(rules) {
+    const MARK = STORIES_COMPOSE_LIST;
+
+    const place = (rule) => {
+      if (rule.paths && !E.controlApplies(rule, location.pathname)) return;
+      let kin;
+      try {
+        kin = document.querySelector(rule.before);
+      } catch {
+        return; // a bad selector in a rule file disables itself and nothing else
+      }
+      if (!kin || !kin.parentElement) return;
+      /* Already placed, and still in front of what it belongs in front of. The
+       * tray is replaced wholesale as the reader moves, so this runs often and
+       * has to be cheap and idempotent. */
+      const mine = document.querySelector(`[${MARK}="${rule.id}"]`);
+      if (mine) {
+        if (mine.nextElementSibling === kin) return;
+        mine.remove();
+      }
+
+      //: Read off the surface it will sit on, before it is in the document,
+      //: the way the row reads it: Instagram's ink for the reader's theme.
+      const P = feedPalette(kin.parentElement);
+      const row = document.createElement("nav");
+      row.setAttribute(MARK, rule.id);
+      row.setAttribute("aria-label", "Your story");
+      row.style.cssText = "display:block;margin:0;padding:0";
+      const list = document.createElement("ul");
+      list.style.cssText =
+        `list-style:none;margin:0;padding:11px 0;display:flex;` +
+        `gap:${STORY.itemGap}px`;
+      list.appendChild(composeItem(P));
+      row.appendChild(list);
+      kin.parentElement.insertBefore(row, kin);
+    };
+
+    const run = () => {
+      for (const rule of rules) {
+        try {
+          place(rule);
+        } catch (err) {
+          /* Named, and one rule's failure does not stop the next. A throw here
+           * was silent once: the tile's helpers lived in another closure and
+           * the ReferenceError left no tile and no word about it. */
+          console.warn("[UnTrap for All] could not place the story tile", err);
+        }
+      }
+    };
+
+    run();
+    //: The tray is rebuilt on navigation and on its own paging, so one pass at
+    //: setup loses the tile within seconds. The injected row watches the
+    //: document for the same reason.
+    const obs = new MutationObserver(() => run());
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+
+    return () => {
+      obs.disconnect();
+      document.querySelectorAll(`[${MARK}]`).forEach((el) => el.remove());
+    };
+  }
+
   function storiesRow(rules) {
     let torndown = false;
     /* What this behaviour decided, for the validation report — and only where
@@ -2775,6 +2968,9 @@
         `list-style:none;margin:0;padding:11px 0;display:flex;` +
         `gap:${STORY.itemGap}px;scrollbar-width:none;` +
         `overflow-x:auto;overscroll-behavior-x:contain`;
+
+      //: Before the accounts, which is where Instagram's own sits.
+      if (rule.compose) list.appendChild(composeItem(P));
 
       for (const story of stories) {
         const item = document.createElement("li");
@@ -2972,6 +3168,7 @@
     if (b.ancestorHides?.length) cleanupBehaviours.push(ancestorHider(b.ancestorHides));
     if (b.labelCuts?.length) cleanupBehaviours.push(labelCutter(b.labelCuts));
     if (b.storiesRows?.length) cleanupBehaviours.push(storiesRow(b.storiesRows));
+    if (b.composeTiles?.length) cleanupBehaviours.push(composeTile(b.composeTiles));
     /* Reserved height is left behind by *our* hiding, so this only runs when
      * something actually hides. A pagination that does not cap items leaves no
      * gap, and relaxing heights on a virtualised feed strips the very values

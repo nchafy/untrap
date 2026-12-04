@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "UnTrap for All",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "description": "Put friction back into YouTube, Reddit, LinkedIn and Instagram. Adds steps, never refuses you.",
   "permissions": [
     "storage",
     "tabs",
     "webNavigation",
     "alarms",
-    "scripting"
+    "scripting",
+    "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
     "*://*.youtube.com/*",

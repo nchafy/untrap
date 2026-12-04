@@ -54,7 +54,8 @@ for (const pack of packs) {
     check(`${pack.app}/${c.id}: tiers is an array`, Array.isArray(c.tiers));
     const actionable = c.selectors?.length || c.nth || c.redirect || c.hostRedirect ||
       c.blockScroll || c.stopAutoplay || c.stopAutoplayNext || c.textHide ||
-      c.pagination || c.ancestorHide || c.labelCut || c.storiesRow || c.blockHop;
+      c.pagination || c.ancestorHide || c.labelCut || c.storiesRow ||
+      c.blockHop || c.composeTile;
     check(`${pack.app}/${c.id}: does something`, !!actionable);
     for (const p of c.paths || []) {
       let ok = true;

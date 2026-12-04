@@ -77,7 +77,7 @@ for (const rel of [...consumers, "src/shared/engine.js", "src/shared/store.js"])
 const apply = fs.readFileSync(path.join(ROOT, "src/content/apply.js"), "utf8");
 const behaviourKeys = ["redirects", "hostRedirects", "blockScroll", "stopAutoplay",
   "stopAutoplayNext", "textHides", "paginations", "ancestorHides", "labelCuts",
-  "storiesRows", "blockHops"];
+  "storiesRows", "blockHops", "composeTiles"];
 const packs = ["youtube", "reddit", "linkedin", "instagram"].map((a) =>
   JSON.parse(fs.readFileSync(path.join(ROOT, "rules", `${a}.json`), "utf8"))
 );
