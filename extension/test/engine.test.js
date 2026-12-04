@@ -54,7 +54,7 @@ for (const pack of packs) {
     check(`${pack.app}/${c.id}: tiers is an array`, Array.isArray(c.tiers));
     const actionable = c.selectors?.length || c.nth || c.redirect || c.hostRedirect ||
       c.blockScroll || c.stopAutoplay || c.stopAutoplayNext || c.textHide ||
-      c.pagination || c.ancestorHide || c.labelCut || c.storiesRow;
+      c.pagination || c.ancestorHide || c.labelCut || c.storiesRow || c.blockHop;
     check(`${pack.app}/${c.id}: does something`, !!actionable);
     for (const p of c.paths || []) {
       let ok = true;
@@ -1404,6 +1404,55 @@ check("a path redirect still fires when a query rides along",
     shipped === E.CAP_STEADY_DEFAULT, String(shipped));
   check("cap steady: and it is one the engine recognises",
     E.CAP_STEADY.includes(shipped), String(shipped));
+}
+
+/* ---------- where a media tile must not carry the reader ---------- */
+
+{
+  const pack = (control) => ({ app: "x", controls: [control] });
+  const base = {
+    id: "hop", op: "DISABLE", label: "", sourced: false, tiers: [],
+    paths: ["^/$"],
+  };
+
+  const b = (control, path = "/") =>
+    E.behavioursFor(pack(control), { hop: true }, path);
+
+  check("block hop: a control declaring paths is collected with them",
+    (() => {
+      const got = b({ ...base, blockHop: ["^/reels?/"] }).blockHops;
+      return got.length === 1 && got[0].id === "hop" &&
+        got[0].into.length === 1 && got[0].into[0] === "^/reels?/" &&
+        Array.isArray(got[0].paths);
+    })(), JSON.stringify(b({ ...base, blockHop: ["^/reels?/"] }).blockHops));
+
+  check("block hop: nothing is collected when the control is off",
+    E.behavioursFor(pack({ ...base, blockHop: ["^/reels?/"] }), {}, "/")
+      .blockHops.length === 0);
+
+  check("block hop: nothing is collected on a screen it does not declare",
+    b({ ...base, blockHop: ["^/reels?/"] }, "/explore").blockHops.length === 0);
+
+  /* A rule file is hand-edited, so the shapes it can get wrong must disable
+   * themselves and nothing else. A control carrying an empty list, a list of
+   * blanks, or a non-list is a control with nothing to block — collecting it
+   * would wire a guard that swallows presses and tests nothing. */
+  for (const [what, value] of [
+    ["an empty list", []],
+    ["a list of blanks", ["", null, 0]],
+    ["a bare string", "^/reels?/"],
+    ["true", true],
+  ]) {
+    check(`block hop: ${what} collects nothing`,
+      b({ ...base, blockHop: value }).blockHops.length === 0,
+      JSON.stringify(b({ ...base, blockHop: value }).blockHops));
+  }
+
+  check("block hop: the blanks are dropped and the real patterns kept",
+    (() => {
+      const got = b({ ...base, blockHop: ["", "^/reels?/", null] }).blockHops;
+      return got.length === 1 && got[0].into.length === 1;
+    })());
 }
 
 /* ---------- view identity ---------- */

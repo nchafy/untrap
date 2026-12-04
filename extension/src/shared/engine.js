@@ -1493,7 +1493,7 @@ function soleWrapper(el, kinSelector, maxDepth = 6, root = undefined) {
 function behavioursFor(pack, enabled, pathname) {
   const out = { redirects: [], hostRedirects: [], blockScroll: [], stopAutoplay: [],
                 stopAutoplayNext: false, textHides: [], paginations: [], ancestorHides: [],
-                labelCuts: [], storiesRows: [] };
+                labelCuts: [], storiesRows: [], blockHops: [] };
   if (!pack || !Array.isArray(pack.controls)) return out;
 
   for (const control of activeControls(pack, enabled, pathname)) {
@@ -1557,6 +1557,26 @@ function behavioursFor(pack, enabled, pathname) {
       }
     }
     if (control.stopAutoplayNext) out.stopAutoplayNext = true;
+    /* Where a media tile must not carry the reader.
+     *
+     * Measured on the Following feed 2026-12-04 with
+     * `tools/uat/reels_hop.py`: a feed video that is a Reel sits inside
+     * `<a href="/reels/<id>/">` wrapping the video and nothing else — anchor
+     * box 468x585 against a video box of 468x585 and an article of 470x689 —
+     * so pressing play follows the link. The click reached the anchor, the
+     * router ran `pushState` to `/reels/<id>/` and two `replaceState`, and the
+     * video was STILL paused afterwards: the press neither played the video nor
+     * stayed put.
+     *
+     * Each control carries its own `paths` so the guard can re-check the screen
+     * when the click arrives, for the reason recorded on `blockScroll`: this
+     * listener outlives the navigation that built it. */
+    if (Array.isArray(control.blockHop) && control.blockHop.length) {
+      const into = control.blockHop.filter((p) => typeof p === "string" && p);
+      if (into.length) {
+        out.blockHops.push({ id: control.id, paths: control.paths, into });
+      }
+    }
   }
   return out;
 }

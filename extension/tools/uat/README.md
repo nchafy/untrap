@@ -154,3 +154,17 @@ They are worth knowing before adding a case.
   counted one; a spacer of height 0 satisfies both, and that is what shipped for
   the whole life of the mode. A check on an element that exists to have a size
   MUST assert the size.
+- **Dispatching a click on a real anchor navigates the harness page away, and
+  that reads as a hang.** An arm checking that a guard ALLOWS a click let the
+  click through to `<a href="/explore/">`, the page left, and the suite reported
+  "never reported a result within 90s" — three times — rather than failing. A
+  check about whether an event was cancelled MUST observe from a listener
+  downstream of the guard (the guard is on `window` capture, so `document`
+  capture runs only when it did not swallow the event) and MUST cancel the event
+  there so nothing can navigate.
+- **A control scoped to a path the harness is not on wires nothing at all.**
+  `activeControls` drops it before `behavioursFor` sees it, so an arm that
+  enables it to prove a guard ignores foreign screens proves nothing: the check
+  stayed green with the screen re-check deleted from the product. Exercising an
+  event-time path check needs the path to move under an already-installed
+  listener, which hangs this harness — so that behaviour is verified live only.

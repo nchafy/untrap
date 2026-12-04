@@ -649,6 +649,109 @@
     };
   }
 
+
+  /**
+   * Keep a press on a video from being a navigation.
+   *
+   * Measured on Instagram's Following feed 2026-12-04 with
+   * `tools/uat/reels_hop.py`: a feed video that is a Reel sits inside
+   * `<a href="/reels/<id>/">` that wraps the video and nothing else — anchor
+   * box 468x585 against a video box of 468x585, inside an article of 470x689.
+   * Pressing the middle of the video to unpause it hit that anchor, the router
+   * ran `pushState` to `/reels/<id>/` followed by two `replaceState`, and the
+   * video was still paused on arrival. The press neither played the video nor
+   * left the reader where they were.
+   *
+   * ENTRY IS NOT REFUSED, which the product line requires. Only an anchor that
+   * wraps a video is swallowed, so the Reels tab and every ordinary link still
+   * navigate; and the same post is linked from outside the anchor as
+   * `/p/<id>/` — measured on the same post — so the reel itself stays one click
+   * away, in the post view rather than the swipe feed.
+   *
+   * The screen is re-checked when the click arrives rather than when the
+   * listener is wired, for the reason recorded on `blockScroll`: this listener
+   * outlives the navigation that built it.
+   */
+  function blockHop(scopes) {
+    const onDeclaredScreen = (s) =>
+      !s.paths || E.controlApplies(s, location.pathname);
+
+    /* Does this href land somewhere a tile must not carry the reader?
+     *
+     * Resolved against the document rather than string-matched, so a relative
+     * href, a protocol-relative one and an absolute same-origin URL all answer
+     * the same question. A cross-origin href is not ours to judge. */
+    const hopsInto = (href) => {
+      let path;
+      try {
+        const u = new URL(href, location.href);
+        if (u.origin !== location.origin) return null;
+        path = u.pathname;
+      } catch {
+        return null; // an unparseable href must not break the press
+      }
+      for (const s of scopes || []) {
+        if (!onDeclaredScreen(s)) continue;
+        for (const pattern of s.into || []) {
+          let re;
+          try {
+            re = new RegExp(pattern);
+          } catch {
+            continue; // a bad pattern in a rule file disables itself, nothing else
+          }
+          if (re.test(path)) return { id: s.id, path };
+        }
+      }
+      return null;
+    };
+
+    const guard = (e) => {
+      try {
+        //: A modified click is the reader asking for a new tab or window. That
+        //: is a deliberate route to the reel and must be left alone.
+        if (e.defaultPrevented || e.button !== 0) return;
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const t = e.target;
+        if (!(t instanceof Element)) return;
+        const a = t.closest("a[href]");
+        if (!a) return;
+        //: Only a tile standing in for a play control. An anchor with no video
+        //: in it is an ordinary link — swallowing those is how this would turn
+        //: into a refusal.
+        const video = a.querySelector("video");
+        if (!video) return;
+        const hop = hopsInto(a.getAttribute("href"));
+        if (!hop) return;
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        /* Do what the press meant. Without this the control is only a
+         * cancellation: measured, the site's own handler leaves the video
+         * paused on the way out, so swallowing the click alone would leave a
+         * press that does nothing at all. */
+        if (video.paused) {
+          const p = video.play();
+          //: A rejected play() — an autoplay policy, a detached element — must
+          //: not surface as an unhandled rejection.
+          if (p && typeof p.catch === "function") p.catch(() => {});
+        } else {
+          video.pause();
+        }
+      } catch {
+        //: Fail open. A throw here would swallow the click and do nothing with
+        //: it, which is the one outcome worse than the hop.
+      }
+    };
+
+    //: Window capture is the first thing on the propagation path, so the
+    //: site's own handler cannot have run already. `stopImmediatePropagation`
+    //: also stops listeners on that same target, which `stopPropagation`
+    //: would leave to run.
+    window.addEventListener("click", guard, { capture: true, passive: false });
+    return () => window.removeEventListener("click", guard, { capture: true });
+  }
+
   /**
    * Hide elements identified by their wording rather than by a selector.
    * Marks matches with an attribute and lets CSS do the hiding, so a single
@@ -2863,6 +2966,7 @@
     if (b.stopAutoplay?.length) cleanupBehaviours.push(stopAutoplay(b.stopAutoplay));
     if (b.stopAutoplayNext) cleanupBehaviours.push(stopAutoplayNext());
     if (b.blockScroll?.length) cleanupBehaviours.push(blockScroll(b.blockScroll));
+    if (b.blockHops?.length) cleanupBehaviours.push(blockHop(b.blockHops));
     if (b.textHides?.length) cleanupBehaviours.push(textHider(b.textHides));
     if (b.paginations?.length) cleanupBehaviours.push(paginator(b.paginations));
     if (b.ancestorHides?.length) cleanupBehaviours.push(ancestorHider(b.ancestorHides));

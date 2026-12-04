@@ -313,6 +313,25 @@ globalThis.TEST_PACKS = [
         ]
       },
       {
+        "id": "play_not_reels",
+        "op": "DISABLE",
+        "label": "Press play without opening Reels",
+        "evidence": "Measured on the signed-in Following feed 2026-12-04 with tools/uat/reels_hop.py, no_autoplay on. A feed video that is a Reel sits inside <a href=\"/reels/<id>/\"> wrapping the video and nothing else: anchor box 468x585 against a video box of 468x585, inside an article of 470x689. Pressing the middle of the video to unpause it hit that anchor; the recorded navigation was click-through-anchor -> '/reels/<id>/', then pushState -> '/reels/<id>/', then replaceState twice, and the url went from /?variant=following to /reels/<id>/ with the video STILL PAUSED. So the press neither played the video nor stayed put. Two of the three videos in that feed carried no anchor at all and unpaused in place, which is why the guard keys on the anchor rather than on the video. Entry is not refused: only an anchor wrapping a video is swallowed, so the Reels tab still navigates, and the same post is linked from outside that anchor as /p/<id>/ \u2014 measured on the same post \u2014 leaving the reel one click away in the post view.",
+        "screens": [
+          "home",
+          "explore"
+        ],
+        "paths": [
+          "^/$",
+          "^/explore"
+        ],
+        "blockHop": [
+          "^/reels?/"
+        ],
+        "sourced": true,
+        "tiers": []
+      },
+      {
         "id": "hide_feed",
         "op": "HIDE",
         "label": "Hide the feed",

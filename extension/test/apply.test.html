@@ -21,6 +21,10 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
     blockScroll: true, paths: [HERE + "$"] },
   { id: "swipe_elsewhere", op: "DISABLE", label: "Stop the swipe elsewhere", sourced: false,
     tiers: [], blockScroll: true, paths: ["^/nothing-like-this/"] },
+  //: The hop guard, on this screen. A second one scoped elsewhere proved to
+  //: check nothing — see the note in the arm below.
+  { id: "hop_here", op: "DISABLE", label: "Press play without opening Reels",
+    sourced: false, tiers: [], blockHop: ["^/reels?/"], paths: [HERE + "$"] },
   { id: "relax_here", op: "HIDE", label: "Hide a labelled thing, which arms the relaxer",
     sourced: false, tiers: [],
     textHide: { within: "#relaxfeed article", contains: ["gone"] } },
@@ -1840,6 +1844,151 @@ globalThis.fetch = (url, opts) => {
     }
 
     await enable([], 400);
+  }
+
+  /* ---------------- pressing play must not be a navigation --------------
+   *
+   * Reported 2026-12-04: unpausing a video in the feed lands on the Reels
+   * view. Measured with tools/uat/reels_hop.py on the signed-in Following
+   * feed: a feed video that is a Reel sits inside <a href="/reels/<id>/">
+   * wrapping the video and nothing else — anchor box 468x585 against a video
+   * box of 468x585, in an article of 470x689 — so the press follows the link.
+   * The recorded sequence was click-through-anchor, pushState, then two
+   * replaceState, arriving at /reels/<id>/ with the video STILL PAUSED.
+   *
+   * What is observed is whether the click gets PAST the guard, read at a probe
+   * on `document` capture: the guard sits on `window` capture, the first target
+   * on the path, so the probe runs only when the guard did not swallow the
+   * event. The probe also cancels the click, because these are real anchors and
+   * an allowed one navigates the harness page away — which is how the first
+   * version of this arm killed the suite instead of failing it.
+   */
+  {
+    const stage = document.getElementById("stage") || document.body;
+    stage.insertAdjacentHTML("beforeend", `
+      <div id="hopstage">
+        <article>
+          <a id="tile" href="/reels/ABC123/"><video id="tilevid" muted></video></a>
+          <a id="posthref" href="/p/ABC123/">the post</a>
+        </article>
+        <a id="reelstab" href="/reels/">Reels</a>
+        <a id="plainlink" href="/explore/">Explore</a>
+        <article>
+          <a id="othertile" href="/p/XYZ/"><video id="othervid" muted></video></a>
+        </article>
+      </div>`);
+
+    let gotPast = false;
+    const probe = (e) => {
+      gotPast = true;
+      //: Nothing may actually navigate: these are real anchors on a real page.
+      e.preventDefault();
+    };
+    document.addEventListener("click", probe, true);
+
+    //: One press, on the element a pointer would land on rather than on the
+    //: anchor, because the guard walks up from the target.
+    const press = (id, init = {}) => {
+      gotPast = false;
+      document.getElementById(id).dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...init })
+      );
+      return gotPast;
+    };
+    const vid = () => document.getElementById("tilevid");
+
+    try {
+      await enable(["hop_here"], 450);
+
+      check("hop: a press on a video inside a /reels link is swallowed",
+        press("tilevid") === false, "the press reached the page");
+      check("hop: the Reels tab still navigates, there being no video in it",
+        press("reelstab") === true, "the tab press was swallowed");
+      check("hop: an ordinary link still navigates",
+        press("plainlink") === true, "an ordinary link was swallowed");
+      check("hop: a tile that does not lead to /reels is left alone",
+        press("othertile") === true, "a non-reels tile was swallowed");
+      check("hop: the post's own link is left alone, so the reel stays reachable",
+        press("posthref") === true, "the post link was swallowed");
+      //: A modified press is the reader asking for a new tab. Swallowing it
+      //: would refuse them a route to the reel.
+      check("hop: a meta-press on the tile is left to open the reel",
+        press("tilevid", { metaKey: true }) === true, "a modified press was swallowed");
+
+      /* AND THE PRESS DOES WHAT IT MEANT. Swallowing alone would leave a press
+       * that does nothing: measured, the site's own handler leaves the video
+       * paused on the way out. A detached muted element may still have play()
+       * refused by the autoplay policy, so what is asserted is that the guard
+       * ASKED. */
+      {
+        const realPlay = HTMLMediaElement.prototype.play;
+        const realPause = HTMLMediaElement.prototype.pause;
+        let played = 0;
+        let paused = 0;
+        HTMLMediaElement.prototype.play = function (...a) {
+          played++;
+          const p = realPlay.apply(this, a);
+          if (p && typeof p.catch === "function") p.catch(() => {});
+          return p;
+        };
+        HTMLMediaElement.prototype.pause = function (...a) {
+          paused++;
+          return realPause.apply(this, a);
+        };
+        try {
+          /* The starting state is stated rather than assumed. Presses earlier
+           * in this arm had already started the element, so the guard correctly
+           * PAUSED it and a check written for a paused start read as a defect
+           * in the guard. */
+          Object.defineProperty(vid(), "paused", { value: true, configurable: true });
+          press("tilevid");
+          await sleep(200);
+          check("hop: and the press plays a paused video instead",
+            played === 1 && paused === 0, `play ${played}, pause ${paused}`);
+
+          //: A playing video must pause, so the control is a toggle and not a
+          //: one-way switch the reader cannot undo.
+          Object.defineProperty(vid(), "paused", { value: false, configurable: true });
+          press("tilevid");
+          await sleep(200);
+          check("hop: and pressing a playing video pauses it",
+            paused === 1 && played === 1, `play ${played}, pause ${paused}`);
+          delete vid().paused;
+        } finally {
+          HTMLMediaElement.prototype.play = realPlay;
+          HTMLMediaElement.prototype.pause = realPause;
+        }
+      }
+
+      /* THE EVENT-TIME SCREEN CHECK IS NOT COVERED HERE. Answered in writing
+       * rather than left as a check that cannot fail.
+       *
+       * `blockHop` re-reads `location.pathname` when the press arrives instead
+       * of trusting the screen it was wired for, for the reason measured and
+       * recorded on `blockScroll`: the guard outlives the navigation that built
+       * it, because the rebuild waits for the burst to settle.
+       *
+       * Two ways to check it were tried and neither works in this harness.
+       * Enabling a control scoped to another path does nothing —
+       * `activeControls` drops it before the behaviour layer sees it, so no
+       * guard is wired at all, and that check stayed green with
+       * `if (!onDeclaredScreen(s)) continue;` deleted. Moving the path under a
+       * live guard with `pushState` and pressing in the same turn hung the
+       * suite outright: the content script reacts to the navigation and this
+       * page is not any of the screens its pack declares.
+       *
+       * Recorded in tools/uat/README.md. The behaviour is verified live by
+       * tools/uat/reels_hop.py, which presses on a real feed.
+       */
+
+      await enable([], 400);
+      check("hop: turning it off lets the tile navigate again",
+        press("tilevid") === true, "the guard outlived being turned off");
+    } finally {
+      document.removeEventListener("click", probe, true);
+      const box = document.getElementById("hopstage");
+      if (box) box.remove();
+    }
   }
 
   const verdict = failures.length === 0 ? "PASS" : "FAIL";
