@@ -11,7 +11,7 @@
       "id": "hide_home_feed",
       "op": "HIDE",
       "label": "Hide the home feed",
-      "evidence": "Measured 2026-11-02 on https://www.youtube.com/ logged out: ytd-browse[page-subtype='home'] #contents matched 2 at 1.0%. The former mobile selector ytm-browse #contents matched 0 on https://m.youtube.com/; the mobile container is div.rich-grid-renderer-contents inside ytm-rich-grid-renderer, measured 1 at 14.6%.; the /feed/explore arm was dropped 2026-11-11. Measured on that page once it entered validateUrls: no-match. The selector requires ytd-browse[page-subtype='home'], which explore is not, so the arm was inert \u2014 it widened the scope without ever hiding anything.",
+      "evidence": "Measured 2026-11-02 on https://www.youtube.com/ logged out: ytd-browse[page-subtype='home'] #contents matched 2 at 1.0%. The former mobile selector ytm-browse #contents matched 0 on https://m.youtube.com/; the mobile container is div.rich-grid-renderer-contents inside ytm-rich-grid-renderer, measured 1 at 14.6%.; the /feed/explore arm was dropped 2026-11-11. Measured on that page once it entered validateUrls: no-match. The selector requires ytd-browse[page-subtype='home'], which explore is not, so the arm was inert — it widened the scope without ever hiding anything.",
       "screens": [
         "home"
       ],
@@ -34,7 +34,7 @@
       "id": "hide_playables",
       "op": "HIDE",
       "label": "Hide Playables",
-      "evidence": "measured on the signed-in site 2026-11-05 via tools/cdp.py eval; the Playables shelf is a home-feed surface only \u2014 1 match on the home page, none on search, watch or subscriptions, which is why it is scoped to home rather than judged everywhere; the shelf is intermittent even on home \u2014 1 match in one run and 0 in another the same day, so an absent run is not evidence against it",
+      "evidence": "measured on the signed-in site 2026-11-05 via tools/cdp.py eval; the Playables shelf is a home-feed surface only — 1 match on the home page, none on search, watch or subscriptions, which is why it is scoped to home rather than judged everywhere; the shelf is intermittent even on home — 1 match in one run and 0 in another the same day, so an absent run is not evidence against it",
       "screens": [
         "home",
         "search",
@@ -72,7 +72,7 @@
       "selectors": [
         "ytd-rich-section-renderer"
       ],
-      "evidence": "measured on the signed-in home feed 2026-11-06 via tools/cdp.py eval: 3 shelves (YouTube Playables, Shorts x2) holding 15 items, against 120 ordinary grid items which are ytd-rich-item-renderer and survive. Largest shelf is 3.0% of the page. Addresses a shelf structurally rather than by its heading, so a curated block this account is not served \u2014 a 'YouTube featured' shelf, for instance \u2014 is covered without naming it. Scoped to the home path on purpose: on /feed/subscriptions the same element is the Latest and Most relevant sort headers, which a reader needs.",
+      "evidence": "measured on the signed-in home feed 2026-11-06 via tools/cdp.py eval: 3 shelves (YouTube Playables, Shorts x2) holding 15 items, against 120 ordinary grid items which are ytd-rich-item-renderer and survive. Largest shelf is 3.0% of the page. Addresses a shelf structurally rather than by its heading, so a curated block this account is not served — a 'YouTube featured' shelf, for instance — is covered without naming it. Scoped to the home path on purpose: on /feed/subscriptions the same element is the Latest and Most relevant sort headers, which a reader needs.",
       "sourced": true,
       "tiers": [
         "standard",
@@ -83,14 +83,16 @@
       "id": "no_infinite_home",
       "op": "LIMIT",
       "label": "Replace infinite scroll with a Load more button",
-      "evidence": "measured 2026-11-10 via tools/cdp.py eval. The loader was a bare 'ytd-continuation-item-renderer', which matches EVERY continuation on the page including the comments one. Sealing it stops comments loading: with that bare selector hidden, a watch page's comments froze at 20 threads through repeated scrolling and grew to 40 the moment it was released. The control is scoped to the home and search paths, but a bare global selector is still a loaded gun across YouTube's SPA navigation, and a reader arriving at a watch page from the home feed reported comments that never loaded at all. Scoped to the containers that actually hold it: 1 match inside ytd-rich-grid-renderer on home, 1 inside ytd-section-list-renderer on search, and 0 inside ytd-comments on either. Scoped to feed pages as well as home and search, 2026-11-10: the subscriptions feed was uncapped because the paths covered only '^/$' and '^/results', and it loaded 504 items after four scrolls to the bottom. It uses the same container as home \u2014 the continuation sits at ytd-rich-grid-renderer > #contents \u2014 so the scoped loader already matches it (1 match measured); only the path scope was missing.",
+      "evidence": "measured 2026-11-10 via tools/cdp.py eval. The loader was a bare 'ytd-continuation-item-renderer', which matches EVERY continuation on the page including the comments one. Sealing it stops comments loading: with that bare selector hidden, a watch page's comments froze at 20 threads through repeated scrolling and grew to 40 the moment it was released. The control is scoped to the home and search paths, but a bare global selector is still a loaded gun across YouTube's SPA navigation, and a reader arriving at a watch page from the home feed reported comments that never loaded at all. Scoped to the containers that actually hold it: 1 match inside ytd-rich-grid-renderer on home, 1 inside ytd-section-list-renderer on search, and 0 inside ytd-comments on either. Scoped to feed pages as well as home and search, 2026-11-10: the subscriptions feed was uncapped because the paths covered only '^/$' and '^/results', and it loaded 504 items after four scrolls to the bottom. It uses the same container as home — the continuation sits at ytd-rich-grid-renderer > #contents — so the scoped loader already matches it (1 match measured); only the path scope was missing.",
       "screens": [
         "home",
         "search"
       ],
       "sourced": true,
       "tiers": [
-        "standard"
+        "light",
+        "standard",
+        "strict"
       ],
       "pagination": {
         "item": "ytd-rich-item-renderer, ytd-video-renderer",
@@ -188,6 +190,7 @@
       "blockScroll": true,
       "sourced": true,
       "tiers": [
+        "light",
         "standard",
         "strict"
       ]
@@ -217,7 +220,9 @@
       },
       "sourced": true,
       "tiers": [
-        "light"
+        "light",
+        "standard",
+        "strict"
       ],
       "conflictsWith": [
         "hide_related"
@@ -228,7 +233,7 @@
       "id": "no_infinite_comments",
       "op": "LIMIT",
       "label": "Replace the comments' infinite scroll with a Load more button",
-      "evidence": "measured on watch?v=3UZWOgSxyV8 2026-11-06 via tools/cdp.py eval. The old loader, 'ytd-comments ytd-continuation-item-renderer', matched 25 elements of which 23 were reply expanders inside ytd-comment-replies-renderer: sealing it hid every 'show more replies' control, and the fetch window released a reply continuation buried in the first comment instead of the one at the end of the list. Only 2 are list-level, as a direct child of the comment list's #contents. Sealing that one was measured to stop growth (60 threads, unchanged after scrolling to the bottom).; the anchor was narrowed 2026-11-10: the broad 'ytd-comments #contents' form matched 36 elements on a live watch page, most of them a #contents inside an individual comment, and the button is placed after the first match \u2014 so it could be inserted inside a comment. The direct-child form matches 2, both the comment list itself The pagination box is placed against this when the surface has rendered nothing yet: measured 2026-11-10, ytd-comments is present with 0 comment threads and #related with none loaded, so a box can be offered before the first batch exists.",
+      "evidence": "measured on watch?v=3UZWOgSxyV8 2026-11-06 via tools/cdp.py eval. The old loader, 'ytd-comments ytd-continuation-item-renderer', matched 25 elements of which 23 were reply expanders inside ytd-comment-replies-renderer: sealing it hid every 'show more replies' control, and the fetch window released a reply continuation buried in the first comment instead of the one at the end of the list. Only 2 are list-level, as a direct child of the comment list's #contents. Sealing that one was measured to stop growth (60 threads, unchanged after scrolling to the bottom).; the anchor was narrowed 2026-11-10: the broad 'ytd-comments #contents' form matched 36 elements on a live watch page, most of them a #contents inside an individual comment, and the button is placed after the first match — so it could be inserted inside a comment. The direct-child form matches 2, both the comment list itself The pagination box is placed against this when the surface has rendered nothing yet: measured 2026-11-10, ytd-comments is present with 0 comment threads and #related with none loaded, so a box can be offered before the first batch exists.",
       "screens": [
         "watch"
       ],
@@ -249,7 +254,9 @@
       },
       "sourced": true,
       "tiers": [
-        "light"
+        "light",
+        "standard",
+        "strict"
       ],
       "conflictsWith": [
         "hide_comments"
@@ -301,24 +308,6 @@
       ]
     },
     {
-      "id": "no_autoplay",
-      "op": "DISABLE",
-      "label": "Turn off autoplay",
-      "evidence": "Measured 2026-11-02 on https://www.youtube.com/watch?v=jNQXAC9IVRw: .ytp-autonav-toggle-button[aria-checked='true'] matched 1 at 0.0%, so autoplay was on by default and the attribute selector reads its state correctly.",
-      "screens": [
-        "watch"
-      ],
-      "paths": [
-        "^/watch"
-      ],
-      "stopAutoplayNext": true,
-      "sourced": true,
-      "tiers": [
-        "standard",
-        "strict"
-      ]
-    },
-    {
       "id": "no_hover_preview",
       "op": "HIDE",
       "label": "Stop previews playing on hover",
@@ -348,7 +337,7 @@
       "id": "hide_comments",
       "op": "HIDE",
       "label": "Hide comments",
-      "evidence": "Measured 2026-11-02 on https://www.youtube.com/watch?v=jNQXAC9IVRw with 20 comments rendered: ytd-comments 2 at 52.7% and #comments 1 at 51. No tighter selector exists \u2014 on a watch page the comment list simply is half the document: #comments #contents is 51.3%, ytd-comment-thread-renderer 50.5%, ytd-comment-view-model 20.4% but that leaves the thread shells. Needs a runtime fix, not a selector fix.",
+      "evidence": "Measured 2026-11-02 on https://www.youtube.com/watch?v=jNQXAC9IVRw with 20 comments rendered: ytd-comments 2 at 52.7% and #comments 1 at 51. No tighter selector exists — on a watch page the comment list simply is half the document: #comments #contents is 51.3%, ytd-comment-thread-renderer 50.5%, ytd-comment-view-model 20.4% but that leaves the thread shells. Needs a runtime fix, not a selector fix.",
       "screens": [
         "watch"
       ],
@@ -368,7 +357,7 @@
       "id": "hide_live_chat",
       "op": "HIDE",
       "label": "Hide live chat",
-      "evidence": "Measured 2026-11-02 on /watch: #chat-container matched 1 at 0.0%. ytd-live-chat-frame matched 0 \u2014 the test video is not live, so the frame itself stays unvalidated.",
+      "evidence": "Measured 2026-11-02 on /watch: #chat-container matched 1 at 0.0%. ytd-live-chat-frame matched 0 — the test video is not live, so the frame itself stays unvalidated.",
       "screens": [
         "watch"
       ],
@@ -383,30 +372,10 @@
       ]
     },
     {
-      "id": "hide_action_row",
-      "op": "HIDE",
-      "label": "Hide like, share and save",
-      "evidence": "Measured 2026-11-02 on https://www.youtube.com/watch?v=jNQXAC9IVRw: #top-level-buttons-computed matched 23 at 1.2% and ytd-menu-renderer.ytd-watch-metadata matched 1 at 1.0%. On /results the same selector matched 10 at 0.2%.; scoped to watch pages 2026-11-11. It declared screens ['watch'] but no paths, so it ran everywhere: measured no-match on /shorts/ once that page entered validateUrls, and the sweep had previously recorded it matching 20 elements on a search results page \u2014 per-result action rows the control never claimed.",
-      "screens": [
-        "watch"
-      ],
-      "selectors": [
-        "#top-level-buttons-computed",
-        "ytd-menu-renderer.ytd-watch-metadata"
-      ],
-      "sourced": true,
-      "tiers": [
-        "strict"
-      ],
-      "paths": [
-        "^/watch"
-      ]
-    },
-    {
       "id": "hide_explore_nav",
       "op": "HIDE",
       "label": "Hide Explore and Trending",
-      "evidence": "measured on the signed-in site 2026-11-05 via tools/cdp.py eval; /feed/trending, /feed/explore, /gaming and /podcasts are all absent from the guide now. What remains is a guide section headed 'Explore', matched by its heading \u2014 1 of 6 sections carries it; a watch page renders no ytd-guide-section-renderer at all (0 containers measured) because it collapses the guide, so it is scoped to the pages that render it, where it matches 1 of 6 sections",
+      "evidence": "measured on the signed-in site 2026-11-05 via tools/cdp.py eval; /feed/trending, /feed/explore, /gaming and /podcasts are all absent from the guide now. What remains is a guide section headed 'Explore', matched by its heading — 1 of 6 sections carries it; a watch page renders no ytd-guide-section-renderer at all (0 containers measured) because it collapses the guide, so it is scoped to the pages that render it, where it matches 1 of 6 sections Scope widened 2026-12-04 from ['^/$', '^/feed/', '^/results'] to every page: Explore and Trending sit in the sidebar on every page.",
       "screens": [
         "home"
       ],
@@ -420,18 +389,13 @@
         "contains": [
           "explore"
         ]
-      },
-      "paths": [
-        "^/$",
-        "^/feed/",
-        "^/results"
-      ]
+      }
     },
     {
       "id": "hide_notifications",
       "op": "HIDE",
       "label": "Hide the notification badge",
-      "evidence": "Unvalidated: the notification button exists only when signed in. Checked 2026-11-02 on /, /watch, /results, /@mkbhd/videos, /playables and m.youtube.com: ytd-notification-topbar-button-renderer matched 0 on all six. Those captures are signed out \u2014 a[href*='ServiceLogin'] matched 1 in the masthead instead \u2014 so the selector cannot be measured without a signed-in session.",
+      "evidence": "Unvalidated: the notification button exists only when signed in. Checked 2026-11-02 on /, /watch, /results, /@mkbhd/videos, /playables and m.youtube.com: ytd-notification-topbar-button-renderer matched 0 on all six. Those captures are signed out — a[href*='ServiceLogin'] matched 1 in the masthead instead — so the selector cannot be measured without a signed-in session.",
       "screens": [
         "home",
         "watch",
@@ -452,7 +416,7 @@
       "id": "hide_search_suggestions",
       "op": "HIDE",
       "label": "Hide search suggestions",
-      "evidence": "The container is measured; its contents cannot be, because the rows only exist after a keystroke and a static capture has none. Measured 2026-11-02: div.ytSearchboxComponentSuggestionsContainer, rendered empty with hidden=\"true\" inside yt-searchbox, matched 1 at 0.0% on all six captures \u2014 /, /watch, /results, /@mkbhd/videos, /playables and m.youtube.com, desktop and mobile alike. The previous selectors were all wrong and matched 0 everywhere: the real class is ytSearchboxComponent\u2026, not ytSuggestionComponent\u2026, and ytd-searchbox, #suggestion-container, ytd-searchbox-spt and .sbdd_b no longer exist. ytmusic-\u2026 was dropped because music.youtube.com is not in this pack's matches.",
+      "evidence": "The container is measured; its contents cannot be, because the rows only exist after a keystroke and a static capture has none. Measured 2026-11-02: div.ytSearchboxComponentSuggestionsContainer, rendered empty with hidden=\"true\" inside yt-searchbox, matched 1 at 0.0% on all six captures — /, /watch, /results, /@mkbhd/videos, /playables and m.youtube.com, desktop and mobile alike. The previous selectors were all wrong and matched 0 everywhere: the real class is ytSearchboxComponent…, not ytSuggestionComponent…, and ytd-searchbox, #suggestion-container, ytd-searchbox-spt and .sbdd_b no longer exist. ytmusic-… was dropped because music.youtube.com is not in this pack's matches.",
       "screens": [
         "home",
         "watch",
@@ -473,7 +437,7 @@
       "id": "hide_search_shelves",
       "op": "HIDE",
       "label": "Hide extra shelves in search",
-      "evidence": "Validated at 8 matches on a live search page. Re-measured 2026-11-02 on a fresh /results capture: ytd-horizontal-card-list-renderer 5 at 13. ytd-shelf-renderer:has(ytd-horizontal-card-list-renderer) matched 0 \u2014 the card lists are not wrapped in a shelf renderer on this page.",
+      "evidence": "Validated at 8 matches on a live search page. Re-measured 2026-11-02 on a fresh /results capture: ytd-horizontal-card-list-renderer 5 at 13. ytd-shelf-renderer:has(ytd-horizontal-card-list-renderer) matched 0 — the card lists are not wrapped in a shelf renderer on this page.",
       "screens": [
         "search"
       ],
@@ -497,7 +461,7 @@
         "blur"
       ],
       "label": "Blur thumbnails and video",
-      "evidence": "Measured 2026-11-02: 74 matches on /results \u2014 yt-image img 10, ytd-thumbnail img 10, #thumbnail img 52, .ytp-cued-thumbnail-overlay-image 1, video 1 \u2014 and 13 on /watch, every selector under 1%. img.yt-core-image and ytd-playlist-thumbnail img matched 0 on every capture.",
+      "evidence": "Measured 2026-11-02: 74 matches on /results — yt-image img 10, ytd-thumbnail img 10, #thumbnail img 52, .ytp-cued-thumbnail-overlay-image 1, video 1 — and 13 on /watch, every selector under 1%. img.yt-core-image and ytd-playlist-thumbnail img matched 0 on every capture.",
       "screens": [
         "home",
         "watch",
@@ -552,7 +516,7 @@
       "id": "uncount_views",
       "op": "UNCOUNT",
       "label": "Hide view counts and dates",
-      "evidence": "Measured 2026-11-02: 23 matches on /watch \u2014 ytd-watch-info-text 1 at 0.4%, ytd-video-view-count-renderer 1, span.view-count 1, yt-content-metadata-view-model 20 at 2.7% \u2014 and 20 on /results, where ytd-video-meta-block #metadata-line matched 10 at 1.3% and yt-content-metadata-view-model 10 at 4.3%. .yt-content-metadata-view-model-wiz__metadata-row and ytm-video-meta-block matched 0 everywhere.",
+      "evidence": "Measured 2026-11-02: 23 matches on /watch — ytd-watch-info-text 1 at 0.4%, ytd-video-view-count-renderer 1, span.view-count 1, yt-content-metadata-view-model 20 at 2.7% — and 20 on /results, where ytd-video-meta-block #metadata-line matched 10 at 1.3% and yt-content-metadata-view-model 10 at 4.3%. .yt-content-metadata-view-model-wiz__metadata-row and ytm-video-meta-block matched 0 everywhere.",
       "screens": [
         "home",
         "watch",
@@ -577,7 +541,7 @@
       "id": "uncount_likes",
       "op": "UNCOUNT",
       "label": "Hide like counts",
-      "evidence": "Measured 2026-11-02 on https://www.youtube.com/watch?v=jNQXAC9IVRw: like-button-view-model .ytSpecButtonShapeNextButtonTextContent matched 2 at 0.0% and the likes factoid in the description header matched 1 at 0.0%. The previous selectors all matched 0: the BEM class yt-spec-button-shape-next__button-text-content has been replaced by camelCase ytSpecButtonShapeNextButtonTextContent, which appears 91 times across the page, so it has to stay scoped inside the like button.",
+      "evidence": "Measured 2026-11-02 on https://www.youtube.com/watch?v=jNQXAC9IVRw: like-button-view-model .ytSpecButtonShapeNextButtonTextContent matched 2 at 0.0% and the likes factoid in the description header matched 1 at 0.0%. The previous selectors all matched 0: the BEM class yt-spec-button-shape-next__button-text-content has been replaced by camelCase ytSpecButtonShapeNextButtonTextContent, which appears 91 times across the page, so it has to stay scoped inside the like button. Scope widened 2026-12-04 from ['^/watch'] to every page: A like count appears under any player.",
       "screens": [
         "watch"
       ],
@@ -589,9 +553,6 @@
       "sourced": true,
       "tiers": [
         "strict"
-      ],
-      "paths": [
-        "^/watch"
       ]
     },
     {
@@ -666,6 +627,42 @@
       "from": "https://www.youtube.com/results?search_query=shorts",
       "pick": "a[href^='/shorts/']",
       "count": 2
+    }
+  ],
+  "groups": [
+    {
+      "id": "shorts",
+      "label": "Hide all Shorts",
+      "members": [
+        "hide_shorts",
+        "redirect_shorts"
+      ]
+    },
+    {
+      "id": "no_infinite",
+      "label": "Disable infinite scroll",
+      "members": [
+        "no_infinite_home",
+        "no_infinite_related",
+        "no_infinite_comments",
+        "no_shorts_swipe"
+      ]
+    },
+    {
+      "id": "shelves",
+      "label": "Hide all shelves",
+      "members": [
+        "hide_feed_shelves",
+        "hide_search_shelves"
+      ]
+    },
+    {
+      "id": "counts",
+      "label": "Hide view counts and like counts",
+      "members": [
+        "uncount_views",
+        "uncount_likes"
+      ]
     }
   ]
 }

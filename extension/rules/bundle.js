@@ -16,6 +16,192 @@ globalThis.UTA_PACKS = [
     "note": "Instagram is the weakest target of the four. Its class names are generated, so selectors here rot fastest, and the mobile app — where most use happens — is unreachable by any extension. Validation is also partial: www.instagram.com/ serves a login wall to anonymous visitors, so every home-feed control is unmeasured. Public profile, post permalink, /explore/ and /reels/ do render and were used instead. No control covers the counts on a reel: no anchor for the like, comment and view figures on /reels/ survived measurement, so Hide like and view counts does not reach them.",
     "controls": [
       {
+        "id": "land_on_following",
+        "op": "REDIRECT",
+        "label": "Land on the Following feed",
+        "evidence": "Measured on the signed-in feed 2026-11-18, controls off, counting `main article` elements whose first 300 characters match /suggested for you|suggested posts/i after six 1400px scrolls: https://www.instagram.com/?variant=following held 0 suggested of 9 posts, against 4 of 11 on https://www.instagram.com/, where the suggested share GREW while scrolling (2 then 4). Instagram's own variant stops the recommender at source rather than hiding its output after the fact. Two costs, both measured and both deliberate. The page renders NO stories tray — the engine's own regionBefore definition finds no band above the first post holding three images, and the tray payload is absent from the document (`reels_tray` and `xdt_api__v1__feed__reels_tray` present on / , both absent here) — so a reader who wants the tray goes to / for it. And Instagram's in-app navigation drops the parameter: after history.pushState({}, '', '/') the url is plain /, so this re-fires through apply.js's pushState patch, which costs a reload on every in-app return to Home. Nothing is refused: the default feed stays one keystroke away. In no preset: it shares a switch with the stories row, which makes the pack's only network request, and a preset must not switch that on.",
+        "screens": [
+          "home"
+        ],
+        "redirect": {
+          "from": "^/$",
+          "to": "/?variant=following"
+        },
+        "sourced": true,
+        "tiers": []
+      },
+      {
+        "id": "stories_row_following",
+        "op": "ADD",
+        "label": "A stories row on the Following feed",
+        "requests": "One request per load of that feed: your stories list from instagram.com, and the faces from Instagram's own image CDN.",
+        "evidence": "ADD is not one of the six operators and is not dressed up as one. HIDE, LIMIT, REDIRECT, DISABLE, DEGRADE and UNCOUNT all remove or delay something the site sent; this draws a row the site did not send. It refuses nothing, and it is the one control here that is not off until the reader turns it on.\n\nOn by default, with no switch of its own. The reader asked for exactly that, knowing the cost: `alwaysOn` is read by UTAEngine.isOn, so the behaviour layer runs the control with no entry in the stored settings; UTAEngine.isToggleable keeps it out of presetState and out of both UIs' checkbox column, so the stored map never claims a thing is off that is running. Turning it off is hide_stories_tray, which `suppresses` this id: suppression is applied before the behaviour layer, so a reader who hides the tray makes no request at all. This is the one place the README's \"everything is off until you turn it on\" does not hold, and README.md says so rather than being quietly wrong.\n\nWhy it needs a request. Measured with every control off, 2026-11-22: on https://www.instagram.com/?variant=following the story_tray element is absent, 0 story buttons render, no script tag carries a reels_tray payload, and the page's only [data-pagelet] is IGDChatTabsRootContentOffMsys; on https://www.instagram.com/ the tray is present and display:block with 12 story buttons and the payload inline. So the Following feed is never sent the data and there is nothing local to render from. Scraping cannot substitute: a[href^='/stories/'] matches 0 on BOTH feeds, because the native tray's avatars are buttons that open a modal rather than links. A story is reachable by url — /stories/<username>/ renders the viewer — which is what the row's links use.\n\nThe request. GET /api/v1/feed/reels_tray/, same origin, no body and no query string, with x-ig-app-id, x-csrftoken (read from the readable csrftoken cookie) and x-requested-with, which is what Instagram's own web app sends. Measured from the extension's ISOLATED content-script world while the page was /?variant=following: HTTP 200, application/json, 45,384 bytes, tray of 20 entries, 319-461 ms over six calls at 4 s spacing with no 429 and no soft block (tools/uat/scratch_ig_tray_contentworld.py, scratch_ig_tray_stability.py). Header ablation returned 200 with 20 entries for all three headers, for the app id alone, for csrf plus x-requested-with, and for no headers at all, so only the session cookie is load-bearing today; sessionid is httpOnly and is never touched by this code. There is no doc_id, lsd, www_claim or jazoest — nothing rotating to rot. The response advertises refresh_window_ms: 5000; this asks once per page view and never polls, so that floor is never approached.\n\nDerived at runtime for whoever is signed in. The row is built from the response on every page view, with no hardcoded list and nothing persisted — the reader's constraint was \"not hardcoded to my following, but should show whatever user is logged in\". Muted accounts are excluded on entry.muted, which agreed with entry.user.friendship_status.is_muting_reel on every entry and with an independent GET /api/v1/friendships/show/<pk>/ (is_muting_reel true, muting false, for the one muted account; both false for a control account), and was stable across nine calls (tools/uat/scratch_ig_tray_muted.py). A payload that stops carrying the flag is treated as a changed shape and draws no row, because a tray that cannot be filtered must not be shown. What is NOT proven: that Instagram's own render drops a muted account. The single muted account sat at ranked_position 20 and the native tray never put more than 12 nodes in the DOM, not at a 3400px viewport and not after six trusted clicks on its Next arrow, so there is no render diff to point at.\n\nOrder is the tray's array order, which ranked_position agrees with 20/20. ranker_scores.ptap is present on only 4-5 of 20 entries and must not be sorted on: an early sort on it matched the native order by accident of a stable sort and broke on the next call. Unseen is entry.seen < entry.latest_reel_media, two unix-second stamps with seen at 0 when never opened; that rule reproduced the native aria-labels 12/12 on two independent loads, including seen 1795320594 against latest 1795364736. Set agreement with the native tray: set(native 12) == set(api non-muted[:12]), and native-minus-api was empty, on two separate loads.\n\nFaces, and identical to the native tray by measurement rather than by eye. Measured off Instagram's own DOM and canvas 2026-11-23 (tools/uat/native_tray_geom.py): container 630x124 block with no padding, margin or background; item 90x102 flex column centred on a 104px pitch, so 14px of air sits between two faces (one distinct pitch across all eleven intervals of a 12-item tray, tools/uat/r4_pitch.py); avatar an <img> 74x74 with object-fit cover and border-radius 0, the circle being on its parent (border-radius 50%, overflow hidden); ring an 89x89 canvas concentric with it, stroke between r=40 and r=42.5; the item's 12px of slack distributed as the avatar at 4..78 and the name at 86..102 flush to the bottom, which leaves 8px between face and name and puts the ring box at -3.5..85.5, clearing the name by 0.5px (tools/uat/r4_vstack.py); name 12px/16px weight 400 in a box that shrinks to its text under a 66px cap -- 66x16 on 4 of 4 items whose names filled it, 38.11 and 47.78 wide on two shorter ones, left-aligned inside itself and centred by the item; ours is a fixed 66px box with the text centred, which puts the glyph run on the same hundredth of a pixel for the same username -- ellipsised, in the -apple-system stack, in rgb(12,16,20) for an unseen account and rgb(106,113,122) for a seen one -- 9 of 12 native items were in the seen state and the single ink was the unseen one, so building to a one-colour spec could not catch it (tools/uat/r4_name_colour.py); item aria-label \"Story by <user>, not seen\" or \", seen\". The ring is a LINEAR gradient along the 45°-225° axis, not a conic one: sampled at 24 angles on the stroke's own radius the colour is symmetric about that axis (0° and 90° agree to 1/255, 135° and 315° to 1/255), and a conic gradient has no axis of symmetry. Seen is flat rgb(219,223,228). Four knowing differences, each a thing Instagram's tray does not have rather than a number missed: Instagram pages its tray with an arrow button and this scrolls, with the scrollbar suppressed because a space-consuming one takes the band from 124 to 139; this row carries a landmark name where Instagram's tray carries none; the item is an <a> where the native item is a div, because a story is reachable here only by url and there is no modal to open; and the native item's 86-tall avatar wrapper is two margins on the 74px avatar cell instead, which holds the same four measured edges with one node fewer. The title tooltip this row once carried has gone: the native tray has no equivalent, and full_name is no longer read out of the payload at all.\n\nprofile_pic_url is an absolute url on scontent-*.cdninstagram.com, which is where the native tray's faces come from too, and the row loads it with an <img>. The url arrives in a response body, so UTAEngine.avatarUrl accepts only https on .cdninstagram.com, which is the whole of AVATAR_HOSTS: every avatar url the live tray has returned was on that domain (21 of 21 entries 2026-11-23, 19 of 19 the round before), and .fbcdn.net was accepted here too without ever being used -- a different registrable domain and Meta's shared CDN, which README.md's \"the only hosts reached\" sentence did not name; anything else is not loaded at all and the item shows the account's initial on rgb(219,223,228). An avatar that 404s, times out or is refused falls back the same way, on the image's own error event, so a dead face costs a photograph and never the row or the entry.\n\nScope. The query gate is load-bearing: ?variant=following is the only feed without a tray of its own, and the pathname is the same on both, so paths alone cannot express it. The row waits for the first post to render and is inserted above that post's own wrapper; an empty feed therefore gets no row. Fail open everywhere: a non-200, an unparseable body, a changed shape, a timeout at 8 s or an empty tray all produce no row, a named warning in the console, nothing the reader has to dismiss, and no retry. Compose tile measured 2026-12-04 (tools/uat/story_ua_only.py, story_header_only.py): Instagram serves a story composer only to a narrow viewport asked for by a phone's User-Agent. At 1512 wide with that UA there are 0 media file inputs and no 'Your story' tile; at 430 wide there are 3 inputs (image/avif,image/jpeg,image/png and image/jpeg, no video) and the tile at 98x108. The request header alone is enough — with navigator.userAgent left as the desktop string the composer still appeared — so nothing is injected into the page's world. The tile opens a 430-wide popup window that the service worker puts a tab-scoped User-Agent rule on. Stopped being always-on 2026-12-04: it joins the switch that redirects to the Following feed, which is the same decision — redirected there, Instagram sends no stories tray, so this draws one. That leaves the pack with no always-on control. Out of every preset 2026-12-04: it shares a switch with land_on_following now, and check-rules.py refuses to let a preset switch on the one control that asks a site for anything. Standard therefore no longer redirects to the Following feed; the switch is still there to be turned on.",
+        "screens": [
+          "home"
+        ],
+        "paths": [
+          "^/$"
+        ],
+        "sourced": true,
+        "tiers": [],
+        "storiesRow": {
+          "endpoint": "/api/v1/feed/reels_tray/",
+          "appId": "936619743392459",
+          "query": "variant=following",
+          "scope": "main",
+          "above": "article",
+          "name": "Stories"
+        },
+        "conflictsWith": [
+          "hide_feed"
+        ]
+      },
+      {
+        "id": "hide_reels_tab",
+        "op": "HIDE",
+        "label": "Hide the Reels link",
+        "evidence": "The nav entry, matched on the icon's aria-label rather than the href: ?hl=en rewrites every internal href, so a[href='/reels/'] stops matching on a localised session. Measured: 4 anchors matched the suffix form of the href and 0 the exact form, and the suffix form is what wrongly took /reels/audio/<id>/, the original-audio credit on a post. An audio credit is a bare link with no nav icon, so the icon form cannot take it either. aria-label holds for an English session only, and this selector is unmeasured, so sourced is false.",
+        "screens": [
+          "home",
+          "reels"
+        ],
+        "selectors": [
+          "a:has(svg[aria-label='Reels'])"
+        ],
+        "sourced": false,
+        "tiers": [
+          "standard",
+          "strict"
+        ]
+      },
+      {
+        "id": "hide_reels_toolbar",
+        "op": "HIDE",
+        "label": "Hide the Reels control column",
+        "evidence": "The reel's own control column, anchored on its role and aria-label rather than a class. Stacked with the swipe guard it leaves no in-page route to the next reel, which is why it sits in Strict alone; any reel stays reachable by its own url. aria-label holds for an English session only, and the selector is unmeasured, so sourced is false.",
+        "screens": [
+          "reels"
+        ],
+        "paths": [
+          "^/reels?/"
+        ],
+        "selectors": [
+          "div[role='toolbar'][aria-label='Reels navigation controls']"
+        ],
+        "sourced": false,
+        "tiers": [
+          "standard",
+          "strict"
+        ]
+      },
+      {
+        "id": "no_reels_swipe",
+        "op": "DISABLE",
+        "label": "Stop swiping to the next Reel",
+        "evidence": "Unvalidated: behaviour-only, no selectors, so the offline validator reports NOSEL by design and nothing here can be measured as a match count. The guard freezes the element that actually scrolls around the player and swallows the keys that advance it — ArrowUp/Down, PageUp/Down, j/k, and the space bar, which on Reels moves to the next unit rather than pausing. It re-checks ^/reels?/ at the moment the key arrives, so it cannot follow the reader onto the next screen, and it stands down inside an input, a textarea or a contenteditable so a comment box keeps its space bar. Any reel stays reachable by its own url.",
+        "screens": [
+          "reels"
+        ],
+        "paths": [
+          "^/reels?/"
+        ],
+        "blockScroll": true,
+        "sourced": false,
+        "tiers": [
+          "standard",
+          "strict"
+        ]
+      },
+      {
+        "id": "play_not_reels",
+        "op": "DISABLE",
+        "label": "Press play without opening Reels",
+        "evidence": "Measured on the signed-in Following feed 2026-12-04 with tools/uat/reels_hop.py, no_autoplay on. A feed video that is a Reel sits inside <a href=\"/reels/<id>/\"> wrapping the video and nothing else: anchor box 468x585 against a video box of 468x585, inside an article of 470x689. Pressing the middle of the video to unpause it hit that anchor; the recorded navigation was click-through-anchor -> '/reels/<id>/', then pushState -> '/reels/<id>/', then replaceState twice, and the url went from /?variant=following to /reels/<id>/ with the video STILL PAUSED. So the press neither played the video nor stayed put. Two of the three videos in that feed carried no anchor at all and unpaused in place, which is why the guard keys on the anchor rather than on the video. Entry is not refused: only an anchor wrapping a video is swallowed, so the Reels tab still navigates, and the same post is linked from outside that anchor as /p/<id>/ — measured on the same post — leaving the reel one click away in the post view.",
+        "screens": [
+          "home",
+          "explore"
+        ],
+        "paths": [
+          "^/$",
+          "^/explore"
+        ],
+        "blockHop": [
+          "^/reels?/"
+        ],
+        "sourced": true,
+        "tiers": [
+          "standard",
+          "strict"
+        ]
+      },
+      {
+        "id": "no_autoplay",
+        "op": "DISABLE",
+        "label": "Turn off video autoplay",
+        "evidence": "Unvalidated: behaviour-only, no selectors, so the validator reports NOSEL by design.",
+        "screens": [
+          "home",
+          "explore",
+          "reels"
+        ],
+        "stopAutoplay": true,
+        "sourced": false,
+        "tiers": [
+          "light",
+          "standard",
+          "strict"
+        ]
+      },
+      {
+        "id": "no_infinite_feed",
+        "op": "LIMIT",
+        "label": "Replace infinite scroll with a Load more button",
+        "evidence": "Two separate jobs, and the wheel was only doing one of them. SHOWING the wheel: at first paint the reader got the Load more button AND a live spinner, measured on landing as 2 of 2 loader elements visible with items=3 against a limit of 10 — the seal only engages once the limit is reached, so until then the wheel sits under the button and is what pulls the next posts in. The loader selectors are now HIDE selectors on this control, so the wheel is gone from the first paint and the button is the only thing at the end of the feed; the button says \"Loading…\" while its own fetch is in flight. Safe to hide unconditionally here precisely because hiding it does nothing functional: with all three hidden from scroll step 2, the feed still fetched and scrollHeight climbed 2,691 -> 38,676 px over eight scrolls. Instagram's infinite scroll is not driven by this sentinel the way YouTube's and Reddit's are, so it cannot block a first batch either. BOUNDING the feed: the cap does that, and it never fired before because it counted the mounted sliding window of about nine articles against a page size of ten. It now ranks posts by permalink through pagination.key, so capped grew 0 -> 1 -> 3 -> 15 -> 17 -> 27 over eight scrolls while 37 distinct posts arrived, against 6/9/9 visible and 0 capped before. Ranking by permalink rather than by node is what lets a post survive Instagram destroying and recreating it: measured 0 of 3 arrival nodes alive at the bottom and 3 of 3 posts visible again after a scroll back to the top. What this control cannot do: the posts are still fetched underneath. It stops them being shown, and the feed below the cap is one press away. Bounding the request itself would need the network blocked, which this project does not do.",
+        "screens": [
+          "home"
+        ],
+        "paths": [
+          "^/$"
+        ],
+        "sourced": true,
+        "tiers": [
+          "light",
+          "standard"
+        ],
+        "pagination": {
+          "item": "main article",
+          "loader": [
+            "main [data-visualcompletion='loading-state']",
+            "main svg[aria-label='Loading...']",
+            "main [role='progressbar']"
+          ],
+          "label": "Next page",
+          "pageSize": 10,
+          "maxPages": 10,
+          "container": "main",
+          "capItems": true,
+          "cumulative": true,
+          "key": {
+            "from": [
+              "a[href]:has(time[datetime])",
+              "a[href*='/p/']",
+              "a[href*='/reel/']"
+            ],
+            "attr": "href",
+            "match": "/(?:p|reel|tv)/([^/?#]+)"
+          }
+        },
+        "conflictsWith": [
+          "hide_feed"
+        ],
+        "usesFeedSetting": true,
+        "selectors": [
+          "main [data-visualcompletion='loading-state']",
+          "main svg[aria-label='Loading...']",
+          "main [role='progressbar']"
+        ]
+      },
+      {
         "id": "remove_suggested_module",
         "op": "HIDE",
         "label": "Hide the Suggested for you sidebar",
@@ -97,57 +283,9 @@ globalThis.UTA_PACKS = [
         },
         "sourced": false,
         "tiers": [
+          "light",
           "standard",
           "strict"
-        ]
-      },
-      {
-        "id": "no_infinite_feed",
-        "op": "LIMIT",
-        "label": "Replace infinite scroll with a Load more button",
-        "evidence": "Two separate jobs, and the wheel was only doing one of them. SHOWING the wheel: at first paint the reader got the Load more button AND a live spinner, measured on landing as 2 of 2 loader elements visible with items=3 against a limit of 10 — the seal only engages once the limit is reached, so until then the wheel sits under the button and is what pulls the next posts in. The loader selectors are now HIDE selectors on this control, so the wheel is gone from the first paint and the button is the only thing at the end of the feed; the button says \"Loading…\" while its own fetch is in flight. Safe to hide unconditionally here precisely because hiding it does nothing functional: with all three hidden from scroll step 2, the feed still fetched and scrollHeight climbed 2,691 -> 38,676 px over eight scrolls. Instagram's infinite scroll is not driven by this sentinel the way YouTube's and Reddit's are, so it cannot block a first batch either. BOUNDING the feed: the cap does that, and it never fired before because it counted the mounted sliding window of about nine articles against a page size of ten. It now ranks posts by permalink through pagination.key, so capped grew 0 -> 1 -> 3 -> 15 -> 17 -> 27 over eight scrolls while 37 distinct posts arrived, against 6/9/9 visible and 0 capped before. Ranking by permalink rather than by node is what lets a post survive Instagram destroying and recreating it: measured 0 of 3 arrival nodes alive at the bottom and 3 of 3 posts visible again after a scroll back to the top. What this control cannot do: the posts are still fetched underneath. It stops them being shown, and the feed below the cap is one press away. Bounding the request itself would need the network blocked, which this project does not do.",
-        "screens": [
-          "home"
-        ],
-        "paths": [
-          "^/$"
-        ],
-        "sourced": true,
-        "tiers": [
-          "light",
-          "standard"
-        ],
-        "pagination": {
-          "item": "main article",
-          "loader": [
-            "main [data-visualcompletion='loading-state']",
-            "main svg[aria-label='Loading...']",
-            "main [role='progressbar']"
-          ],
-          "label": "Next page",
-          "pageSize": 10,
-          "maxPages": 10,
-          "container": "main",
-          "capItems": true,
-          "cumulative": true,
-          "key": {
-            "from": [
-              "a[href]:has(time[datetime])",
-              "a[href*='/p/']",
-              "a[href*='/reel/']"
-            ],
-            "attr": "href",
-            "match": "/(?:p|reel|tv)/([^/?#]+)"
-          }
-        },
-        "conflictsWith": [
-          "hide_feed"
-        ],
-        "usesFeedSetting": true,
-        "selectors": [
-          "main [data-visualcompletion='loading-state']",
-          "main svg[aria-label='Loading...']",
-          "main [role='progressbar']"
         ]
       },
       {
@@ -175,7 +313,7 @@ globalThis.UTA_PACKS = [
         "id": "hide_stories_tray",
         "op": "HIDE",
         "label": "Hide the Stories tray",
-        "evidence": "div[data-pagelet='story_tray'] is the tray's own pagelet name. The climb this replaces had a dead anchor branch: the tray avatars are buttons opening a modal, not anchors, so a[href^='/stories/'] matched 0 on both feeds. Its region fallback did fire — 8 of 10 loads marked 1 band, recorded in tools/uat/results/followup.jsonl — but it finds a band by shape, so it can take any band of three images above the first post. Stories stay reachable at /stories/<username>/ with no tray to click. The pagelet attribute is unmeasured on the signed-in feed, so sourced is false.\n\nOne switch, both trays. stories_row_following now ships on and has no switch of its own, so this is the only way to decline a stories tray on either feed, and `suppresses` is what makes it one: the row is dropped before the behaviour layer sees it, so the tray request is never made either. Suppression rather than conflictsWith, because this is a decided precedence and not a pair the reader has to be warned about.\n\nTier: still strict only, deliberately. Tiers decide what a preset switches ON, not what a reader can reach — this control is listed with its own checkbox in both UIs at every tier — and the reader has just asked for the row by default, so putting it in Standard would have the Standard preset quietly cancel that default. Strict is the one tier whose contract is a feed with nothing on it. Noted against it: strict also ships land_on_dms, which rewrites ^/$ and so takes the reader off both feeds before either tray renders, which makes this membership nearly inert in the tier that holds it; it still answers the reader who types the feed's url.",
+        "evidence": "div[data-pagelet='story_tray'] is the tray's own pagelet name. The climb this replaces had a dead anchor branch: the tray avatars are buttons opening a modal, not anchors, so a[href^='/stories/'] matched 0 on both feeds. Its region fallback did fire — 8 of 10 loads marked 1 band, recorded in tools/uat/results/followup.jsonl — but it finds a band by shape, so it can take any band of three images above the first post. Stories stay reachable at /stories/<username>/ with no tray to click. The pagelet attribute is unmeasured on the signed-in feed, so sourced is false.\n\nOne switch, both trays. The injected row has its own switch again, and `suppresses` still decides between them: hiding the tray drops the row before the behaviour layer sees it, so a reader who hid stories never pays for the tray request even with the row switched on. Suppression rather than conflictsWith, because this is a decided precedence and not a pair the reader has to be warned about.\n\nTier: still strict only, deliberately. Tiers decide what a preset switches ON, not what a reader can reach — this control is listed with its own checkbox in both UIs at every tier — and the reader has just asked for the row by default, so putting it in Standard would have the Standard preset quietly cancel that default. Strict is the one tier whose contract is a feed with nothing on it.",
         "screens": [
           "home"
         ],
@@ -197,38 +335,10 @@ globalThis.UTA_PACKS = [
         ]
       },
       {
-        "id": "stories_row_following",
-        "op": "ADD",
-        "label": "A stories row on the Following feed",
-        "requests": "One request per load of that feed: your stories list from instagram.com, and the faces from Instagram's own image CDN.",
-        "alwaysOn": true,
-        "evidence": "ADD is not one of the six operators and is not dressed up as one. HIDE, LIMIT, REDIRECT, DISABLE, DEGRADE and UNCOUNT all remove or delay something the site sent; this draws a row the site did not send. It refuses nothing, and it is the one control here that is not off until the reader turns it on.\n\nOn by default, with no switch of its own. The reader asked for exactly that, knowing the cost: `alwaysOn` is read by UTAEngine.isOn, so the behaviour layer runs the control with no entry in the stored settings; UTAEngine.isToggleable keeps it out of presetState and out of both UIs' checkbox column, so the stored map never claims a thing is off that is running. Turning it off is hide_stories_tray, which `suppresses` this id: suppression is applied before the behaviour layer, so a reader who hides the tray makes no request at all. This is the one place the README's \"everything is off until you turn it on\" does not hold, and README.md says so rather than being quietly wrong.\n\nWhy it needs a request. Measured with every control off, 2026-11-22: on https://www.instagram.com/?variant=following the story_tray element is absent, 0 story buttons render, no script tag carries a reels_tray payload, and the page's only [data-pagelet] is IGDChatTabsRootContentOffMsys; on https://www.instagram.com/ the tray is present and display:block with 12 story buttons and the payload inline. So the Following feed is never sent the data and there is nothing local to render from. Scraping cannot substitute: a[href^='/stories/'] matches 0 on BOTH feeds, because the native tray's avatars are buttons that open a modal rather than links. A story is reachable by url — /stories/<username>/ renders the viewer — which is what the row's links use.\n\nThe request. GET /api/v1/feed/reels_tray/, same origin, no body and no query string, with x-ig-app-id, x-csrftoken (read from the readable csrftoken cookie) and x-requested-with, which is what Instagram's own web app sends. Measured from the extension's ISOLATED content-script world while the page was /?variant=following: HTTP 200, application/json, 45,384 bytes, tray of 20 entries, 319-461 ms over six calls at 4 s spacing with no 429 and no soft block (tools/uat/scratch_ig_tray_contentworld.py, scratch_ig_tray_stability.py). Header ablation returned 200 with 20 entries for all three headers, for the app id alone, for csrf plus x-requested-with, and for no headers at all, so only the session cookie is load-bearing today; sessionid is httpOnly and is never touched by this code. There is no doc_id, lsd, www_claim or jazoest — nothing rotating to rot. The response advertises refresh_window_ms: 5000; this asks once per page view and never polls, so that floor is never approached.\n\nDerived at runtime for whoever is signed in. The row is built from the response on every page view, with no hardcoded list and nothing persisted — the reader's constraint was \"not hardcoded to my following, but should show whatever user is logged in\". Muted accounts are excluded on entry.muted, which agreed with entry.user.friendship_status.is_muting_reel on every entry and with an independent GET /api/v1/friendships/show/<pk>/ (is_muting_reel true, muting false, for the one muted account; both false for a control account), and was stable across nine calls (tools/uat/scratch_ig_tray_muted.py). A payload that stops carrying the flag is treated as a changed shape and draws no row, because a tray that cannot be filtered must not be shown. What is NOT proven: that Instagram's own render drops a muted account. The single muted account sat at ranked_position 20 and the native tray never put more than 12 nodes in the DOM, not at a 3400px viewport and not after six trusted clicks on its Next arrow, so there is no render diff to point at.\n\nOrder is the tray's array order, which ranked_position agrees with 20/20. ranker_scores.ptap is present on only 4-5 of 20 entries and must not be sorted on: an early sort on it matched the native order by accident of a stable sort and broke on the next call. Unseen is entry.seen < entry.latest_reel_media, two unix-second stamps with seen at 0 when never opened; that rule reproduced the native aria-labels 12/12 on two independent loads, including seen 1795320594 against latest 1795364736. Set agreement with the native tray: set(native 12) == set(api non-muted[:12]), and native-minus-api was empty, on two separate loads.\n\nFaces, and identical to the native tray by measurement rather than by eye. Measured off Instagram's own DOM and canvas 2026-11-23 (tools/uat/native_tray_geom.py): container 630x124 block with no padding, margin or background; item 90x102 flex column centred on a 104px pitch, so 14px of air sits between two faces (one distinct pitch across all eleven intervals of a 12-item tray, tools/uat/r4_pitch.py); avatar an <img> 74x74 with object-fit cover and border-radius 0, the circle being on its parent (border-radius 50%, overflow hidden); ring an 89x89 canvas concentric with it, stroke between r=40 and r=42.5; the item's 12px of slack distributed as the avatar at 4..78 and the name at 86..102 flush to the bottom, which leaves 8px between face and name and puts the ring box at -3.5..85.5, clearing the name by 0.5px (tools/uat/r4_vstack.py); name 12px/16px weight 400 in a box that shrinks to its text under a 66px cap -- 66x16 on 4 of 4 items whose names filled it, 38.11 and 47.78 wide on two shorter ones, left-aligned inside itself and centred by the item; ours is a fixed 66px box with the text centred, which puts the glyph run on the same hundredth of a pixel for the same username -- ellipsised, in the -apple-system stack, in rgb(12,16,20) for an unseen account and rgb(106,113,122) for a seen one -- 9 of 12 native items were in the seen state and the single ink was the unseen one, so building to a one-colour spec could not catch it (tools/uat/r4_name_colour.py); item aria-label \"Story by <user>, not seen\" or \", seen\". The ring is a LINEAR gradient along the 45°-225° axis, not a conic one: sampled at 24 angles on the stroke's own radius the colour is symmetric about that axis (0° and 90° agree to 1/255, 135° and 315° to 1/255), and a conic gradient has no axis of symmetry. Seen is flat rgb(219,223,228). Four knowing differences, each a thing Instagram's tray does not have rather than a number missed: Instagram pages its tray with an arrow button and this scrolls, with the scrollbar suppressed because a space-consuming one takes the band from 124 to 139; this row carries a landmark name where Instagram's tray carries none; the item is an <a> where the native item is a div, because a story is reachable here only by url and there is no modal to open; and the native item's 86-tall avatar wrapper is two margins on the 74px avatar cell instead, which holds the same four measured edges with one node fewer. The title tooltip this row once carried has gone: the native tray has no equivalent, and full_name is no longer read out of the payload at all.\n\nprofile_pic_url is an absolute url on scontent-*.cdninstagram.com, which is where the native tray's faces come from too, and the row loads it with an <img>. The url arrives in a response body, so UTAEngine.avatarUrl accepts only https on .cdninstagram.com, which is the whole of AVATAR_HOSTS: every avatar url the live tray has returned was on that domain (21 of 21 entries 2026-11-23, 19 of 19 the round before), and .fbcdn.net was accepted here too without ever being used -- a different registrable domain and Meta's shared CDN, which README.md's \"the only hosts reached\" sentence did not name; anything else is not loaded at all and the item shows the account's initial on rgb(219,223,228). An avatar that 404s, times out or is refused falls back the same way, on the image's own error event, so a dead face costs a photograph and never the row or the entry.\n\nScope. The query gate is load-bearing: ?variant=following is the only feed without a tray of its own, and the pathname is the same on both, so paths alone cannot express it. The row waits for the first post to render and is inserted above that post's own wrapper; an empty feed therefore gets no row. Fail open everywhere: a non-200, an unparseable body, a changed shape, a timeout at 8 s or an empty tray all produce no row, a named warning in the console, nothing the reader has to dismiss, and no retry. Compose tile measured 2026-12-04 (tools/uat/story_ua_only.py, story_header_only.py): Instagram serves a story composer only to a narrow viewport asked for by a phone's User-Agent. At 1512 wide with that UA there are 0 media file inputs and no 'Your story' tile; at 430 wide there are 3 inputs (image/avif,image/jpeg,image/png and image/jpeg, no video) and the tile at 98x108. The request header alone is enough — with navigator.userAgent left as the desktop string the composer still appeared — so nothing is injected into the page's world. The tile opens a 430-wide popup window that the service worker puts a tab-scoped User-Agent rule on.",
-        "screens": [
-          "home"
-        ],
-        "paths": [
-          "^/$"
-        ],
-        "sourced": true,
-        "tiers": [],
-        "storiesRow": {
-          "endpoint": "/api/v1/feed/reels_tray/",
-          "appId": "936619743392459",
-          "query": "variant=following",
-          "scope": "main",
-          "above": "article",
-          "name": "Stories",
-          "compose": true
-        },
-        "conflictsWith": [
-          "hide_feed"
-        ]
-      },
-      {
         "id": "post_story_home",
         "op": "ADD",
-        "label": "A Your story tile on the Home feed",
-        "evidence": "Measured on the signed-in Home feed 2026-12-04. The injected stories row is Following-only by design — it declares query=variant=following, because Home already shows Instagram's own tray and a second row beside it would duplicate it — so on Home the tile gets a row of its own immediately before that tray, div[data-pagelet='story_tray'], measured at 630x124. NOT inside its ul: with the tile inserted there, our item and Instagram's item [2] both landed at left=295, their 1px sentinel was pushed out to left=2672, and the list's clientWidth collapsed to 91 against the tray's own 630 — their items are positioned by their own code on a 104px pitch from 295, so a node the code does not know about takes a slot and two faces overlap. The tile itself is the same composeItem the Following row draws, measured there at 90x102 with its top at 75, identical to an account's tile in the same row. What it opens was measured in tools/uat/story_composer_live.py: a 430-wide window the service worker puts a tab-scoped User-Agent rule on, into which Instagram served three image inputs and its own 98x108 'Your story' tile, with navigator.userAgent left as the desktop string.",
+        "label": "Create stories from desktop view (beta)",
+        "evidence": "Measured on the signed-in Home feed 2026-12-04. The injected stories row is Following-only by design — it declares query=variant=following, because Home already shows Instagram's own tray and a second row beside it would duplicate it — so on Home the tile gets a row of its own immediately before that tray, div[data-pagelet='story_tray'], measured at 630x124. NOT inside its ul: with the tile inserted there, our item and Instagram's item [2] both landed at left=295, their 1px sentinel was pushed out to left=2672, and the list's clientWidth collapsed to 91 against the tray's own 630 — their items are positioned by their own code on a 104px pitch from 295, so a node the code does not know about takes a slot and two faces overlap. The tile itself is the same composeItem the Following row draws, measured there at 90x102 with its top at 75, identical to an account's tile in the same row. What it opens was measured in tools/uat/story_composer_live.py: a 430-wide window the service worker puts a tab-scoped User-Agent rule on, into which Instagram served three image inputs and its own 98x108 'Your story' tile, with navigator.userAgent left as the desktop string. Made one control for both feeds 2026-12-04: it had been this control on Home plus a `compose` flag inside the injected row on Following, so the row's tile rode on the Following switch while this one sat elsewhere. `before` now takes a list, and the second entry is the injected row itself.",
         "screens": [
           "home"
         ],
@@ -236,7 +346,10 @@ globalThis.UTA_PACKS = [
           "^/$"
         ],
         "composeTile": {
-          "before": "div[data-pagelet='story_tray']"
+          "before": [
+            "div[data-pagelet='story_tray']",
+            "[data-uta-stories]"
+          ]
         },
         "sourced": true,
         "tiers": [],
@@ -285,80 +398,6 @@ globalThis.UTA_PACKS = [
         ]
       },
       {
-        "id": "hide_reels_tab",
-        "op": "HIDE",
-        "label": "Hide the Reels link",
-        "evidence": "The nav entry, matched on the icon's aria-label rather than the href: ?hl=en rewrites every internal href, so a[href='/reels/'] stops matching on a localised session. Measured: 4 anchors matched the suffix form of the href and 0 the exact form, and the suffix form is what wrongly took /reels/audio/<id>/, the original-audio credit on a post. An audio credit is a bare link with no nav icon, so the icon form cannot take it either. aria-label holds for an English session only, and this selector is unmeasured, so sourced is false.",
-        "screens": [
-          "home",
-          "reels"
-        ],
-        "selectors": [
-          "a:has(svg[aria-label='Reels'])"
-        ],
-        "sourced": false,
-        "tiers": [
-          "standard",
-          "strict"
-        ]
-      },
-      {
-        "id": "hide_reels_toolbar",
-        "op": "HIDE",
-        "label": "Hide the Reels control column",
-        "evidence": "The reel's own control column, anchored on its role and aria-label rather than a class. Stacked with the swipe guard it leaves no in-page route to the next reel, which is why it sits in Strict alone; any reel stays reachable by its own url. aria-label holds for an English session only, and the selector is unmeasured, so sourced is false.",
-        "screens": [
-          "reels"
-        ],
-        "paths": [
-          "^/reels?/"
-        ],
-        "selectors": [
-          "div[role='toolbar'][aria-label='Reels navigation controls']"
-        ],
-        "sourced": false,
-        "tiers": [
-          "strict"
-        ]
-      },
-      {
-        "id": "no_reels_swipe",
-        "op": "DISABLE",
-        "label": "Stop swiping to the next Reel",
-        "evidence": "Unvalidated: behaviour-only, no selectors, so the offline validator reports NOSEL by design and nothing here can be measured as a match count. The guard freezes the element that actually scrolls around the player and swallows the keys that advance it — ArrowUp/Down, PageUp/Down, j/k, and the space bar, which on Reels moves to the next unit rather than pausing. It re-checks ^/reels?/ at the moment the key arrives, so it cannot follow the reader onto the next screen, and it stands down inside an input, a textarea or a contenteditable so a comment box keeps its space bar. Any reel stays reachable by its own url.",
-        "screens": [
-          "reels"
-        ],
-        "paths": [
-          "^/reels?/"
-        ],
-        "blockScroll": true,
-        "sourced": false,
-        "tiers": [
-          "standard",
-          "strict"
-        ]
-      },
-      {
-        "id": "play_not_reels",
-        "op": "DISABLE",
-        "label": "Press play without opening Reels",
-        "evidence": "Measured on the signed-in Following feed 2026-12-04 with tools/uat/reels_hop.py, no_autoplay on. A feed video that is a Reel sits inside <a href=\"/reels/<id>/\"> wrapping the video and nothing else: anchor box 468x585 against a video box of 468x585, inside an article of 470x689. Pressing the middle of the video to unpause it hit that anchor; the recorded navigation was click-through-anchor -> '/reels/<id>/', then pushState -> '/reels/<id>/', then replaceState twice, and the url went from /?variant=following to /reels/<id>/ with the video STILL PAUSED. So the press neither played the video nor stayed put. Two of the three videos in that feed carried no anchor at all and unpaused in place, which is why the guard keys on the anchor rather than on the video. Entry is not refused: only an anchor wrapping a video is swallowed, so the Reels tab still navigates, and the same post is linked from outside that anchor as /p/<id>/ — measured on the same post — leaving the reel one click away in the post view.",
-        "screens": [
-          "home",
-          "explore"
-        ],
-        "paths": [
-          "^/$",
-          "^/explore"
-        ],
-        "blockHop": [
-          "^/reels?/"
-        ],
-        "sourced": true,
-        "tiers": []
-      },
-      {
         "id": "hide_feed",
         "op": "HIDE",
         "label": "Hide the feed",
@@ -381,64 +420,6 @@ globalThis.UTA_PACKS = [
           "no_infinite_feed",
           "stories_row_following",
           "post_story_home"
-        ]
-      },
-      {
-        "id": "land_on_following",
-        "op": "REDIRECT",
-        "label": "Land on the Following feed",
-        "evidence": "Measured on the signed-in feed 2026-11-18, controls off, counting `main article` elements whose first 300 characters match /suggested for you|suggested posts/i after six 1400px scrolls: https://www.instagram.com/?variant=following held 0 suggested of 9 posts, against 4 of 11 on https://www.instagram.com/, where the suggested share GREW while scrolling (2 then 4). Instagram's own variant stops the recommender at source rather than hiding its output after the fact. Two costs, both measured and both deliberate. The page renders NO stories tray — the engine's own regionBefore definition finds no band above the first post holding three images, and the tray payload is absent from the document (`reels_tray` and `xdt_api__v1__feed__reels_tray` present on / , both absent here) — so a reader who wants the tray goes to / for it. And Instagram's in-app navigation drops the parameter: after history.pushState({}, '', '/') the url is plain /, so this re-fires through apply.js's pushState patch, which costs a reload on every in-app return to Home. Nothing is refused: the default feed stays one keystroke away. Standard only, not strict: strict already ships land_on_dms, which rewrites the same `^/$` and would make whichever resolved second dead. Standard lands the reader on a feed with no recommender; strict skips the feed for messages.",
-        "screens": [
-          "home"
-        ],
-        "redirect": {
-          "from": "^/$",
-          "to": "/?variant=following"
-        },
-        "sourced": true,
-        "tiers": [
-          "standard"
-        ],
-        "conflictsWith": [
-          "land_on_dms"
-        ]
-      },
-      {
-        "id": "land_on_dms",
-        "op": "REDIRECT",
-        "label": "Open Messages instead of the feed",
-        "evidence": "Messages are the utility; the feed is the capture. Unvalidated: a redirect has no selectors, so the validator reports NOSEL by design.",
-        "screens": [
-          "home"
-        ],
-        "redirect": {
-          "from": "^/$",
-          "to": "/direct/inbox/"
-        },
-        "sourced": false,
-        "tiers": [
-          "strict"
-        ],
-        "conflictsWith": [
-          "land_on_following"
-        ]
-      },
-      {
-        "id": "no_autoplay",
-        "op": "DISABLE",
-        "label": "Turn off video autoplay",
-        "evidence": "Unvalidated: behaviour-only, no selectors, so the validator reports NOSEL by design.",
-        "screens": [
-          "home",
-          "explore",
-          "reels"
-        ],
-        "stopAutoplay": true,
-        "sourced": false,
-        "tiers": [
-          "light",
-          "standard",
-          "strict"
         ]
       },
       {
@@ -611,6 +592,36 @@ globalThis.UTA_PACKS = [
         "pick": "a[href^='/p/']",
         "count": 2
       }
+    ],
+    "groups": [
+      {
+        "id": "following",
+        "label": "Open Following instead of Home feed",
+        "members": [
+          "land_on_following",
+          "stories_row_following"
+        ]
+      },
+      {
+        "id": "reels",
+        "label": "Disable Reels",
+        "members": [
+          "hide_reels_tab",
+          "hide_reels_toolbar",
+          "no_reels_swipe",
+          "play_not_reels"
+        ]
+      },
+      {
+        "id": "suggested",
+        "label": "Hide suggested and sponsored posts",
+        "members": [
+          "remove_suggested_module",
+          "remove_suggested_posts",
+          "limit_post_divider",
+          "hide_feed_ads"
+        ]
+      }
     ]
   },
   {
@@ -675,7 +686,11 @@ globalThis.UTA_PACKS = [
           "feed"
         ],
         "sourced": true,
-        "tiers": [],
+        "tiers": [
+          "light",
+          "standard",
+          "strict"
+        ],
         "pagination": {
           "item": "div[componentkey^='container-update-list_mainFeed'] > div, div[componentkey^='container-update-list_NetworkFeedListCollection'] > div",
           "label": "Next page",
@@ -1000,6 +1015,16 @@ globalThis.UTA_PACKS = [
         "from": "https://www.linkedin.com/feed/",
         "pick": "a[href*='/posts/'], a[href*='/feed/update/']",
         "count": 2
+      }
+    ],
+    "groups": [
+      {
+        "id": "no_infinite",
+        "label": "Disable infinite scroll",
+        "members": [
+          "no_infinite_feed",
+          "no_infinite_search"
+        ]
       }
     ]
   },
@@ -1475,7 +1500,9 @@ globalThis.UTA_PACKS = [
         ],
         "sourced": true,
         "tiers": [
-          "standard"
+          "light",
+          "standard",
+          "strict"
         ],
         "pagination": {
           "item": "ytd-rich-item-renderer, ytd-video-renderer",
@@ -1573,6 +1600,7 @@ globalThis.UTA_PACKS = [
         "blockScroll": true,
         "sourced": true,
         "tiers": [
+          "light",
           "standard",
           "strict"
         ]
@@ -1602,7 +1630,9 @@ globalThis.UTA_PACKS = [
         },
         "sourced": true,
         "tiers": [
-          "light"
+          "light",
+          "standard",
+          "strict"
         ],
         "conflictsWith": [
           "hide_related"
@@ -1634,7 +1664,9 @@ globalThis.UTA_PACKS = [
         },
         "sourced": true,
         "tiers": [
-          "light"
+          "light",
+          "standard",
+          "strict"
         ],
         "conflictsWith": [
           "hide_comments"
@@ -1681,24 +1713,6 @@ globalThis.UTA_PACKS = [
         "sourced": true,
         "tiers": [
           "light",
-          "standard",
-          "strict"
-        ]
-      },
-      {
-        "id": "no_autoplay",
-        "op": "DISABLE",
-        "label": "Turn off autoplay",
-        "evidence": "Measured 2026-11-02 on https://www.youtube.com/watch?v=jNQXAC9IVRw: .ytp-autonav-toggle-button[aria-checked='true'] matched 1 at 0.0%, so autoplay was on by default and the attribute selector reads its state correctly.",
-        "screens": [
-          "watch"
-        ],
-        "paths": [
-          "^/watch"
-        ],
-        "stopAutoplayNext": true,
-        "sourced": true,
-        "tiers": [
           "standard",
           "strict"
         ]
@@ -1768,30 +1782,10 @@ globalThis.UTA_PACKS = [
         ]
       },
       {
-        "id": "hide_action_row",
-        "op": "HIDE",
-        "label": "Hide like, share and save",
-        "evidence": "Measured 2026-11-02 on https://www.youtube.com/watch?v=jNQXAC9IVRw: #top-level-buttons-computed matched 23 at 1.2% and ytd-menu-renderer.ytd-watch-metadata matched 1 at 1.0%. On /results the same selector matched 10 at 0.2%.; scoped to watch pages 2026-11-11. It declared screens ['watch'] but no paths, so it ran everywhere: measured no-match on /shorts/ once that page entered validateUrls, and the sweep had previously recorded it matching 20 elements on a search results page — per-result action rows the control never claimed.",
-        "screens": [
-          "watch"
-        ],
-        "selectors": [
-          "#top-level-buttons-computed",
-          "ytd-menu-renderer.ytd-watch-metadata"
-        ],
-        "sourced": true,
-        "tiers": [
-          "strict"
-        ],
-        "paths": [
-          "^/watch"
-        ]
-      },
-      {
         "id": "hide_explore_nav",
         "op": "HIDE",
         "label": "Hide Explore and Trending",
-        "evidence": "measured on the signed-in site 2026-11-05 via tools/cdp.py eval; /feed/trending, /feed/explore, /gaming and /podcasts are all absent from the guide now. What remains is a guide section headed 'Explore', matched by its heading — 1 of 6 sections carries it; a watch page renders no ytd-guide-section-renderer at all (0 containers measured) because it collapses the guide, so it is scoped to the pages that render it, where it matches 1 of 6 sections",
+        "evidence": "measured on the signed-in site 2026-11-05 via tools/cdp.py eval; /feed/trending, /feed/explore, /gaming and /podcasts are all absent from the guide now. What remains is a guide section headed 'Explore', matched by its heading — 1 of 6 sections carries it; a watch page renders no ytd-guide-section-renderer at all (0 containers measured) because it collapses the guide, so it is scoped to the pages that render it, where it matches 1 of 6 sections Scope widened 2026-12-04 from ['^/$', '^/feed/', '^/results'] to every page: Explore and Trending sit in the sidebar on every page.",
         "screens": [
           "home"
         ],
@@ -1805,12 +1799,7 @@ globalThis.UTA_PACKS = [
           "contains": [
             "explore"
           ]
-        },
-        "paths": [
-          "^/$",
-          "^/feed/",
-          "^/results"
-        ]
+        }
       },
       {
         "id": "hide_notifications",
@@ -1962,7 +1951,7 @@ globalThis.UTA_PACKS = [
         "id": "uncount_likes",
         "op": "UNCOUNT",
         "label": "Hide like counts",
-        "evidence": "Measured 2026-11-02 on https://www.youtube.com/watch?v=jNQXAC9IVRw: like-button-view-model .ytSpecButtonShapeNextButtonTextContent matched 2 at 0.0% and the likes factoid in the description header matched 1 at 0.0%. The previous selectors all matched 0: the BEM class yt-spec-button-shape-next__button-text-content has been replaced by camelCase ytSpecButtonShapeNextButtonTextContent, which appears 91 times across the page, so it has to stay scoped inside the like button.",
+        "evidence": "Measured 2026-11-02 on https://www.youtube.com/watch?v=jNQXAC9IVRw: like-button-view-model .ytSpecButtonShapeNextButtonTextContent matched 2 at 0.0% and the likes factoid in the description header matched 1 at 0.0%. The previous selectors all matched 0: the BEM class yt-spec-button-shape-next__button-text-content has been replaced by camelCase ytSpecButtonShapeNextButtonTextContent, which appears 91 times across the page, so it has to stay scoped inside the like button. Scope widened 2026-12-04 from ['^/watch'] to every page: A like count appears under any player.",
         "screens": [
           "watch"
         ],
@@ -1974,9 +1963,6 @@ globalThis.UTA_PACKS = [
         "sourced": true,
         "tiers": [
           "strict"
-        ],
-        "paths": [
-          "^/watch"
         ]
       },
       {
@@ -2051,6 +2037,42 @@ globalThis.UTA_PACKS = [
         "from": "https://www.youtube.com/results?search_query=shorts",
         "pick": "a[href^='/shorts/']",
         "count": 2
+      }
+    ],
+    "groups": [
+      {
+        "id": "shorts",
+        "label": "Hide all Shorts",
+        "members": [
+          "hide_shorts",
+          "redirect_shorts"
+        ]
+      },
+      {
+        "id": "no_infinite",
+        "label": "Disable infinite scroll",
+        "members": [
+          "no_infinite_home",
+          "no_infinite_related",
+          "no_infinite_comments",
+          "no_shorts_swipe"
+        ]
+      },
+      {
+        "id": "shelves",
+        "label": "Hide all shelves",
+        "members": [
+          "hide_feed_shelves",
+          "hide_search_shelves"
+        ]
+      },
+      {
+        "id": "counts",
+        "label": "Hide view counts and like counts",
+        "members": [
+          "uncount_views",
+          "uncount_likes"
+        ]
       }
     ]
   }

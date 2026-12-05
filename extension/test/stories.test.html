@@ -44,15 +44,19 @@ globalThis.UTA_ENABLE = globalThis.UTAHarness.install([
     tiers: [], requests: "Asks for a stories list.", paths: [HERE + "$"],
     storiesRow: { endpoint: "/tray/ticked", scope: "#feed3", above: "article",
                   name: "Stories" } },
-  /* The compose tile is data on the row, not a fixture of it: this row asks
-   * for it and `row_always` does not, which is what keeps it off every other
-   * stories row. */
-  { id: "row_compose", op: "ADD", label: "A stories row you can post from",
-    sourced: true, tiers: [], requests: "Asks for a stories list.",
-    paths: [HERE + "$"],
+  /* A plain row, and a compose control that names where its tile belongs.
+   * Two places, so the list is exercised and so a second placement cannot
+   * delete the first. */
+  { id: "row_plain", op: "ADD", label: "A stories row", sourced: true, tiers: [],
+    requests: "Asks for a stories list.", paths: [HERE + "$"],
     storiesRow: { endpoint: "/tray/always", appId: "936619743392459",
-                  scope: "#feed", above: "article", name: "Stories",
-                  compose: true } },
+                  scope: "#feed", above: "article", name: "Stories" } },
+  { id: "tile_two_places", op: "ADD", label: "Create stories from desktop view (beta)",
+    sourced: false, tiers: [], paths: [HERE + "$"],
+    composeTile: { before: ["#nativetray", "[data-uta-stories]"] } },
+  { id: "tile_one_place", op: "ADD", label: "Create stories, one place",
+    sourced: false, tiers: [], paths: [HERE + "$"],
+    composeTile: { before: "#nativetray" } },
   /* One switch, both trays: the CSS takes the site's own tray, and `suppresses`
    * takes the injected row before the behaviour layer can ask for it. */
   { id: "tray_hide", op: "HIDE", label: "Hide the Stories tray", sourced: true,
@@ -759,23 +763,24 @@ globalThis.fetch = (url, opts) => {
    * Asked for 2026-12-04: post a story from the web, from the stories row on
    * Home and Following, in Instagram's own design.
    *
-   * It is a `button` where the accounts are links, because the composer has no
-   * url: it exists only in a window the service worker opens and puts a
-   * User-Agent rule on (measured in tools/uat/story_ua_only.py and
-   * story_header_only.py — a narrow window and the request header, nothing
-   * else). So what can be checked here is that the tile is there when the rule
-   * asks for it, absent when it does not, first in the row where Instagram puts
-   * its own, built from the row's own geometry, and that pressing it asks the
-   * worker exactly once without touching the page.
+   * ONE control names every place the tile belongs. It was a flag inside the
+   * stories row plus a separate control for Home — one capability, two
+   * mechanisms — and once the row joined the Following switch the row's tile
+   * would have ridden on that switch while "Create stories" sat on another.
+   *
+   * The tile is a `button` where the accounts are links, because the composer
+   * has no url: it exists only in a window the service worker opens and puts a
+   * User-Agent rule on (tools/uat/story_ua_only.py, story_header_only.py).
    */
   {
-    document.getElementById("feed").innerHTML =
-      '<article id="composepost">a post</article>';
-    await enable([], 700);
+    const stage = document.getElementById("feed");
+    stage.innerHTML = '<article id="composepost">a post</article>';
     await enable([], 700);
 
-    const row = () => rowOf("row_compose");
-    const tile = () => row() && row().querySelector("[data-uta-story-compose]");
+    const tiles = () => [...document.querySelectorAll("[data-uta-story-compose]")];
+    const rows = () => [...document.querySelectorAll("[data-uta-story-compose-row]")];
+    const nativeTray = () => document.getElementById("nativetray");
+    const injected = () => document.querySelector("[data-uta-stories]");
 
     //: What the tile asks for, recorded instead of sent. The real call goes to
     //: the service worker, which this page does not have.
@@ -787,93 +792,77 @@ globalThis.fetch = (url, opts) => {
     };
 
     try {
-      await enable(["row_compose"], 900);
-      check("compose: the row is there", !!row(), "no row");
-      check("compose: and it carries a compose tile", !!tile(), "no tile");
+      /* ONE PLACE. */
+      await enable(["tile_one_place"], 900);
+      check("compose: a control naming one place draws one tile",
+        tiles().length === 1, `${tiles().length} tiles`);
+      check("compose: and it sits immediately before what it names",
+        rows()[0] && rows()[0].nextElementSibling === nativeTray(),
+        rows()[0] ? String(rows()[0].nextElementSibling &&
+          rows()[0].nextElementSibling.id) : "no row");
+      //: A bare string is accepted as well as a list: a rule file written
+      //: either way should work.
+      check("compose: a bare string works as a one-item list",
+        tiles().length === 1);
 
-      /* FIRST IN THE ROW. Instagram's own "Your story" leads its tray, and a
-       * tile after the accounts would be a different thing in the same
-       * clothes. */
-      const firstItem = row() && row().querySelector("li");
-      check("compose: the tile is the first item, where Instagram puts its own",
-        !!firstItem && !!firstItem.querySelector("[data-uta-story-compose]"),
-        firstItem ? firstItem.textContent.trim().slice(0, 20) : "no item");
-
-      //: The accounts still follow it, so the tile has been ADDED to the tray
-      //: rather than having replaced it.
-      check("compose: the accounts are still in the row after it",
-        items("row_compose").length > 0, `${items("row_compose").length} accounts`);
-
-      /* THE ROW'S OWN GEOMETRY. Every number comes from STORY, so the tile sits
-       * at the same pitch as the faces beside it. Measured, not asserted off
-       * the stylesheet: a tile of the right width in the wrong box would still
-       * break the tray.
-       *
-       * Guarded, because a missing tile must FAIL these rather than throw. The
-       * first version read `tile().getBoundingClientRect()` straight, and with
-       * the tile removed from the product the arm died and the suite reported
-       * nothing at all — which reads as a hang, not as a defect. */
-      const t = tile();
-      if (!t) {
-        for (const name of [
-          "compose: the tile is the size of an account's tile",
-          "compose: and sits on the same baseline as them",
-          "compose: its name is Instagram's wording",
-          "compose: it carries a ring like the rest of the tray",
-          "compose: and a plus, hidden from a screen reader so the button name "
-            + "is read once",
-          "compose: it is a button, since there is nowhere to navigate",
-          "compose: and it names itself for a screen reader",
-          "compose: pressing it asks the worker to open the composer",
-          "compose: and the reader is left on the feed",
-          "compose: and the row is still intact",
-          "compose: a refused ask leaves the tile and the row alone",
-        ]) {
-          check(name, false, "there is no compose tile to measure");
-        }
-      } else {
-      const box = t.getBoundingClientRect();
-      const account = items("row_compose")[0];
-      const abox = account.getBoundingClientRect();
-      check("compose: the tile is the size of an account's tile",
-        Math.round(box.width) === Math.round(abox.width) &&
-          Math.round(box.height) === Math.round(abox.height),
-        `${Math.round(box.width)}x${Math.round(box.height)} against ` +
-          `${Math.round(abox.width)}x${Math.round(abox.height)}`);
-      check("compose: and sits on the same baseline as them",
-        Math.abs(box.top - abox.top) <= 1,
-        `top ${Math.round(box.top)} against ${Math.round(abox.top)}`);
+      const t0 = tiles()[0];
+      check("compose: it is a button, since there is nowhere to navigate",
+        t0.tagName === "BUTTON" && !t0.getAttribute("href"), t0.tagName);
+      check("compose: and it names itself for a screen reader",
+        t0.getAttribute("aria-label") === "Your story", t0.getAttribute("aria-label"));
       check("compose: its name is Instagram's wording",
-        txt(q(t, "[data-uta-story-name]")) === "Your story",
-        txt(q(t, "[data-uta-story-name]")));
+        txt(q(t0, "[data-uta-story-name]")) === "Your story",
+        txt(q(t0, "[data-uta-story-name]")));
       check("compose: it carries a ring like the rest of the tray",
-        !!q(t, "[data-uta-story-ring]"), "no ring");
+        !!q(t0, "[data-uta-story-ring]"), "no ring");
       check("compose: and a plus, hidden from a screen reader so the button "
         + "name is read once",
-        !!q(t, "[data-uta-story-compose-glyph]") &&
-          attr(q(t, "[data-uta-story-compose-glyph]"), "aria-hidden") === "true",
-        attr(q(t, "[data-uta-story-compose-glyph]") || t, "aria-hidden"));
-      //: A button, not a link: there is no url that would do this.
-      check("compose: it is a button, since there is nowhere to navigate",
-        t.tagName === "BUTTON" && !t.getAttribute("href"), t.tagName);
-      check("compose: and it names itself for a screen reader",
-        t.getAttribute("aria-label") === "Your story", t.getAttribute("aria-label"));
+        !!q(t0, "[data-uta-story-compose-glyph]") &&
+          attr(q(t0, "[data-uta-story-compose-glyph]"), "aria-hidden") === "true",
+        attr(q(t0, "[data-uta-story-compose-glyph]") || t0, "aria-hidden"));
+      /* THE ROW'S OWN GEOMETRY, so it sits at the same pitch as the faces it
+       * stands beside. Measured, not read off the stylesheet. */
+      const box = t0.getBoundingClientRect();
+      check("compose: the tile is a tray tile's size",
+        Math.round(box.width) === 90 && Math.round(box.height) === 102,
+        `${Math.round(box.width)}x${Math.round(box.height)}`);
+
+      /* TWO PLACES, TWO TILES, and neither pass deletes the other. A single
+       * mark per rule did exactly that: the second placement removed the
+       * first on every pass. */
+      await enable(["row_plain", "tile_two_places"], 1100);
+      check("compose: a control naming two places draws two tiles",
+        tiles().length === 2, `${tiles().length} tiles`);
+      check("compose: one before the native tray and one before the injected row",
+        rows().some((r) => r.nextElementSibling === nativeTray()) &&
+          rows().some((r) => r.nextElementSibling === injected()),
+        rows().map((r) => String(r.nextElementSibling &&
+          (r.nextElementSibling.id || r.nextElementSibling.tagName))).join(","));
+      //: And they stay. A later pass must not take one away.
+      await sleep(900);
+      check("compose: both survive a later pass",
+        tiles().length === 2, `${tiles().length} tiles after settling`);
+
+      /* THE ROW ITSELF NO LONGER DRAWS ONE. The accounts are the row's job. */
+      check("compose: the injected row carries no tile of its own",
+        !!injected() && !injected().querySelector("[data-uta-story-compose]"),
+        "the row drew a tile, which is the mechanism that was removed");
+      check("compose: and the accounts are still in it",
+        items("row_plain").length > 0, `${items("row_plain").length} accounts`);
 
       /* PRESSING IT PICKS A PHOTO FIRST, THEN ASKS.
        *
        * Chrome refuses a file picker to a script — measured, `showPicker()`
        * raises NotAllowedError with `navigator.userActivation.isActive ===
-       * false` — so the photo has to be chosen in the feed, under the reader's
-       * own press, and the window opens afterwards carrying it. Here the
-       * picker is answered with a generated image, which is what a reader
-       * choosing one looks like from the code's side.
+       * false` — so the photo is chosen in the feed under the reader's own
+       * press, and the window opens afterwards carrying it. Here the picker is
+       * answered with a generated image.
        */
       const realInputClick = HTMLInputElement.prototype.click;
       let pickerOpened = 0;
       HTMLInputElement.prototype.click = function () {
         if (this.type !== "file") return realInputClick.apply(this, arguments);
         pickerOpened++;
-        //: Answered asynchronously, the way a real picker does.
         setTimeout(async () => {
           const c = document.createElement("canvas");
           c.width = 8; c.height = 8;
@@ -889,7 +878,7 @@ globalThis.fetch = (url, opts) => {
       const wasHere = location.href;
       asked.length = 0;
       try {
-        t.click();
+        tiles()[0].click();
         await sleep(700);
       } finally {
         HTMLInputElement.prototype.click = realInputClick;
@@ -899,35 +888,27 @@ globalThis.fetch = (url, opts) => {
       check("compose: pressing it asks the worker to open the composer",
         asked.length === 1 && asked[0] && asked[0].type === "open-story-composer",
         JSON.stringify(asked.map((a) => a && a.type)));
-      /* AND THE PHOTO GOES WITH IT. Without this the window would open on a
-       * feed and the reader would have to find the composer themselves, which
-       * is the thing this replaced. */
       check("compose: and the chosen photo is carried to the worker",
         !!(asked[0] && asked[0].photo && asked[0].photo.b64 &&
            asked[0].photo.type === "image/png" &&
            asked[0].photo.name === "chosen.png"),
         JSON.stringify(asked[0] && asked[0].photo
-          ? { name: asked[0].photo.name, type: asked[0].photo.type,
-              bytes: (asked[0].photo.b64 || "").length }
+          ? { name: asked[0].photo.name, bytes: (asked[0].photo.b64 || "").length }
           : null));
       check("compose: and the reader is left on the feed",
         location.href === wasHere, location.href);
-      check("compose: and the row is still intact",
-        !!tile() && items("row_compose").length > 0, "the row was torn down");
 
-      /* A CANCELLED PICKER OPENS NOTHING. A window the reader backed out of
-       * is worse than no window, and the promise also has to be released or
-       * the tile stops responding to a second press. */
+      /* A CANCELLED PICKER OPENS NOTHING. A window the reader backed out of is
+       * worse than no window. */
       {
         const realClick2 = HTMLInputElement.prototype.click;
         HTMLInputElement.prototype.click = function () {
           if (this.type !== "file") return realClick2.apply(this, arguments);
-          //: Cancelled: Chrome fires `cancel` and leaves `files` empty.
           setTimeout(() => this.dispatchEvent(new Event("cancel")), 0);
         };
         asked.length = 0;
         try {
-          t.click();
+          tiles()[0].click();
           await sleep(700);
         } finally {
           HTMLInputElement.prototype.click = realClick2;
@@ -936,29 +917,26 @@ globalThis.fetch = (url, opts) => {
           asked.length === 0, JSON.stringify(asked.map((a) => a && a.type)));
       }
 
-      /* A REFUSED ASK MUST NOT BREAK THE ROW. The worker may be starting, or
-       * the permission may have been declined; the feed is not the place that
-       * finds out. */
+      /* A REFUSED ASK MUST NOT BREAK THE PAGE. */
       chrome.runtime.sendMessage = () => Promise.reject(new Error("no worker"));
-      t.click();
-      await sleep(300);
-      check("compose: a refused ask leaves the tile and the row alone",
-        !!tile() && items("row_compose").length > 0, "the row broke");
-      }
+      tiles()[0].click();
+      await sleep(400);
+      check("compose: a refused ask leaves the tiles alone",
+        tiles().length === 2, `${tiles().length} tiles`);
     } finally {
       chrome.runtime.sendMessage = realSend;
     }
 
-    /* AND IT IS OPT-IN DATA, NOT A FIXTURE OF THE ROW. A row whose rule does
-     * not ask for compose has no tile, which is what keeps this off every other
-     * stories row. */
-    await enable(["row_always"], 900);
-    check("compose: a row that does not ask for it has no tile",
-      !!rowOf("row_always") &&
-        !rowOf("row_always").querySelector("[data-uta-story-compose]"),
-      "a row got a tile it never asked for");
+    /* AND IT IS OPT-IN. A row on its own draws no tile, which is what keeps
+     * this off every other stories row. */
+    await enable(["row_plain"], 900);
+    check("compose: a row with no compose control has no tile",
+      !!rowOf("row_plain") && tiles().length === 0,
+      `${tiles().length} tiles with only the row on`);
 
     await enable([], 700);
+    check("compose: turning it off takes its rows away",
+      rows().length === 0, `${rows().length} rows left`);
   }
 
   const verdict = failures.length === 0 ? "PASS" : "FAIL";

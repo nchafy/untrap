@@ -1492,7 +1492,7 @@ function soleWrapper(el, kinSelector, maxDepth = 6, root = undefined) {
 /** Controls needing JavaScript on this page, grouped by what the behaviour layer must do. */
 function behavioursFor(pack, enabled, pathname) {
   const out = { redirects: [], hostRedirects: [], blockScroll: [], stopAutoplay: [],
-                stopAutoplayNext: false, textHides: [], paginations: [], ancestorHides: [],
+                textHides: [], paginations: [], ancestorHides: [],
                 labelCuts: [], storiesRows: [], blockHops: [], composeTiles: [] };
   if (!pack || !Array.isArray(pack.controls)) return out;
 
@@ -1556,7 +1556,6 @@ function behavioursFor(pack, enabled, pathname) {
         out.stopAutoplay.push({ id: control.id, within });
       }
     }
-    if (control.stopAutoplayNext) out.stopAutoplayNext = true;
     /* Where a media tile must not carry the reader.
      *
      * Measured on the Following feed 2026-12-04 with
@@ -1578,12 +1577,20 @@ function behavioursFor(pack, enabled, pathname) {
      * there — `div[data-pagelet='story_tray']`, measured at 630x124 with a
      * single `ul` of 13 `li` — and the injected row deliberately does not
      * appear beside it. */
+    /* Every place the tile belongs, as a list.
+     *
+     * It used to be one selector here plus a `compose` flag inside the stories
+     * row, which is one capability behind two mechanisms — and once the row
+     * joined the Following switch, two different switches. A string is still
+     * accepted, because a rule file written either way should work. */
     if (control.composeTile && control.composeTile.before) {
-      out.composeTiles.push({
-        id: control.id,
-        paths: control.paths,
-        before: control.composeTile.before,
-      });
+      const before = (Array.isArray(control.composeTile.before)
+        ? control.composeTile.before
+        : [control.composeTile.before]
+      ).filter((s) => typeof s === "string" && s);
+      if (before.length) {
+        out.composeTiles.push({ id: control.id, paths: control.paths, before });
+      }
     }
     if (Array.isArray(control.blockHop) && control.blockHop.length) {
       const into = control.blockHop.filter((p) => typeof p === "string" && p);
@@ -1650,11 +1657,104 @@ function appForHost(packs, hostname) {
  * from; and a preset is a set of ticks, so a control nobody can tick is not a
  * preset's business.
  */
+
+/**
+ * The controls a pack asks to be shown as one switch.
+ *
+ * A pack may declare `groups: [{ id, label, members: [controlId, ...] }]`.
+ * Membership lives on the group rather than on each control, so the whole of
+ * one switch can be read in one place — a group whose members are scattered
+ * across twenty control definitions is a switch nobody can audit.
+ *
+ * Returns only groups whose members all exist, because a group naming a control
+ * that has been deleted would render a switch that toggles nothing.
+ */
+function groupsFor(pack) {
+  if (!pack || !Array.isArray(pack.groups)) return [];
+  const byId = new Map((pack.controls || []).map((c) => [c.id, c]));
+  const out = [];
+  for (const g of pack.groups) {
+    if (!g || typeof g.id !== "string" || typeof g.label !== "string") continue;
+    const members = (Array.isArray(g.members) ? g.members : []).filter((id) =>
+      byId.has(id)
+    );
+    if (!members.length) continue;
+    out.push({ id: g.id, label: g.label, members });
+  }
+  return out;
+}
+
+/**
+ * What the interface should draw, in order, each control exactly once.
+ *
+ * A group takes the position of its FIRST member, so the order a pack lists its
+ * controls in is the order a reader meets them — a group that jumped to the top
+ * would reshuffle a list somebody arranged on purpose.
+ */
+function uiRows(pack) {
+  const groups = groupsFor(pack);
+  const owner = new Map();
+  for (const g of groups) for (const id of g.members) owner.set(id, g);
+  const rows = [];
+  const drawn = new Set();
+  for (const control of pack && pack.controls ? pack.controls : []) {
+    const g = owner.get(control.id);
+    if (!g) {
+      rows.push({ kind: "control", control });
+      continue;
+    }
+    if (drawn.has(g.id)) continue;
+    drawn.add(g.id);
+    rows.push({
+      kind: "group",
+      group: g,
+      controls: g.members.map((id) => pack.controls.find((c) => c.id === id)),
+    });
+  }
+  return rows;
+}
+
+/**
+ * Is this group on?
+ *
+ * ANY member, not all. A reader whose settings have one member on and the rest
+ * off — an upgrade from before the group existed, or a preset that covered part
+ * of it — must not be shown a switch that says off while something is applying
+ * to the page in front of them. Turning the switch on then brings the rest up
+ * to it.
+ */
+function groupOn(group, enabled) {
+  const on = enabled || {};
+  return (group.members || []).some((id) => on[id] === true);
+}
+
+/** Every member set the same way, which is what one switch means. */
+function setGroup(group, enabled, on) {
+  const out = { ...(enabled || {}) };
+  for (const id of group.members || []) out[id] = !!on;
+  return out;
+}
+
 function presetState(pack, tier) {
   const state = {};
   for (const control of pack.controls) {
     if (!isToggleable(control)) continue;
     state[control.id] = tier && tier !== "none" ? (control.tiers || []).includes(tier) : false;
+  }
+  /* A group is all of it or none of it.
+   *
+   * Tiers are declared per control, so a preset naming some members of a group
+   * and not others would leave one switch reading on with part of it off — and
+   * the reader has no row to see the difference on. Whichever way the members
+   * lean, the whole group follows.
+   */
+  for (const group of groupsFor(pack)) {
+    const members = group.members.filter((id) =>
+      isToggleable((pack.controls || []).find((c) => c.id === id) || {})
+    );
+    if (!members.length) continue;
+    const any = members.some((id) => state[id]);
+    for (const id of members) state[id] = any;
   }
   return state;
 }
@@ -1716,5 +1816,9 @@ const UTAEngine = {
   resolveRedirect,
   appForHost,
   presetState,
+  groupsFor,
+  uiRows,
+  groupOn,
+  setGroup,
 };
 if (typeof globalThis !== "undefined") globalThis.UTAEngine = UTAEngine;

@@ -248,3 +248,11 @@ They are worth knowing before adding a case.
   and a samesite — not values. `sessionid`, which is the actual auth cookie,
   appears zero times. Read the context before reporting an exposure, and before
   reporting its absence.
+- **Two placements sharing one mark freeze the page, and a frozen page reports
+  nothing.** The compose tile is placed before each element its rule names. With
+  one mark per rule rather than per place, the second placement finds the
+  first's mark, removes it, inserts its own, the MutationObserver fires on that,
+  and the two alternate for ever: the content-script suite stopped answering and
+  the CDP socket timed out, which reads as a harness fault rather than a product
+  defect. A placement keyed on anything coarser than the thing being placed MUST
+  be checked with more than one of them present.

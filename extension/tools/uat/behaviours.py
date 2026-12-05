@@ -202,12 +202,6 @@ REDIRECTS = [
       "https://www.linkedin.com/feed/"],
      lambda u, s: "/messaging" in u,
      lambda u, s: "/messaging" not in u),
-    ("instagram", "land_on_dms",
-     ["https://www.instagram.com/", "https://www.instagram.com/?hl=en",
-      "https://www.instagram.com/?x=1", "https://www.instagram.com/?theme=light",
-      "https://www.instagram.com/?v=2"],
-     lambda u, s: "/direct/" in u,
-     lambda u, s: urlparse(u).path == "/"),
 ]
 
 

@@ -53,7 +53,7 @@ for (const pack of packs) {
     check(`${pack.app}/${c.id}: declares sourced`, typeof c.sourced === "boolean");
     check(`${pack.app}/${c.id}: tiers is an array`, Array.isArray(c.tiers));
     const actionable = c.selectors?.length || c.nth || c.redirect || c.hostRedirect ||
-      c.blockScroll || c.stopAutoplay || c.stopAutoplayNext || c.textHide ||
+      c.blockScroll || c.stopAutoplay || c.textHide ||
       c.pagination || c.ancestorHide || c.labelCut || c.storiesRow ||
       c.blockHop || c.composeTile;
     check(`${pack.app}/${c.id}: does something`, !!actionable);
@@ -156,7 +156,7 @@ check(
 
 /* ---------- behaviours ---------- */
 
-const b = E.behavioursFor(yt, { redirect_shorts: true, no_shorts_swipe: true, no_autoplay: true }, "/shorts/abc12");
+const b = E.behavioursFor(yt, { redirect_shorts: true, no_shorts_swipe: true }, "/shorts/abc12");
 check("REDIRECT collected", b.redirects.length === 1);
 /* The swipe guard carries its own scope, because the listener it installs
  * swallows keys — the space bar among them — and outlives the navigation away
@@ -172,10 +172,14 @@ check("the scope can re-answer which screen the reader is on",
   E.controlApplies(b.blockScroll[0], "/shorts/abc12") && !E.controlApplies(b.blockScroll[0], "/watch"));
 check("blockScroll collects nothing off-path",
   E.behavioursFor(yt, { no_shorts_swipe: true }, "/watch").blockScroll.length === 0);
-check("autoplay not collected off-path", b.stopAutoplayNext === false, "no_autoplay is /watch only");
-
-const bw = E.behavioursFor(yt, { no_autoplay: true }, "/watch");
-check("autoplay collected on /watch", bw.stopAutoplayNext === true);
+/* `no_autoplay` was YouTube's, and it is gone: YouTube offers the same switch
+ * itself. It was the only declarer of `stopAutoplayNext` in any pack, so that
+ * mechanism went with it. `stopAutoplay`, which pauses media and which
+ * Instagram, LinkedIn and Reddit all use, is a different thing and stays. */
+check("no pack still declares the retired autoplay-next mechanism",
+  packs.every((p) => p.controls.every((c) => !c.stopAutoplayNext)));
+check("and the engine no longer reports it",
+  !("stopAutoplayNext" in E.behavioursFor(yt, {}, "/watch")));
 
 /* ---------- text matching ----------
  * For surfaces whose only marker is their wording. The head-slice limit is the
@@ -582,18 +586,42 @@ for (const pack of packs) {
   }
 }
 
-/* no preset may enable a control and the thing that makes it pointless — a
-   preset that both hides a surface and paginates it is a contradiction, and it
-   reads to the user as the extension having broken the page */
+/* No preset may enable a SWITCH and the switch that makes the whole of it
+   pointless — one that both hides a surface and paginates it is a
+   contradiction, and it reads to the user as the extension having broken the
+   page.
+
+   Switch, not control, because grouping changed what a reader can express.
+   "Disable infinite scroll" is one switch over four surfaces, so nobody can
+   paginate the related column alone, and a preset wanting pagination anywhere
+   takes it everywhere — including on a surface the same preset hides, where the
+   pager row is inside the hidden container and nothing visible breaks.
+
+   A conflict therefore binds only when it is total: every member of one switch
+   conflicting with every member of the other. A partial overlap is allowed. */
 for (const pack of packs) {
   const byId = Object.fromEntries(pack.controls.map((c) => [c.id, c]));
+  //: Which switch each control belongs to, and what that switch covers.
+  const switchOf = new Map();
+  for (const g of E.groupsFor(pack)) {
+    for (const id of g.members) switchOf.set(id, { id: g.id, members: g.members });
+  }
+  const asSwitch = (id) => switchOf.get(id) || { id, members: [id] };
+  const totalConflict = (a, b) =>
+    a.members.every((x) =>
+      b.members.every((y) => (byId[x]?.conflictsWith || []).includes(y))
+    );
   for (const [, tier] of TIER_NAMES.map((t) => [t, t])) {
     const on = E.presetState(pack, tier);
     for (const c of pack.controls) {
       if (!on[c.id]) continue;
       for (const other of c.conflictsWith || []) {
-        check(`${pack.app}/${tier}: ${c.id} and ${other} are not both on`,
-          !on[other], "one makes the other pointless");
+        const mine = asSwitch(c.id);
+        const theirs = asSwitch(other);
+        if (mine.id === theirs.id) continue; // the same switch
+        if (!totalConflict(mine, theirs)) continue; // only part of it is moot
+        check(`${pack.app}/${tier}: ${mine.id} and ${theirs.id} are not both on`,
+          !on[other], "one makes the whole of the other pointless");
       }
       for (const other of c.conflictsWith || []) {
         check(`${pack.app}/${c.id}: ${other} exists`, !!byId[other], "declared conflict is not a real control");
@@ -775,13 +803,16 @@ check("a loose source matching its own destination is a no-op",
 /* A rule anchored at the end of a path must not fall silent the moment the
  * site hangs a parameter off it: Instagram's home feed is `^/$` and arrives as
  * `/?hl=en` often enough. */
-const toInbox = [byApp.instagram.controls.find((c) => c.id === "land_on_dms").redirect];
+/* A shipped redirect, not a literal, so an edit to the rule file can break
+ * these. It was `land_on_dms` until that control was stripped; `land_on_following`
+ * is anchored at `^/$` the same way. */
+const toFollowing = [byApp.instagram.controls.find((c) => c.id === "land_on_following").redirect];
 check("a path-anchored redirect still fires with a query present",
-  E.resolveRedirect(toInbox, "/?hl=en") === "/direct/inbox/");
+  E.resolveRedirect(toFollowing, "/?hl=en") === "/?variant=following");
 check("a path-anchored redirect still fires on the bare path",
-  E.resolveRedirect(toInbox, "/") === "/direct/inbox/");
+  E.resolveRedirect(toFollowing, "/") === "/?variant=following");
 check("a path-anchored redirect leaves other paths alone",
-  E.resolveRedirect(toInbox, "/direct/inbox/") === null);
+  E.resolveRedirect(toFollowing, "/explore/") === null);
 check("a redirect can match on the query",
   E.resolveRedirect([{ from: "variant=explore", to: "/?variant=following" }], "/?variant=explore") ===
     "/?variant=following");
@@ -1456,6 +1487,138 @@ check("a path redirect still fires when a query rides along",
     })());
 }
 
+/* ---------- one switch may drive several controls ----------
+ *
+ * The options page drew a row per control, so the interface was as long as the
+ * rule file. The packs now say which controls read as one decision — four of
+ * YouTube's limit infinite scroll, on four surfaces, each with its own measured
+ * page size — and the interface asks for that.
+ *
+ * The rules are NOT merged. Each keeps the selectors and the evidence measured
+ * for its own surface; only the presentation is one switch.
+ */
+{
+  //: What a reader meets, per app. Asserted because it is the thing that was
+  //: asked for, and because a control falling out of every row would be
+  //: invisible otherwise.
+  const WANTED = { youtube: 17, instagram: 16, linkedin: 13 };
+  for (const [app, n] of Object.entries(WANTED)) {
+    const pack = byApp[app];
+    const rows = E.uiRows(pack);
+    check(`${app}: the options page shows ${n} switches`,
+      rows.length === n, `${rows.length}`);
+    /* EVERY CONTROL REACHABLE, EXACTLY ONCE. A control in no row cannot be
+     * switched on at all, and one in two rows would answer to two switches. */
+    const seen = rows.flatMap((r) =>
+      r.kind === "group" ? r.group.members : [r.control.id]);
+    check(`${app}: every control sits in exactly one switch`,
+      seen.length === pack.controls.length &&
+        new Set(seen).size === seen.length &&
+        pack.controls.every((c) => seen.includes(c.id)),
+      `${seen.length} slots for ${pack.controls.length} controls`);
+    //: A group's label is the reader's only description of what it does, so it
+    //: cannot be blank.
+    for (const g of E.groupsFor(pack)) {
+      check(`${app}/${g.id}: the switch has a label`,
+        typeof g.label === "string" && g.label.trim().length > 0, g.label);
+      check(`${app}/${g.id}: it drives more than one control`,
+        g.members.length > 1, JSON.stringify(g.members));
+    }
+  }
+
+  /* A GROUP READS ON WHEN ANY MEMBER IS ON. A reader upgrading from before the
+   * group existed may have one member on and the rest off; a switch reading
+   * off while something applies to the page would be a lie. */
+  const yt = byApp.youtube;
+  const infinite = E.groupsFor(yt).find((g) => g.id === "no_infinite");
+  check("a group with no member on reads off", !E.groupOn(infinite, {}));
+  check("a group with one member on reads on",
+    E.groupOn(infinite, { no_infinite_comments: true }));
+  check("a group with every member on reads on",
+    E.groupOn(infinite, E.setGroup(infinite, {}, true)));
+  check("and a member stored false does not make it read on",
+    !E.groupOn(infinite, { no_infinite_comments: false }));
+
+  /* TURNING IT ON BRINGS THE REST UP TO IT. */
+  const half = { no_infinite_comments: true };
+  const all = E.setGroup(infinite, half, true);
+  check("turning a group on switches every member on",
+    infinite.members.every((id) => all[id] === true), JSON.stringify(all));
+  const none = E.setGroup(infinite, all, false);
+  check("turning it off switches every member off",
+    infinite.members.every((id) => none[id] === false), JSON.stringify(none));
+  check("and it leaves other controls alone",
+    E.setGroup(infinite, { hide_comments: true }, true).hide_comments === true);
+
+  /* A GROUP NAMING A CONTROL THAT DOES NOT EXIST IS NOT A SWITCH. It would
+   * render a row that toggles nothing. */
+  const bogus = { app: "x", controls: [{ id: "real", op: "HIDE", label: "", sourced: false, tiers: [] }],
+                  groups: [{ id: "g", label: "G", members: ["gone"] }] };
+  check("a group whose members are all missing is dropped",
+    E.groupsFor(bogus).length === 0, JSON.stringify(E.groupsFor(bogus)));
+  const partly = { ...bogus,
+                   groups: [{ id: "g", label: "G", members: ["real", "gone"] }] };
+  check("and a group keeps only the members that exist",
+    JSON.stringify(E.groupsFor(partly)[0].members) === '["real"]',
+    JSON.stringify(E.groupsFor(partly)));
+  for (const [what, groups] of [
+    ["no label", [{ id: "g", members: ["real"] }]],
+    ["no id", [{ label: "G", members: ["real"] }]],
+    ["no members", [{ id: "g", label: "G" }]],
+    ["not a list", [{ id: "g", label: "G", members: "real" }]],
+  ]) {
+    check(`a group with ${what} is dropped`,
+      E.groupsFor({ ...bogus, groups }).length === 0,
+      JSON.stringify(E.groupsFor({ ...bogus, groups })));
+  }
+
+  /* A PRESET SETS A WHOLE SWITCH, even where the rule file disagrees with
+   * itself.
+   *
+   * Tiers are declared per control. The shipped packs give every member of a
+   * switch the same tiers, so the packs alone cannot exercise this — removing
+   * the normalisation left the suite green. A pack that disagrees can:
+   * `presetState` has to make the switch uniform anyway, because the reader has
+   * one row and no way to see a half-applied one. */
+  {
+    const mixed = {
+      app: "x",
+      controls: [
+        { id: "a", op: "HIDE", label: "", sourced: false, tiers: ["strict"], selectors: ["#a"] },
+        { id: "b", op: "HIDE", label: "", sourced: false, tiers: [], selectors: ["#b"] },
+      ],
+      groups: [{ id: "g", label: "G", members: ["a", "b"] }],
+    };
+    const state = E.presetState(mixed, "strict");
+    check("a preset makes a switch uniform even when its members disagree",
+      state.a === true && state.b === true, JSON.stringify(state));
+    check("and leaves it alone when no member is in the tier",
+      (() => {
+        const s = E.presetState(mixed, "light");
+        return s.a === false && s.b === false;
+      })(), JSON.stringify(E.presetState(mixed, "light")));
+  }
+
+  /* A PRESET SETS A WHOLE SWITCH. Tiers are declared per control, so a preset
+   * naming some members and not others would leave one switch reading on with
+   * part of it off — and no row to see the difference on. */
+  for (const app of Object.keys(WANTED)) {
+    const pack = byApp[app];
+    for (const tier of [...TIER_NAMES, "none"]) {
+      const state = E.presetState(pack, tier);
+      for (const g of E.groupsFor(pack)) {
+        const members = g.members.filter((id) =>
+          E.isToggleable(pack.controls.find((c) => c.id === id)));
+        if (!members.length) continue;
+        const values = new Set(members.map((id) => state[id]));
+        check(`${app}/${tier}: the ${g.id} switch is all of it or none of it`,
+          values.size === 1,
+          members.map((id) => `${id}=${state[id]}`).join(" "));
+      }
+    }
+  }
+}
+
 /* ---------- view identity ---------- */
 
 {
@@ -1773,15 +1936,17 @@ check("query gate: a rule with no query is unconstrained",
   check("it is additive, not one of the six", control.op === "ADD", control.op);
   check("it is in no preset", Array.isArray(control.tiers) && control.tiers.length === 0,
     JSON.stringify(control.tiers));
-  /* It ships on, so what a preset must not do has changed: not "leave it off"
-   * — that is no longer true of any state — but "say nothing about it". A
-   * preset writing `false` for a control that is running would make the stored
-   * settings a reader reads disagree with the page they are looking at. */
+  /* It has an ordinary switch again, so a preset must say the plain thing: off.
+   * It shipped on for a while, and then the check here was that a preset said
+   * NOTHING about it — writing `false` for a control that was running would
+   * have made the stored settings disagree with the page. Now the stronger
+   * claim holds: every preset, and the cleared state, leaves it off, so
+   * choosing a preset never agrees to a request on the reader's behalf. */
   for (const tier of [...TIER_NAMES, "none"]) {
     const state = E.presetState(byApp.instagram, tier);
-    check(`the ${tier} preset does not claim the networked control`,
-      !(control.id in state),
-      `presetState wrote ${JSON.stringify(state[control.id])} for a control with no switch`);
+    check(`the ${tier} preset leaves the networked control off`,
+      state[control.id] === false,
+      `presetState wrote ${JSON.stringify(state[control.id])}`);
   }
   check("it says in the options page that it makes a request",
     typeof control.requests === "string" && /request/i.test(control.requests),
@@ -1854,15 +2019,20 @@ check("query gate: a rule with no query is unconstrained",
     !("always" in E.presetState(pack, "none")) && "ticked" in E.presetState(pack, "none"),
     JSON.stringify(E.presetState(pack, "none")));
 
-  // The real pack, with the reader's settings untouched: defaults.
+  /* The real pack, with the reader's settings untouched. Nothing at all now:
+   * the stories row used to ship on, and joining the Following switch gave it
+   * an ordinary one, which is what the product line asks of everything else. */
   const bDefault = E.behavioursFor(byApp.instagram, {}, "/");
-  check("the stories row runs on the Following feed with nothing switched on",
-    bDefault.storiesRows.length === 1 &&
-      bDefault.storiesRows[0].id === "stories_row_following",
+  check("a default install draws no stories row",
+    bDefault.storiesRows.length === 0,
     JSON.stringify(bDefault.storiesRows.map((r) => r.id)));
-  check("and it is the only control that does",
+  check("and changes nothing the site sent",
     E.compileCss(byApp.instagram, {}, "/", {}) === "",
     "a default install must still change nothing the site sent");
+  check("no control in the pack ships on without a switch",
+    byApp.instagram.controls.every((c) => E.isToggleable(c)),
+    byApp.instagram.controls.filter((c) => !E.isToggleable(c))
+      .map((c) => c.id).join(","));
 }
 
 /* ---------- one switch, both trays ----------
@@ -1885,8 +2055,15 @@ check("query gate: a rule with no query is unconstrained",
     E.suppressedIds(byApp.instagram, on, "/").has("stories_row_following"));
   check("with the hide off, nothing is suppressed",
     E.suppressedIds(byApp.instagram, {}, "/").size === 0);
-  check("the row is back the moment the hide goes",
-    E.behavioursFor(byApp.instagram, {}, "/").storiesRows.length === 1);
+  check("the row comes up with its own switch",
+    E.behavioursFor(byApp.instagram, { stories_row_following: true }, "/")
+      .storiesRows.length === 1);
+  /* AND THE HIDE STILL WINS. A reader who switched the row on and then hid
+   * stories must not keep paying for the tray request. */
+  check("hiding the tray still takes the row, switch and all",
+    E.behavioursFor(byApp.instagram,
+      { stories_row_following: true, hide_stories_tray: true }, "/")
+      .storiesRows.length === 0);
   /* The suppressor's own scope still decides. Off the home path it fires on
    * nothing, so it must not reach across and switch off a row elsewhere. */
   check("a suppressor that does not apply here suppresses nothing",
@@ -1894,14 +2071,21 @@ check("query gate: a rule with no query is unconstrained",
   check("exactly one control declares an off switch for the row",
     byApp.instagram.controls.filter((c) => (c.suppresses || [])
       .includes("stories_row_following")).map((c) => c.id).join(",") === "hide_stories_tray");
-  check("the row carries no switch of its own",
-    !E.isToggleable(byApp.instagram.controls.find((c) => c.id === "stories_row_following")));
-  /* A reader who had ticked it off under the old build must not be left with a
-   * row that cannot come back, and must not be able to half-switch it either. */
-  check("a stale stored false does not switch the row off",
-    E.behavioursFor(byApp.instagram, { stories_row_following: false }, "/")
-      .storiesRows.length === 1,
-    "the only off switch is hide_stories_tray");
+  check("the row carries an ordinary switch",
+    E.isToggleable(byApp.instagram.controls.find((c) => c.id === "stories_row_following")));
+  /* AND IT IS THE SAME SWITCH AS THE REDIRECT. Redirected to Following,
+   * Instagram sends no stories tray, so the extension draws one: one decision,
+   * one switch. */
+  check("the row and the Following redirect are one switch",
+    (E.groupsFor(byApp.instagram).find((g) => g.id === "following") || {})
+      .members.join(",") === "land_on_following,stories_row_following",
+    JSON.stringify(E.groupsFor(byApp.instagram).map((g) => g.id)));
+  //: And no preset switches it on, because it is the one control here that
+  //: asks a site for anything.
+  check("no preset switches the request on",
+    ["light", "standard", "strict"].every(
+      (t) => E.presetState(byApp.instagram, t).stories_row_following === false),
+    "a reader choosing a preset has not agreed to a request");
 }
 
 /* ---------- the face, and where it may come from ----------

@@ -67,15 +67,50 @@
         off.length ? ` Turn it off with “${off.join("”, “")}”.` : ""
       }</span>`;
     };
-    $("controls").innerHTML = pack.controls
-      .map(
-        (c) => `<li><label>
-          ${toggle(c)}
-          <span class="nm"><span class="op" data-op="${c.op}">${c.op}</span> ${c.label}</span>
-          ${always(c)}
-          ${requests(c)}
-        </label></li>`
-      )
+    /* One row per SWITCH. Several controls can be one decision to a reader —
+     * four of YouTube's limit infinite scroll, on four surfaces, each with its
+     * own measured page size — and the packs name those. The rules stay
+     * separate, because each carries selectors and evidence measured for its
+     * own surface. */
+    const row = (toggleHtml, ops, label, notes) => `<li><label>
+          ${toggleHtml}
+          <span class="nm">${ops} ${label}</span>
+          ${notes}
+        </label></li>`;
+    const opBadge = (op) => `<span class="op" data-op="${op}">${op}</span>`;
+
+    $("controls").innerHTML = E.uiRows(pack)
+      .map((r) => {
+        if (r.kind === "control") {
+          const c = r.control;
+          return row(toggle(c), opBadge(c.op), c.label, always(c) + requests(c));
+        }
+        const g = r.group;
+        /* Checked when ANY member is on. A reader upgrading from before the
+         * group existed, or a preset that covered part of it, must never be
+         * shown a switch reading off while something is applying to the page
+         * in front of them. */
+        const on = E.groupOn(g, enabled);
+        /* Every operator behind the switch, each once, in the members' order.
+         * A group can span kinds — hiding Shorts also redirects one you follow
+         * from elsewhere — and the reader is told that rather than shown one
+         * badge that covers half of it. */
+        const ops = [...new Set(r.controls.map((c) => c.op))]
+          .map(opBadge)
+          //: Spaced, or two badges read as one word: LIMITDISABLE.
+          .join(" ");
+        /* The members' own notes, kept. A request a control makes has to be
+         * disclosed where the reader decides, and folding it into a group is
+         * not a reason to drop it. */
+        const notes = r.controls.map((c) => requests(c)).join("") +
+          r.controls.filter((c) => !E.isToggleable(c)).map(always).join("");
+        return row(
+          `<input type="checkbox" data-group="${g.id}" ${on ? "checked" : ""}>`,
+          ops,
+          g.label,
+          notes
+        );
+      })
       .join("");
   }
 
@@ -555,9 +590,25 @@
   });
 
   $("controls").addEventListener("change", (e) => {
+    settings.enabled[currentApp] = settings.enabled[currentApp] || {};
+    const groupId = e.target.dataset.group;
+    if (groupId) {
+      const pack = packFor(currentApp);
+      const group = E.groupsFor(pack).find((g) => g.id === groupId);
+      if (!group) return;
+      //: Every member the same way, which is what one switch means.
+      settings.enabled[currentApp] = E.setGroup(
+        group, settings.enabled[currentApp], e.target.checked
+      );
+      persist();
+      /* Redrawn because the switch may not now read the way it was just
+       * clicked: a group reads on when ANY member is on, and a suppressed
+       * member can leave it saying something else. */
+      renderControls();
+      return;
+    }
     const id = e.target.dataset.id;
     if (!id) return;
-    settings.enabled[currentApp] = settings.enabled[currentApp] || {};
     settings.enabled[currentApp][id] = e.target.checked;
     persist();
   });

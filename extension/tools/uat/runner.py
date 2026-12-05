@@ -245,8 +245,6 @@ def spec_for(control):
         kinds.append("hostRedirect")
     if control.get("stopAutoplay"):
         kinds.append("stopAutoplay")
-    if control.get("stopAutoplayNext"):
-        kinds.append("stopAutoplayNext")
 
     spec = {"id": control["id"], "op": control["op"], "kinds": kinds,
             "selectors": control.get("selectors") or []}

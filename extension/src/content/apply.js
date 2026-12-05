@@ -552,16 +552,6 @@
   }
 
   /** YouTube keeps its own autoplay flag in the player; untick it rather than fight it. */
-  function stopAutoplayNext() {
-    const click = () => {
-      const toggle = document.querySelector(".ytp-autonav-toggle-button[aria-checked='true']");
-      if (toggle) toggle.click();
-    };
-    click();
-    const t = setInterval(click, 2000);
-    return () => clearInterval(t);
-  }
-
   /**
    * Swipe streams: stop the advance to the next unit.
    *
@@ -2861,19 +2851,27 @@
   function composeTile(rules) {
     const MARK = STORIES_COMPOSE_LIST;
 
-    const place = (rule) => {
+    const place = (rule, selector, slot) => {
       if (rule.paths && !E.controlApplies(rule, location.pathname)) return;
       let kin;
       try {
-        kin = document.querySelector(rule.before);
+        kin = document.querySelector(selector);
       } catch {
         return; // a bad selector in a rule file disables itself and nothing else
       }
       if (!kin || !kin.parentElement) return;
       /* Already placed, and still in front of what it belongs in front of. The
        * tray is replaced wholesale as the reader moves, so this runs often and
-       * has to be cheap and idempotent. */
-      const mine = document.querySelector(`[${MARK}="${rule.id}"]`);
+       * has to be cheap and idempotent.
+       *
+       * Marked per SLOT, not per rule. One control now names several places —
+       * Instagram's own tray on Home, the injected row on Following — and a
+       * single mark per rule FREEZES THE PAGE: the second placement finds the
+       * first one's mark, removes it, inserts its own, the observer fires on
+       * that, and the two take turns for ever. Measured: with one mark per rule
+       * the content-script suite stops answering and the CDP socket times out.
+       * It is not a cosmetic difference. */
+      const mine = document.querySelector(`[${MARK}="${rule.id}:${slot}"]`);
       if (mine) {
         if (mine.nextElementSibling === kin) return;
         mine.remove();
@@ -2883,7 +2881,7 @@
       //: the way the row reads it: Instagram's ink for the reader's theme.
       const P = feedPalette(kin.parentElement);
       const row = document.createElement("nav");
-      row.setAttribute(MARK, rule.id);
+      row.setAttribute(MARK, `${rule.id}:${slot}`);
       row.setAttribute("aria-label", "Your story");
       row.style.cssText = "display:block;margin:0;padding:0";
       const list = document.createElement("ul");
@@ -2897,13 +2895,17 @@
 
     const run = () => {
       for (const rule of rules) {
+        //: One tile per place the rule names. A feed shows one of them: the
+        //: native tray on Home, the injected row on Following.
+        for (const [slot, selector] of (rule.before || []).entries()) {
         try {
-          place(rule);
+          place(rule, selector, slot);
         } catch (err) {
           /* Named, and one rule's failure does not stop the next. A throw here
            * was silent once: the tile's helpers lived in another closure and
            * the ReferenceError left no tile and no word about it. */
           console.warn("[UnTrap for All] could not place the story tile", err);
+        }
         }
       }
     };
@@ -3052,9 +3054,6 @@
         `list-style:none;margin:0;padding:11px 0;display:flex;` +
         `gap:${STORY.itemGap}px;scrollbar-width:none;` +
         `overflow-x:auto;overscroll-behavior-x:contain`;
-
-      //: Before the accounts, which is where Instagram's own sits.
-      if (rule.compose) list.appendChild(composeItem(P));
 
       for (const story of stories) {
         const item = document.createElement("li");
@@ -3244,7 +3243,6 @@
     }
 
     if (b.stopAutoplay?.length) cleanupBehaviours.push(stopAutoplay(b.stopAutoplay));
-    if (b.stopAutoplayNext) cleanupBehaviours.push(stopAutoplayNext());
     if (b.blockScroll?.length) cleanupBehaviours.push(blockScroll(b.blockScroll));
     if (b.blockHops?.length) cleanupBehaviours.push(blockHop(b.blockHops));
     if (b.textHides?.length) cleanupBehaviours.push(textHider(b.textHides));

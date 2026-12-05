@@ -155,7 +155,7 @@ for (const rel of [...consumers, "src/shared/engine.js", "src/shared/store.js"])
 
 const apply = fs.readFileSync(path.join(ROOT, "src/content/apply.js"), "utf8");
 const behaviourKeys = ["redirects", "hostRedirects", "blockScroll", "stopAutoplay",
-  "stopAutoplayNext", "textHides", "paginations", "ancestorHides", "labelCuts",
+  "textHides", "paginations", "ancestorHides", "labelCuts",
   "storiesRows", "blockHops", "composeTiles"];
 const packs = ["youtube", "reddit", "linkedin", "instagram"].map((a) =>
   JSON.parse(fs.readFileSync(path.join(ROOT, "rules", `${a}.json`), "utf8"))
@@ -233,9 +233,18 @@ for (const field of ["ancestorHide", "pagination", "textHide", "labelCut", "stor
 const SWITCHES = ["src/options/options.js", "src/popup/popup.js"];
 for (const rel of SWITCHES) {
   const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+  /* Called, not matched as one literal template.
+   *
+   * The options page now draws SWITCHES, so the disclosure is rendered twice:
+   * once for a control that is its own switch, and once for each member of a
+   * group — folding a networked control into a group is not a reason to stop
+   * telling the reader. Both call sites have to be there, or a group row would
+   * carry a request nobody declared. */
+  const calls = (src.match(/requests\(c\)/g) || []).length;
   check(`${rel} renders a control's \`requests\` sentence`,
-    /c\.requests/.test(src) && /\$\{requests\(c\)\}/.test(src),
-    "a reader can switch a request on from here without being told it is one");
+    /c\.requests/.test(src) && calls >= (/uiRows/.test(src) ? 2 : 1),
+    `a reader can switch a request on from here without being told it is one `
+      + `(${calls} call site(s))`);
 }
 for (const pack of packs) {
   for (const c of pack.controls) {

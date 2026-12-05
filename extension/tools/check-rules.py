@@ -432,6 +432,39 @@ def check_pack(path):
                  f"requires {control['requires']!r} gates only the probe report; "
                  "declare paths or the control runs site-wide")
 
+        # A control may sit in at most one switch, and every switch must name
+        # controls that exist. The engine drops what it cannot use, so neither
+        # mistake fails at runtime — it just renders a row that does nothing.
+        for group in pack.get("groups") or []:
+            gid = group.get("id")
+            members = group.get("members") or []
+            if cid not in members:
+                continue
+            checks_run += 1
+            others = [g.get("id") for g in (pack.get("groups") or [])
+                      if g.get("id") != gid and cid in (g.get("members") or [])]
+            if others:
+                fail("GROUP_DOUBLE", name, cid,
+                     f"is in switch {gid!r} and also {others!r}; one control "
+                     "answers to one switch")
+            # Tiers decide what a preset switches ON. Members that disagree
+            # would leave one row reading on with part of it off, and the
+            # reader has no row to see the difference on.
+            mine = sorted(control.get("tiers") or [])
+            for other_id in members:
+                other = by_id.get(other_id)
+                if other is None:
+                    checks_run += 1
+                    fail("GROUP_MEMBER_MISSING", name, gid,
+                         f"names {other_id!r} which does not exist")
+                    continue
+                if sorted(other.get("tiers") or []) != mine:
+                    checks_run += 1
+                    fail("GROUP_TIERS_DIFFER", name, gid,
+                         f"{cid} is in tiers {mine} but {other_id} is in "
+                         f"{sorted(other.get('tiers') or [])}; a preset would "
+                         "half-apply this switch")
+
         for other_id in control.get("conflictsWith") or []:
             checks_run += 1
             other = by_id.get(other_id)
