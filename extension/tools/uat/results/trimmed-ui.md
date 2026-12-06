@@ -157,3 +157,55 @@ from the code and the check; whether it is the whole of what the recording shows
 is not. The cap's own collapse — `tools/uat/results/instagram-scroll-0270.md`,
 still open, 8 to 11 SHRINK events a run in every mode — remains a second source,
 and a reader whose settings predate 0.27.0 still has `capSteady: "off"` stored.
+
+## The popup had not been trimmed (0.34.0)
+
+Reported 2026-12-06: the options page and the popup were out of sync.
+
+They were. The options page was changed to draw one row per decision and the
+popup was left drawing one per control, so a reader met two different lists and
+whichever they looked at last was the one they believed:
+
+| app | options page | popup |
+| --- | --- | --- |
+| YouTube | 17 | **23** |
+| Instagram | 16 | **23** |
+| LinkedIn | 13 | **14** |
+| Reddit | 15 | 15 |
+
+Both now read `E.uiRows`, so neither can drift from the other again. Measured
+across both pages by `tools/uat/ui_in_sync.py` — extension pages only, no site
+touched and no authenticated request:
+
+```
+options page: youtube=17, reddit=15, linkedin=13, instagram=16
+popup      : youtube=17, reddit=15, linkedin=13, instagram=16
+both pages show the same switches, in the same order
+```
+
+Reddit is 15 either way: it has no groups, because no list was given for it.
+
+### Checks
+
+`test/wiring.test.js` requires BOTH UIs to use `uiRows`, `groupOn`, `setGroup`,
+`groupsFor` and a `data-group` switch, and neither to map the pack's controls
+array into rows. Reverting the popup fails six of them by name.
+
+`ui_in_sync.py` compares the rendered pages: row counts, labels, operator
+badges and order, and that no row in the popup lacks a switch. Reverting the
+popup reports the drift above.
+
+### Two mistakes in the checks themselves
+
+**A regex that caught the right thing for the wrong reason.** "Does not render a
+row per control" was written against `.controls.map(`, which also matches
+`r.controls.map((c) => requests(c))` — a group row mapping its OWN members to
+carry their notes, which is correct. It now matches the pack's array
+specifically.
+
+**A comparison of two different things.** The first version of `ui_in_sync.py`
+read each row's `.nm` text. The options page nests the operator badge INSIDE
+`.nm` and the popup puts it beside, so every row compared a label against a
+label-with-badges and all four apps reported as mismatched while the counts were
+already identical. The badges are read from their own elements now, and compared
+in their own right.

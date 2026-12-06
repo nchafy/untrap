@@ -118,6 +118,46 @@ for (const rel of [...consumers, "src/shared/engine.js", "src/shared/store.js"])
     "validate-offline.py saves a capture unscrubbed");
 }
 
+/* ---------- both UIs draw the same list ----------
+ *
+ * A reader meets the same controls twice: in the popup and on the options page.
+ * The options page was trimmed to one row per decision and the popup was not,
+ * so they disagreed — 17 rows against 23 for YouTube — and whichever a reader
+ * looked at last was the one they believed. Nothing here could see it.
+ *
+ * Checked at the source, because the two files render their own markup and
+ * there is nothing shared to assert against except the engine they both ask.
+ */
+{
+  const UIS = ["src/options/options.js", "src/popup/popup.js"];
+  //: What drawing switches rather than controls requires of either file.
+  const NEEDS = [
+    ["uiRows", /E\.uiRows\(/],
+    ["groupOn", /E\.groupOn\(/],
+    ["setGroup", /E\.setGroup\(/],
+    ["groupsFor", /E\.groupsFor\(/],
+    ["a group switch to press", /data-group=/],
+  ];
+  for (const rel of UIS) {
+    const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
+    for (const [what, re] of NEEDS) {
+      check(`${rel} uses ${what}`, re.test(src),
+        "the two UIs would show different lists");
+    }
+    /* AND NEITHER MAY STILL WALK THE PACK'S CONTROLS INTO ROWS. That is what
+     * the popup was doing: `p.controls.map(...)` straight into markup, one row
+     * each.
+     *
+     * The PACK's array specifically. A group row maps its OWN members —
+     * `r.controls.map((c) => requests(c))` — to carry their notes, and an
+     * earlier version of this check flagged that, which is the legitimate
+     * case. */
+    check(`${rel} does not render a row per control`,
+      !/\b(?:pack|p)\.controls\s*\n?\s*\.map\(/.test(src),
+      "it builds its list from the pack's controls array rather than from uiRows");
+  }
+}
+
 /* ---------- every observer waits ----------
  *
  * A MutationObserver on the document fires for every batch the site produces,
