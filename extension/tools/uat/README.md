@@ -256,3 +256,11 @@ They are worth knowing before adding a case.
   the CDP socket timed out, which reads as a harness fault rather than a product
   defect. A placement keyed on anything coarser than the thing being placed MUST
   be checked with more than one of them present.
+- **A site's outbound link shim is a page the extension must not touch.** An
+  Instagram bio link is `https://l.instagram.com/?u=<destination>`, whose
+  PATHNAME is `/` — so a redirect declaring `from: "^/$"` matched it, and
+  `appForHost` accepted the host because it took any subdomain. The destination
+  was replaced by the Following feed. Nothing in the suite could see it: every
+  redirect check asked about a path, on a host nobody had thought to vary. A
+  check about a path-matching rule MUST also vary the HOST, and a redirect MUST
+  be restricted to hosts its pack names rather than to any subdomain of them.

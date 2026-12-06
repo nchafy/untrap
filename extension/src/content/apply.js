@@ -3236,7 +3236,16 @@
      * redirects as usual. */
     if (runStoryHop()) return;
 
-    const to = E.resolveRedirect(b.redirects, here);
+    /* Only on a host this pack names.
+     *
+     * An Instagram bio link is `https://l.instagram.com/?u=<destination>`, and
+     * that pathname is `/` — which `land_on_following` matches. Firing there
+     * replaced the shim's url and lost the destination: the reader was refused
+     * somewhere they had chosen to go, which is the line this product holds.
+     * `l.instagram.com` is not a host the pack declares. */
+    const to = E.hostAllowsRedirect(pack, location.hostname)
+      ? E.resolveRedirect(b.redirects, here)
+      : null;
     if (to) {
       location.replace(to + location.hash);
       return;

@@ -1641,6 +1641,27 @@ function resolveRedirect(redirects, url) {
 }
 
 /** Which app a hostname belongs to, or null. */
+/**
+ * May a redirect fire on this host?
+ *
+ * Only on a host the pack names. Reported 2026-12-05: a link in an Instagram
+ * bio goes through `https://l.instagram.com/?u=<destination>`, whose pathname
+ * is `/` — exactly what `land_on_following` matches — and the reader was sent
+ * to the Following feed instead of where they were going. The shim host ends
+ * with `.instagram.com`, so the permissive host match accepted it.
+ *
+ * Deliberately stricter than `appForHost`, which stays permissive so that the
+ * real locale sites — ca.linkedin.com, au.linkedin.com and the rest — keep
+ * every control that only removes something. A hide firing in one place too
+ * many removes a sidebar; a redirect firing in one place too many destroys a
+ * link the reader chose.
+ */
+function hostAllowsRedirect(pack, hostname) {
+  if (!pack || !Array.isArray(pack.matches)) return false;
+  const host = String(hostname || "").toLowerCase();
+  return pack.matches.some((h) => host === String(h).toLowerCase());
+}
+
 function appForHost(packs, hostname) {
   for (const pack of packs) {
     if (pack.matches.some((h) => hostname === h || hostname.endsWith("." + h))) return pack;
@@ -1815,6 +1836,7 @@ const UTAEngine = {
   behavioursFor,
   resolveRedirect,
   appForHost,
+  hostAllowsRedirect,
   presetState,
   groupsFor,
   uiRows,

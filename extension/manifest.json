@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "UnTrap for All",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "description": "Put friction back into YouTube, Reddit, LinkedIn and Instagram. Adds steps, never refuses you.",
   "permissions": [
     "storage",
@@ -56,7 +56,13 @@
         "src/content/apply.js"
       ],
       "run_at": "document_start",
-      "all_frames": false
+      "all_frames": false,
+      "exclude_matches": [
+        "*://l.facebook.com/*",
+        "*://l.instagram.com/*",
+        "*://lm.instagram.com/*",
+        "*://out.reddit.com/*"
+      ]
     }
   ]
 }

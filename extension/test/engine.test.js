@@ -820,6 +820,72 @@ check("a path redirect still fires when a query rides along",
   E.resolveRedirect([{ from: "^/shorts/([A-Za-z0-9_-]{5,})", to: "/watch?v=$1" }],
     "/shorts/dQw4w9WgXcQ?feature=share") === "/watch?v=dQw4w9WgXcQ");
 
+/* ---------- a redirect may not fire on a link shim ----------
+ *
+ * Reported 2026-12-05: following a link in an Instagram bio landed on the
+ * Following feed instead of the destination. The link is
+ * `https://l.instagram.com/?u=<destination>`, its pathname is `/`, and that is
+ * exactly what `land_on_following` matches — so the extension replaced the url
+ * and the destination was gone. The reader was refused somewhere they chose to
+ * go, which is the line this product holds.
+ *
+ * The packs already name the hosts they govern, and no pack names a shim.
+ */
+{
+  const ig = byApp.instagram;
+  check("the pack does not claim Instagram's link shim",
+    !ig.matches.includes("l.instagram.com"), JSON.stringify(ig.matches));
+
+  //: The reported url, in full.
+  const SHIM = "https://l.instagram.com/?u=https%3A%2F%2Flink.dice.fm%2Fh6ea6b27";
+  const shimHost = new URL(SHIM).hostname;
+  const shimPath = new URL(SHIM).pathname + new URL(SHIM).search;
+
+  /* THE REDIRECT STILL MATCHES THE SHIM'S PATH. That is the trap: the rule is
+   * correct about paths and was being asked about the wrong host. */
+  const toFollowing = [ig.controls.find((c) => c.id === "land_on_following").redirect];
+  check("the shim's path is one the redirect matches",
+    E.resolveRedirect(toFollowing, shimPath) === "/?variant=following",
+    "if this stops being true the check below proves nothing");
+
+  check("so the host is what must refuse it",
+    !E.hostAllowsRedirect(ig, shimHost), shimHost);
+  check("and the hosts the pack names are allowed",
+    ig.matches.every((h) => E.hostAllowsRedirect(ig, h)),
+    JSON.stringify(ig.matches.filter((h) => !E.hostAllowsRedirect(ig, h))));
+  //: Case is not the reader's problem.
+  check("the host check ignores case",
+    E.hostAllowsRedirect(ig, "WWW.Instagram.COM"));
+
+  /* OTHER SUBDOMAINS TOO. A locale site is still governed for everything that
+   * only removes something — ca.linkedin.com and the rest appear in the
+   * captures — but a redirect there would be firing somewhere the pack never
+   * claimed. */
+  const li = byApp.linkedin;
+  check("a locale site is still the app for hiding",
+    E.appForHost(packs, "ca.linkedin.com") === li);
+  check("but not for redirecting",
+    !E.hostAllowsRedirect(li, "ca.linkedin.com"));
+
+  for (const host of ["l.instagram.com", "lm.instagram.com", "out.reddit.com"]) {
+    const pack = E.appForHost(packs, host);
+    if (!pack) continue;
+    check(`no redirect fires on ${host}`, !E.hostAllowsRedirect(pack, host));
+  }
+
+  /* AND THE CONTENT SCRIPT MUST NOT EVEN RUN THERE. Belt and braces: a shim
+   * page's only job is to send the reader somewhere else, so nothing of ours
+   * belongs on it. */
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
+  const excluded = (manifest.content_scripts || [])
+    .flatMap((cs) => cs.exclude_matches || []);
+  for (const host of ["l.instagram.com", "lm.instagram.com", "out.reddit.com"]) {
+    check(`the content script is excluded from ${host}`,
+      excluded.some((m) => m.includes(host)), JSON.stringify(excluded));
+  }
+}
+
 /* ---------- did the reader ask for THIS media? ----------
  * The chains are the ones measured on a watch page (see the mediaInScope block
  * in test/dom.test.html). The delay is YouTube's own: the captured watch page
