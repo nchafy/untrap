@@ -109,3 +109,51 @@ marker, removes it, inserts its own, the observer fires, and the two alternate
 for ever: the content-script suite stopped answering and the CDP socket timed
 out. Added to `tools/uat/README.md` — a placement keyed on anything coarser than
 the thing being placed must be checked with more than one present.
+
+## Scroll jank the extension caused (0.33.0)
+
+Reported 2026-12-05 with a recording: scrolling Instagram was bad again.
+
+The compose tile's observer was written
+
+```js
+const obs = new MutationObserver(() => run());
+obs.observe(document.documentElement, { childList: true, subtree: true });
+```
+
+and `run()` does four `document.querySelector` passes over the whole document —
+two selectors, each checked for its target and for an existing tile. A feed
+being scrolled produces mutation batches without pause, so the extension spent
+the main thread sweeping the document on every one of them. It is live whenever
+"Create stories from desktop view (beta)" is on, which arrived in 0.29.0.
+
+Every other observer in `apply.js` already waited: the stories row's coalesces
+on a 300ms trailing timer. Nothing made that a requirement, so this one didn't.
+
+Fixed by coalescing on the same 300ms.
+
+### The check, and why the first version was wrong
+
+First attempt: every `MutationObserver` must schedule before it works. That
+failed on a correct observer — the autoplay stripper at `apply.js:529` walks the
+records' own added nodes and queries INSIDE each one, never the document, and it
+has to run before playback starts, so a timer would be wrong there.
+
+The invariant is narrower: **no observer may sweep the whole document on every
+batch.** Work bounded by what changed is fine at any rate; a document-wide query
+is what a scrolling feed pays for over and over. Restoring the eager version
+fails it by line:
+
+```
+FAIL no MutationObserver sweeps the document on every batch
+     — apply.js:2927 new MutationObserver(() => run());
+```
+
+### Not confirmed against the live site
+
+The account carries an automated-behaviour warning from this project's own live
+testing, so nothing was measured against it for this fix. The defect is certain
+from the code and the check; whether it is the whole of what the recording shows
+is not. The cap's own collapse — `tools/uat/results/instagram-scroll-0270.md`,
+still open, 8 to 11 SHRINK events a run in every mode — remains a second source,
+and a reader whose settings predate 0.27.0 still has `capSteady: "off"` stored.

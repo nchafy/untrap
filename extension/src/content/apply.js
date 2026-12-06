@@ -2369,6 +2369,11 @@
   //: On the row this control adds on its own, so switching it off takes back
   //: exactly what it added.
   const STORIES_COMPOSE_LIST = "data-uta-story-compose-row";
+  /* How long the tile's observer waits before looking again. The same 300ms
+   * the stories row's own observer uses: long enough that a burst of feed
+   * mutations costs one pass, short enough that a rebuilt tray gets its tile
+   * back before a reader reaches for it. */
+  const COMPOSE_SETTLE_MS = 300;
   //: Carries the username, so a check can tell "the face fell back" from "the
   //: wrong item fell back".
   const STORIES_INITIAL = "data-uta-story-initial";
@@ -2911,14 +2916,27 @@
     };
 
     run();
-    //: The tray is rebuilt on navigation and on its own paging, so one pass at
-    //: setup loses the tile within seconds. The injected row watches the
-    //: document for the same reason.
-    const obs = new MutationObserver(() => run());
+    /* The tray is rebuilt on navigation and on its own paging, so one pass at
+     * setup loses the tile within seconds.
+     *
+     * COALESCED, on a trailing timer, the way every other observer in this file
+     * is. Calling straight through ran four `document.querySelector` passes
+     * over the whole document for every mutation batch Instagram produced, and
+     * a feed being scrolled produces them without pause — so the extension
+     * spent the main thread on itself, which is scroll jank it caused. */
+    let pending = null;
+    const obs = new MutationObserver(() => {
+      if (pending) return;
+      pending = setTimeout(() => {
+        pending = null;
+        run();
+      }, COMPOSE_SETTLE_MS);
+    });
     obs.observe(document.documentElement, { childList: true, subtree: true });
 
     return () => {
       obs.disconnect();
+      if (pending) clearTimeout(pending);
       document.querySelectorAll(`[${MARK}]`).forEach((el) => el.remove());
     };
   }

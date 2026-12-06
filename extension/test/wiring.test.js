@@ -118,6 +118,48 @@ for (const rel of [...consumers, "src/shared/engine.js", "src/shared/store.js"])
     "validate-offline.py saves a capture unscrubbed");
 }
 
+/* ---------- every observer waits ----------
+ *
+ * A MutationObserver on the document fires for every batch the site produces,
+ * and a feed being scrolled produces them without pause. An observer that does
+ * its work straight away spends the main thread on itself — scroll jank the
+ * extension causes rather than removes.
+ *
+ * The compose tile's was written `new MutationObserver(() => run())`, and
+ * `run()` does four `document.querySelector` passes over the whole document.
+ * Every other observer in that file already waited on a trailing timer;
+ * nothing made it a requirement.
+ */
+{
+  const src = fs.readFileSync(path.join(ROOT, "src/content/apply.js"), "utf8");
+  const marker = "new MutationObserver(";
+  let at = src.indexOf(marker);
+  let seen = 0;
+  const immediate = [];
+  while (at !== -1) {
+    seen++;
+    /* From the callback to where the observer starts watching.
+     *
+     * Acting at once is fine when the work is bounded by what CHANGED: the
+     * autoplay stripper walks the records' own added nodes and queries inside
+     * each one, and it has to run before playback starts, so a timer would be
+     * wrong. What may not happen on every batch is a sweep of the whole
+     * document — that is the cost a scrolling feed pays over and over. */
+    const starts = src.indexOf(".observe(", at);
+    const body = src.slice(at, starts === -1 ? at + 600 : starts);
+    const waits = /setTimeout\(|requestAnimationFrame\(/.test(body);
+    const sweepsDocument = /document\.querySelector|\brun\(\)|\bscan\(\)/.test(body);
+    if (!waits && sweepsDocument) {
+      const line = src.slice(0, at).split("\n").length;
+      immediate.push(`apply.js:${line} ${body.split("\n")[0].trim().slice(0, 44)}`);
+    }
+    at = src.indexOf(marker, at + marker.length);
+  }
+  check("apply.js has observers to check", seen >= 5, `${seen} found`);
+  check("no MutationObserver sweeps the document on every batch",
+    immediate.length === 0, immediate.join(" | "));
+}
+
 /* ---------- nothing names a machine or a person ----------
  *
  * Seventeen scripts under tools/uat hardcoded `/Users/<someone>/...`, which

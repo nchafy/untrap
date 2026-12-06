@@ -264,3 +264,11 @@ They are worth knowing before adding a case.
   redirect check asked about a path, on a host nobody had thought to vary. A
   check about a path-matching rule MUST also vary the HOST, and a redirect MUST
   be restricted to hosts its pack names rather than to any subdomain of them.
+- **An observer that sweeps the document on every mutation batch is jank the
+  extension causes.** The compose tile's ran four `document.querySelector`
+  passes per batch, and a scrolling feed produces batches without pause. Every
+  other observer in `apply.js` already waited on a trailing timer; nothing made
+  it a requirement, so `test/wiring.test.js` now does. The rule is NOT "always
+  coalesce": the autoplay stripper acts at once and must, because it walks the
+  records' own added nodes and has to strip the attribute before playback
+  starts. What may not happen per batch is a document-wide query.
