@@ -5,6 +5,10 @@
     "www.linkedin.com",
     "linkedin.com"
   ],
+  "//viewParams": "Query parameters that name a distinct view on this host, for state that must not leak between them. Reported 2026-12-08: search and watch needed a reload to show anything, because every search shared the key /results and every video shared /watch, so the page pointer and the cap's memory of the previous view hid the new one's items.",
+  "viewParams": [
+    "keywords"
+  ],
   "controls": [
     {
       "id": "hide_feed",

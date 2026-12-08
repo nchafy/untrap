@@ -1685,6 +1685,85 @@ check("a path redirect still fires when a query rides along",
   }
 }
 
+/* ---------- a paginated surface the query distinguishes ----------
+ *
+ * Reported 2026-12-08: YouTube's search and watch pages often needed a reload
+ * before any content appeared.
+ *
+ * `viewKey` returns the bare PATHNAME when a pack declares no `viewParams`, and
+ * three stores hang off that key — the page pointer, the item tally and the
+ * cap's memory of which load each item arrived on. Only Instagram declared any,
+ * so every YouTube search shared `/results` and every video shared `/watch`:
+ * search twice and the pointer still said page 3 while the cap still remembered
+ * the first query's items, so the new results were hidden. A reload clears the
+ * pointer, which is a DOM attribute — which is why reloading worked.
+ *
+ * `viewKey` had unit checks, and every one passed a `viewParams` list in. The
+ * case that bit was a pack that declares none.
+ */
+{
+  const keyFor = (app, url) => {
+    const u = new URL("https://x" + url);
+    return E.viewKey(u.pathname, u.search, byApp[app].viewParams);
+  };
+
+  //: Pairs that MUST be different views, and pairs that must not be.
+  const APART = [
+    ["youtube", "/results?search_query=cats", "/results?search_query=dogs",
+     "two searches share one page counter"],
+    ["youtube", "/watch?v=AAAAAAAAAAA", "/watch?v=BBBBBBBBBBB",
+     "two videos share one comment counter"],
+    ["youtube", "/results?search_query=cats", "/results?search_query=cats&sp=EgIIAw",
+     "a filter chip changes the results but not the view"],
+    ["youtube", "/watch?v=AAAAAAAAAAA", "/watch?v=AAAAAAAAAAA&list=PL1",
+     "a playlist changes the related column but not the view"],
+    ["linkedin", "/search/results/all/?keywords=one",
+     "/search/results/all/?keywords=two", "two searches share one page counter"],
+    ["instagram", "/", "/?variant=following",
+     "the two home feeds share one page counter"],
+  ];
+  for (const [app, a, b, why] of APART) {
+    check(`${app}: ${a} and ${b} are different views`,
+      keyFor(app, a) !== keyFor(app, b),
+      `${why} — both key to ${keyFor(app, a)}`);
+  }
+
+  /* AND THE SAME VIEW STAYS ONE VIEW. Splitting on a parameter that does not
+   * change what is on the page would throw the reader's position away every
+   * time the site added one. */
+  const TOGETHER = [
+    ["youtube", "/watch?v=AAAAAAAAAAA", "/watch?v=AAAAAAAAAAA&t=30s",
+     "a timestamp"],
+    ["youtube", "/results?search_query=cats",
+     "/results?search_query=cats&gl=GB", "a locale parameter"],
+    ["instagram", "/", "/?hl=en", "a language parameter"],
+  ];
+  for (const [app, a, b, what] of TOGETHER) {
+    check(`${app}: ${what} does not make a new view`,
+      keyFor(app, a) === keyFor(app, b),
+      `${keyFor(app, a)} against ${keyFor(app, b)}`);
+  }
+
+  /* A pack that paginates a surface reached at one pathname with a
+   * query-borne identity MUST declare the parameter. Reddit is the control: its
+   * feeds are told apart in the pathname — /r/<sub>/top — so it needs none, and
+   * if this check ever demands one of it, it has started guessing. */
+  check("reddit needs no viewParams, because its feeds differ by pathname",
+    !byApp.reddit.viewParams,
+    JSON.stringify(byApp.reddit.viewParams));
+  check("and two of its feeds are already different views",
+    E.viewKey("/r/one/top", "", byApp.reddit.viewParams) !==
+      E.viewKey("/r/two/top", "", byApp.reddit.viewParams));
+
+  for (const app of ["youtube", "linkedin", "instagram"]) {
+    const pack = byApp[app];
+    if (!pack.controls.some((c) => c.pagination)) continue;
+    check(`${app} declares the parameters its views are told apart by`,
+      Array.isArray(pack.viewParams) && pack.viewParams.length > 0,
+      "a pack that paginates and declares none keys every view to its pathname");
+  }
+}
+
 /* ---------- view identity ---------- */
 
 {

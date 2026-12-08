@@ -272,3 +272,11 @@ They are worth knowing before adding a case.
   coalesce": the autoplay stripper acts at once and must, because it walks the
   records' own added nodes and has to strip the attribute before playback
   starts. What may not happen per batch is a document-wide query.
+- **A unit check that always supplies the optional argument never tests the
+  default.** `viewKey` takes `viewParams` and falls back to the bare pathname
+  without them. Every check passed a list in, so the fallback — where three
+  stores collapse onto one key and two searches share a page counter — was
+  never exercised, and YouTube shipped for weeks needing a reload to show
+  search results. A check on a function with a fallback MUST exercise the
+  fallback, and a check on a rule file MUST ask whether the file needed to
+  declare the thing at all.
